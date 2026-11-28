@@ -1,14 +1,14 @@
-# AGENTS.md — Instructions for AI Agents
+# AGENTS.md
 
-This repository provides **cmipget** (`cmip7` & `cmip6` ESGF-NG STAC downloader) and its Agent Skill **cmipget-agent**.
+This repository contains `cmipget`, an ESGF-NG STAC downloader for CMIP7 and CMIP6, and its bundled skill `cmipget-agent`.
 
-## If a user asks you to download CMIP7 / CMIP6 data
+## Downloading CMIP7 or CMIP6 data for a user
 
-1. Read [skills/cmipget-agent/SKILL.md](skills/cmipget-agent/SKILL.md) and follow its 5-step workflow. Full integration details live in [docs/agent-guide.md](docs/agent-guide.md) (and [docs/prompts.md](docs/prompts.md) for user-facing prompt templates).
-2. Prefer **MCP tools** if configured (`cmipget mcp`, 12 tools including `search_cloud_mirrors`; for cloud Zarr NetCDF export run CLI `cmipget cloud download`), or run **CLI with `--json`** (`uvx cmipget ... --json` or `pip install cmipget` -> `cmipget ... --json`).
-3. Always inspect `plan --json` (`bytes_to_download`, `disk_ok`, `exceeds_limit`, `warnings`, `notices`, `hints`) before downloading, respect `confirmation_required` / `insufficient_disk_space` statuses, confirm large batches (`>10 GB`) or ambiguous variants with the user, use `start_download_job` / `--background` for multi-GB transfers, and run `verify --json` after download.
+1. Follow the 5-step workflow in [skills/cmipget-agent/SKILL.md](skills/cmipget-agent/SKILL.md). Integration details are in [docs/agent-guide.md](docs/agent-guide.md), and copy-paste user prompts are in [docs/prompts.md](docs/prompts.md).
+2. Prefer MCP tools when configured (`cmipget mcp`, 12 tools including `search_cloud_mirrors`; for cloud Zarr NetCDF export run CLI `cmipget cloud download`). Otherwise run the CLI with `--json` (`uvx cmipget ... --json` or `cmipget ... --json`).
+3. Always inspect `plan --json` (`bytes_to_download`, `disk_ok`, `exceeds_limit`, `warnings`, `notices`, `hints`) before starting a download, respect `confirmation_required` and `insufficient_disk_space`, ask the user before downloading over 10 GB or resolving ambiguous variants, use `start_download_job` or `--background` for multi-GB transfers, and run `verify --json` afterward.
 
-## If you are developing this repository
+## Developing this repository
 
-- Keep code changes minimal, direct, and well-tested (`ruff check src tests` and `pytest -m "not live"`).
+- Keep changes minimal, direct, and tested (`ruff check src tests` and `pytest -m "not live"`).
 - Avoid speculative abstractions or unrequested options.

@@ -1,16 +1,16 @@
 # cmipget
 
-> Agent-ready CMIP7 and CMIP6 climate model data downloader powered by ESGF-NG STAC APIs. Provides a unified Python SDK, CLI (`--json`), MCP stdio server, and Agent Skill (`cmipget-agent`).
+> CMIP7 and CMIP6 climate model data downloader over ESGF-NG STAC APIs, exposing a Python SDK, `--json` CLI, MCP stdio server, and Agent Skill (`cmipget-agent`).
 
-## Key Entrypoints
+## Entrypoints
 
-- [README](README.md): Overview, copy-paste AI prompts, CLI, Python SDK, and MCP setup.
-- [Chinese README](README_zh.md): Full Chinese overview and quickstart.
-- [Prompt Cookbook](docs/prompts.md): 8 bilingual ready-to-copy prompt templates for non-coders and researchers.
-- [User Guide (EN)](docs/user-guide.md): Complete CLI, SDK, layout, mirror, local-pool, cloud Zarr, and FAQ manual.
-- [User Guide (ZH)](docs/user-guide_zh.md): Complete Chinese user manual.
-- [Agent & MCP Guide (EN)](docs/agent-guide.md): MCP client config, 12-tool reference, JSON status contract, and safety guardrails.
-- [Agent & MCP Guide (ZH)](docs/agent-guide_zh.md): Complete Chinese AI Agent and MCP integration guide.
-- [Agent Skill](skills/cmipget-agent/SKILL.md): Mandatory 5-step workflow for AI agents to translate natural language requests, inspect real ESGF-NG availability, plan sizes, download, and verify SHA-256 checksums.
-- [CMIP7 vs CMIP6 Reference](skills/cmipget-agent/references/cmip7-vs-cmip6.md): Scenario, branding suffix, and variable ID reference.
-- [AGENTS.md](AGENTS.md): Quick instructions for automated coding and user agents.
+- [README](README.md): Project overview, installation, quickstart commands, and copy-paste prompts.
+- [Chinese README](README_zh.md): Chinese overview and quickstart.
+- [Prompt templates](docs/prompts.md): Eight bilingual copy-paste prompt templates for researchers.
+- [User guide (EN)](docs/user-guide.md): Full CLI, SDK, layouts, mirrors, local pools, cloud Zarr, and FAQ reference.
+- [User guide (ZH)](docs/user-guide_zh.md): Chinese user reference.
+- [Agent and MCP guide (EN)](docs/agent-guide.md): MCP client setup, 12-tool table, `--json` statuses, and safety checks.
+- [Agent and MCP guide (ZH)](docs/agent-guide_zh.md): Chinese agent and MCP reference.
+- [Agent skill](skills/cmipget-agent/SKILL.md): 5-step workflow for translating queries, checking live availability, planning sizes, downloading, and verifying SHA-256 digests.
+- [CMIP7 vs CMIP6 reference](skills/cmipget-agent/references/cmip7-vs-cmip6.md): Scenario, branding suffix, and variable ID table.
+- [AGENTS.md](AGENTS.md): Standing instructions for AI agents working in this repository.
