@@ -14,18 +14,51 @@
 
 ---
 
-## 零代码给 AI Agent 调用（小白直接用）
+## 文档导航
 
-即使完全不懂编程，也可以直接把本仓库地址或 `cmipget` 发给支持工具/终端的 AI Agent（如 Claude Code、Codex、Cursor、Antigravity、Cherry Studio 等），用自然语言描述需求：
+| 手册名称 | 适用对象 | 链接 |
+|---|---|---|
+| **一键复制 AI 提示词手册（中/英）** | 不写代码、想直接复制发给 AI Agent 的研究者 | [docs/prompts.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md) |
+| **完整人类使用手册（中文 / EN）** | CLI、Python SDK、镜像、本地池、云端 Zarr 与排错 FAQ | [docs/user-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide_zh.md) · [docs/user-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide.md) |
+| **AI Agent 与 MCP 接入指南（中文 / EN）** | 客户端配置、12 个 MCP 工具与 `--json` 状态码契约 | [docs/agent-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide_zh.md) · [docs/agent-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide.md) |
+| **内置 Skill 与 CMIP7/CMIP6 对照表** | Agent 工作流规范与新老命名速查 | [SKILL.md](https://github.com/Radianjayjay/cmipget/blob/main/skills/cmipget-agent/SKILL.md) · [cmip7-vs-cmip6.md](https://github.com/Radianjayjay/cmipget/blob/main/skills/cmipget-agent/references/cmip7-vs-cmip6.md) |
 
-> “参考仓库 `https://github.com/Radianjayjay/cmipget` 的 `skills/cmipget-agent/SKILL.md`（或用 `uvx cmipget`），帮我查看 CMIP7 `historical` 试验下有哪些模式有月平均地表气温（`tas`），先给我看下文件体积，确认后再每个模式下一个成员到 `./data`。”
+---
+
+## 零代码给 AI Agent 调用（一键复制提示词）
+
+点击下方代码块右上角的 **复制** 按钮，把 `[方括号]` 内容改成你需要的变量、年份或保存路径，直接发给 **Claude Code、Codex、Cursor、Antigravity、Cherry Studio** 等任意 Agent 即可。更多进阶场景（后台任务、本地池复用、Pangeo 云端 Zarr 等共 8 套中英模板）见 [一键复制提示词手册 (`docs/prompts.md`)](https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md)。
+
+**1. 万能先查后下（CMIP7 / CMIP6 通用）**
+
+```text
+请使用 cmipget（仓库 https://github.com/Radianjayjay/cmipget ，PyPI: cmipget），优先调用 MCP 工具，否则用 `uvx cmipget ... --json`（遵循 skills/cmipget-agent/SKILL.md），帮我下载 [CMIP7 historical 试验、1990-2014 年、月平均地表气温 tas] 到 [./data]：
+1. 先执行 `check` 与 `search`（加 `--one-member`），不要静默猜测参数。
+2. 再执行 `plan --json`，把可用模式数、文件数、总 GB、磁盘剩余空间和 warnings/hints 发我确认。
+3. 等我确认后再下载（大文件请开启 `--segmented`），完成后执行 `verify --json` 汇报文件路径与 SHA-256 校验结果。
+```
+
+**2. 科研成套多模式对齐（`--complete` + 网格面积 `--with-cell-measures`）**
+
+```text
+请用 cmipget 成套下载可用于多模式对比的数据到 [./data/ensemble]（[项目 cmip7，试验 historical,scen7-m,scen7-h，变量 tos，频率 mon，圈层 ocean，年份 1985-2100]）：
+- 搜索和规划开启 `--complete`、`--one-member` 与 `--with-cell-measures`（附带 `areacello`/`areacella`/`sftof`）。
+- 先跑 `plan --json` 汇报筛选后的完整模式名单与总体积（超过 10 GB 请停下等我确认后再传 `--yes`）。
+- 正式下载开启 `--segmented`（体量大时用 `--background`），结束后跑 `verify --json`。
+```
+
+**3. 投稿前本地完整性复验与撤回/新版巡检**
+
+```text
+请对本地目录 [./data] 运行 `cmipget verify [./data] --json` 与 `cmipget audit [./data] --json`，检查 SHA-256 完整性、是否被 ESGF 撤回（retracted）或已发布新版（superseded），整理成表格并给出需要重下的命令。
+```
 
 - **终端型 Agent**：可通过 `uvx cmipget ... --json` 免安装调用，或一键安装内置 Skill：
   ```bash
   pip install cmipget
-  cmipget skill install --target agents   # 支持 agents | claude | codex | cursor | antigravity
+  cmipget skill install --target agents   # 支持 agents | claude | codex | cursor | antigravity | custom
   ```
-- **MCP 客户端**：一键生成标准配置 JSON：
+- **MCP 客户端**：一键生成标准配置 JSON（完整 12 工具说明见 [docs/agent-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide_zh.md)）：
   ```bash
   cmipget mcp config
   ```

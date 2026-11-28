@@ -4,8 +4,13 @@
 
 ## Key Entrypoints
 
-- [README](README.md): Overview, non-coder AI agent usage, CLI, Python SDK, and MCP setup.
-- [Chinese README](README_zh.md): Full Chinese documentation.
+- [README](README.md): Overview, copy-paste AI prompts, CLI, Python SDK, and MCP setup.
+- [Chinese README](README_zh.md): Full Chinese overview and quickstart.
+- [Prompt Cookbook](docs/prompts.md): 8 bilingual ready-to-copy prompt templates for non-coders and researchers.
+- [User Guide (EN)](docs/user-guide.md): Complete CLI, SDK, layout, mirror, local-pool, cloud Zarr, and FAQ manual.
+- [User Guide (ZH)](docs/user-guide_zh.md): Complete Chinese user manual.
+- [Agent & MCP Guide (EN)](docs/agent-guide.md): MCP client config, 12-tool reference, JSON status contract, and safety guardrails.
+- [Agent & MCP Guide (ZH)](docs/agent-guide_zh.md): Complete Chinese AI Agent and MCP integration guide.
 - [Agent Skill](skills/cmipget-agent/SKILL.md): Mandatory 5-step workflow for AI agents to translate natural language requests, inspect real ESGF-NG availability, plan sizes, download, and verify SHA-256 checksums.
 - [CMIP7 vs CMIP6 Reference](skills/cmipget-agent/references/cmip7-vs-cmip6.md): Scenario, branding suffix, and variable ID reference.
 - [AGENTS.md](AGENTS.md): Quick instructions for automated coding and user agents.

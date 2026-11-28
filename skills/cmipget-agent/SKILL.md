@@ -13,7 +13,7 @@ Use `cmipget` to translate natural-language climate data requests into verified 
 
 ## Setup (pick whichever runtime is available)
 
-- **If `cmipget` MCP tools are connected**: call `resolve_terms`, `list_facets`, `search_datasets`, `search_cloud_mirrors`, `plan_download`, `download_datasets` / `start_download_job`, `get_download_status`, `cancel_download_job`, `verify_local_files`, `audit_local_files`, `export_download_list`.
+- **If `cmipget` MCP tools are connected** (12 tools): `resolve_terms`, `list_facets`, `search_datasets`, `search_cloud_mirrors`, `plan_download`, `download_datasets`, `start_download_job`, `get_download_status`, `cancel_download_job`, `verify_local_files`, `audit_local_files`, `export_download_list`. (To materialize a cloud Zarr store to NetCDF4, use CLI `cmipget cloud download` or the Python SDK.)
 - **If you have a shell (zero-install via `uvx` or local install)**:
   ```bash
   uvx cmipget --help        # or: pip install cmipget
@@ -38,13 +38,13 @@ Use `cmipget` to translate natural-language climate data requests into verified 
    - Run `cmipget plan -o <target_dir> ... --json` (or `plan_download`).
    - Inspect `files_to_download`, `bytes_to_download`, `disk_ok`, `exceeds_limit`, `warnings`, `notices`, and `hints`.
    - **Ambiguity & provenance check**: if `warnings` flags multiple `variant_label` / `branding_suffix` / `grid_label` values, ask the user or apply `--one-member` / `-b` / `--grid`. Always surface `notices` (e.g., `--probe-missing` unverified files with `sha256=null`, incomplete series dropped).
-   - **Size safety guard**: default limit is `10 GB` (`max_total_gb=10.0`). If `exceeds_limit` is true or total size is large, show the exact file count and GB total and ask the user to confirm before passing `--yes` / higher `--max-gb` / `confirm_large=True`.
+   - **Size & disk safety guard**: default limit is `10 GB` (`max_total_gb=10.0`). If `exceeds_limit` is true or `download` returns `status="confirmation_required"`, show exact file count and GB total and ask the user before passing `--yes` / `confirm_large=True`. On `status="insufficient_disk_space"`, stop and ask for another directory.
 
 4. **Execute download**
    - Standard files (prefer `--segmented` for large >=32 MB NetCDF files):
      `cmipget download -o <target_dir> -p cmip7 -e historical -v tas -f mon --one-member --segmented --json`
    - Very large multi-GB batches (avoid command/MCP timeout):
-     add `--background` (or call `start_download_job`), monitor with `cmipget jobs status <job_id> --json` (or `get_download_status`), and cancel if needed via `cmipget jobs cancel <job_id> --json` (or `cancel_download_job`).
+     add `--background` (or call `start_download_job`), watch `status="started"`, monitor with `cmipget jobs status <job_id> --json` (or `get_download_status`), and cancel if needed via `cmipget jobs cancel <job_id> --json` (or `cancel_download_job`). Always check for `status="partial"` or `"failed"` rather than assuming full success.
    - Cluster / external tool transfer:
      `cmipget export --format aria2c --out-file cmip.aria2 ...` (supports `urls`, `aria2c`, `wget`, `globus`, `opendap`, `kerchunk`).
 

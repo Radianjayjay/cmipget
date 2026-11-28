@@ -14,18 +14,52 @@ Built directly on the modern **ESGF-NG STAC API** (`discovery.west.esgf.io` & `d
 
 ---
 
-## Use with AI Agents (No Coding Required)
+## Documentation
 
-Even if you do not write code, you can paste this repository URL (or `cmipget`) to an AI coding/desktop agent (Claude Code, Codex, Cursor, Antigravity, Cherry Studio, etc.) and describe what data you want in plain English or Chinese:
+| Guide | Audience | Link |
+|---|---|---|
+| **Copy-Paste AI Prompts (EN / 中文)** | Zero-code researchers sending tasks to AI Agents | [docs/prompts.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md) |
+| **User Guide (English / 中文)** | Humans & script authors (CLI, SDK, mirrors, pools, FAQ) | [docs/user-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide.md) · [docs/user-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide_zh.md) |
+| **AI Agent & MCP Guide (EN / 中文)** | Agent & MCP setups (12 tools, JSON contract, timeouts) | [docs/agent-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide.md) · [docs/agent-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide_zh.md) |
+| **Bundled Agent Skill & Cheat Sheet** | Direct skill instructions & CMIP7/CMIP6 mappings | [SKILL.md](https://github.com/Radianjayjay/cmipget/blob/main/skills/cmipget-agent/SKILL.md) · [cmip7-vs-cmip6.md](https://github.com/Radianjayjay/cmipget/blob/main/skills/cmipget-agent/references/cmip7-vs-cmip6.md) |
 
-> *"Use https://github.com/Radianjayjay/cmipget (or `uvx cmipget`) and follow `skills/cmipget-agent/SKILL.md` to check available CMIP7 monthly near-surface air temperature (`tas`) for `historical`, show me the size first, and download one member per model into `./data`."*
+---
+
+## Use with AI Agents (No Coding Required — Copy & Paste)
+
+Click the **Copy** button in the top-right corner of any prompt below, replace `[bracketed]` fields, and send directly to **Claude Code, Codex, Cursor, Antigravity, Cherry Studio**, or any terminal/MCP-capable agent. See all 8 bilingual templates in [docs/prompts.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md).
+
+**1. Zero-Setup Search, Plan & Safe Download (CMIP7 / CMIP6)**
+
+```text
+Use cmipget (GitHub: https://github.com/Radianjayjay/cmipget , PyPI: cmipget) via MCP tools or `uvx cmipget ... --json` (following skills/cmipget-agent/SKILL.md) to download [monthly near-surface air temperature (tas)] for [CMIP7 historical, years 1990-2014] into [./data]:
+1. Run `check` and `search` (`--one-member`) first without silent guessing.
+2. Run `plan` and show me matched models, file count, total GB, free disk space, and warnings/hints.
+3. Wait for my confirmation before downloading (use `--segmented` for large files).
+4. Verify SHA-256 with `verify` afterward and list the saved file paths.
+```
+
+**2. Aligned Research Ensemble (`--complete` + `--with-cell-measures`)**
+
+```text
+Use cmipget to download a matched multi-model ensemble into [./data/ensemble] for [project=cmip7, experiments=historical,scen7-m,scen7-h, variables=tos, frequency=mon, realm=ocean, years=1985-2100]:
+- Enable `--complete`, `--one-member`, and `--with-cell-measures` (`areacello`/`areacella`/`sftof`).
+- Run `plan --json` first so I can review surviving models, dropped incomplete series, and total GB (ask explicitly if >10 GB before `--yes`).
+- Download with `--segmented` (use `--background` if multi-GB) and finish with `verify --json`.
+```
+
+**3. Pre-Submission Verify & Retraction Audit**
+
+```text
+Run `cmipget verify [./data] --json` and `cmipget audit [./data] --json` to inspect checksums, retracted datasets, and newer superseded versions on ESGF-NG, then summarize the results in a table with re-download commands if needed.
+```
 
 - **Terminal Agents**: zero-install via `uvx cmipget ... --json`, or install the bundled skill:
   ```bash
   pip install cmipget
-  cmipget skill install --target agents   # or: claude | codex | cursor | antigravity
+  cmipget skill install --target agents   # or: claude | codex | cursor | antigravity | custom
   ```
-- **MCP Clients**: print ready-to-paste MCP server config:
+- **MCP Clients**: print ready-to-paste MCP server config (full 12-tool guide in [docs/agent-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide.md)):
   ```bash
   cmipget mcp config
   ```
