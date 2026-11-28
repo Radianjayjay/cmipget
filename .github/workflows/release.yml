@@ -1,0 +1,96 @@
+name: Release & Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish_to_pypi:
+        description: "Publish built wheel and sdist to PyPI via Trusted Publisher"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Optional existing GitHub Release tag (e.g. v0.1.0) to attach built assets"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check version matches release tag
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          tag = os.environ["RELEASE_TAG"].lstrip("v")
+          py_ver = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          print(f"tag={tag}, pyproject={py_ver}")
+          assert tag == py_ver, f"Version mismatch: tag={tag}, pyproject={py_ver}"
+          PY
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          twine check --strict dist/*
+      - name: Verify built wheel
+        run: |
+          WHEEL=$(ls dist/cmipget-*.whl)
+          python -m pip install "${WHEEL}[dev]"
+          python - <<'PY'
+          import tomllib, cmipget
+          py_ver = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          assert cmipget.__version__ == py_ver, f"{cmipget.__version__} != {py_ver}"
+          PY
+          ruff check src tests
+          pytest -v -m "not live"
+          cmipget --version
+          cmipget skill show --json >/dev/null
+          python -c "from cmipget.skill_helper import skill_source_dir; assert (skill_source_dir() / 'SKILL.md').is_file()"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+
+  publish:
+    needs: [build]
+    if: github.event_name == 'release' || inputs.publish_to_pypi
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/cmipget
+    permissions:
+      id-token: write
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify distributions with twine
+        run: |
+          python -m pip install --upgrade twine
+          ls -lh dist/
+          twine check --strict dist/*
+      - name: Publish to PyPI via Trusted Publisher
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+      - name: Attach wheel and sdist to GitHub Release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+          files: dist/*

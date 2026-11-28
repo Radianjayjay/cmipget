@@ -1,0 +1,11 @@
+# cmipget
+
+> Agent-ready CMIP7 and CMIP6 climate model data downloader powered by ESGF-NG STAC APIs. Provides a unified Python SDK, CLI (`--json`), MCP stdio server, and Agent Skill (`cmipget-agent`).
+
+## Key Entrypoints
+
+- [README](README.md): Overview, non-coder AI agent usage, CLI, Python SDK, and MCP setup.
+- [Chinese README](README_zh.md): Full Chinese documentation.
+- [Agent Skill](skills/cmipget-agent/SKILL.md): Mandatory 5-step workflow for AI agents to translate natural language requests, inspect real ESGF-NG availability, plan sizes, download, and verify SHA-256 checksums.
+- [CMIP7 vs CMIP6 Reference](skills/cmipget-agent/references/cmip7-vs-cmip6.md): Scenario, branding suffix, and variable ID reference.
+- [AGENTS.md](AGENTS.md): Quick instructions for automated coding and user agents.

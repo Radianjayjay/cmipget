@@ -1,0 +1,29 @@
+# Engramory local memory store
+.engramory-memory/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Testing and tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local secrets, downloads, and temporary job state
+.env
+.env.*
+*.part
+.cmipget-jobs/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
