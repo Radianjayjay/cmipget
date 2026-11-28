@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Radianjayjay/cmipget/actions/workflows/ci.yml/badge.svg)](https://github.com/Radianjayjay/cmipget/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/cmipget.svg)](https://pypi.org/project/cmipget/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24618867.svg)](https://doi.org/10.5281/zenodo.24618867)
 [![Python](https://img.shields.io/pypi/pyversions/cmipget.svg)](https://pypi.org/project/cmipget/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -132,7 +133,19 @@ print(client.verify("./cmip_data"))
 
 如果在科研工作中使用了 `cmipget`，欢迎引用本软件（详见 [CITATION.cff](CITATION.cff)）：
 
-> Ren, J. (2026). *cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader* (Version 0.1.0) [Computer software]. GitHub. https://github.com/Radianjayjay/cmipget
+> Ren, J. (2026). *cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader* (Version 0.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24618867
+
+```bibtex
+@software{cmipget,
+  author    = {Ren, Jie},
+  title     = {cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader},
+  version   = {0.1.0},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24618867},
+  url       = {https://github.com/Radianjayjay/cmipget}
+}
+```
 
 ## 作者
 
