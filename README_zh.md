@@ -5,6 +5,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24618867.svg)](https://doi.org/10.5281/zenodo.24618867)
 [![Python](https://img.shields.io/pypi/pyversions/cmipget.svg)](https://pypi.org/project/cmipget/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![在线网页](https://img.shields.io/badge/在线网页-图文总览与实测-0071e3?style=flat)](https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html?lang=zh)
 
 `cmipget` 用于通过 ESGF-NG STAC 接口（`discovery.west.esgf.io` 与 `discovery.east.esgf.io`）检索并下载 CMIP7 与 CMIP6 气候模式数据，在同一个 Python 包里提供 Python SDK、CLI、MCP Server 和 Agent Skill（`cmipget-agent`），用来替代基于旧版 Solr 的 `acccmip6` 工作流。
 
@@ -14,6 +15,7 @@
 
 | 手册 | 适用场景 | 链接 |
 |---|---|---|
+| **[图文总览与实测网页](https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html?lang=zh)** | 图解工作流、跨镜像分段下载架构、ESGF 节点压测与快速上手（中/英切换；离线查看可下载 `docs/cmipget_overview.html`） | [在线网页](https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html?lang=zh) · [HTML 源码](https://github.com/Radianjayjay/cmipget/blob/main/docs/cmipget_overview.html) |
 | AI 提示词模板（中/英） | 直接复制发给 AI Agent 帮你搜和下数据 | [docs/prompts.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md) |
 | 人类使用手册（中文 / EN） | CLI、Python SDK、镜像、本地池、云端 Zarr 与常见问题 | [docs/user-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide_zh.md) · [docs/user-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide.md) |
 | AI Agent 与 MCP 指南（中文 / EN） | 客户端配置、12 个 MCP 工具说明与 `--json` 状态码 | [docs/agent-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide_zh.md) · [docs/agent-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide.md) |

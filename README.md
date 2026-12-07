@@ -5,6 +5,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24618867.svg)](https://doi.org/10.5281/zenodo.24618867)
 [![Python](https://img.shields.io/pypi/pyversions/cmipget.svg)](https://pypi.org/project/cmipget/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Live Site](https://img.shields.io/badge/Live_Site-Overview_%26_Benchmarks-0071e3?style=flat)](https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html)
 
 `cmipget` searches and downloads CMIP7 and CMIP6 climate model data over the ESGF-NG STAC API (`discovery.west.esgf.io` and `discovery.east.esgf.io`). One Python package provides a Python SDK, CLI, MCP server, and Agent Skill (`cmipget-agent`).
 
@@ -14,6 +15,7 @@
 
 | Guide | Audience | Link |
 |---|---|---|
+| **[Overview & Benchmarks](https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html)** | Illustrated workflow, download architecture, live ESGF benchmarks, and copy-paste quickstart (EN / 中文 toggle; download `docs/cmipget_overview.html` for offline use) | [Live page](https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html) · [HTML source](https://github.com/Radianjayjay/cmipget/blob/main/docs/cmipget_overview.html) |
 | Copy-paste AI prompts (EN / 中文) | Users delegating downloads to AI agents | [docs/prompts.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md) |
 | User guide (English / 中文) | Researchers and script authors (CLI, SDK, mirrors, pools, FAQ) | [docs/user-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide.md) · [docs/user-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide_zh.md) |
 | Agent and MCP guide (EN / 中文) | MCP client setup, 12 tools, JSON statuses, timeouts | [docs/agent-guide.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide.md) · [docs/agent-guide_zh.md](https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide_zh.md) |

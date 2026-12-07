@@ -1,0 +1,2017 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>cmipget: agent-ready CMIP7 and CMIP6 climate data downloader</title>
+<meta name="description" content="Search, plan, download, verify, and audit CMIP7 and CMIP6 climate model ensembles across ESGF-NG STAC, CMIP6 Solr, and Pangeo cloud Zarr. One Python package provides CLI, Python SDK, 12-tool MCP server, and Agent Skill.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="cmipget: agent-ready CMIP7 and CMIP6 climate data downloader">
+<meta property="og:description" content="Search, plan, download, verify, and audit CMIP7 & CMIP6 data over ESGF-NG STAC, Solr, and Pangeo Zarr. CLI, Python SDK, 12 MCP tools, and Agent Skill in one package.">
+<meta name="theme-color" content="#ffffff">
+<style>
+  :root {
+    --bg-white: #ffffff;
+    --bg-gray: #f5f5f7;
+    --bg-pill-track: #e8e8ed;
+    --bg-dark: #000000;
+    --bg-dark-card: #161617;
+    --bg-dark-bar: #212124;
+
+    --ink: #1d1d1f;
+    --ink-muted: #6e6e73;
+    --ink-subtle: #636366;
+    --ink-dark: #f5f5f7;
+    --ink-dark-muted: #a1a1a6;
+
+    --apple-blue: #0071e3;
+    --apple-blue-hover: #0077ed;
+    --apple-blue-active: #0068d1;
+    --link-blue: #0066cc;
+    --link-blue-dark: #2997ff;
+
+    --accent-warm: #ff3b30;
+    --accent-warm-soft: rgba(255, 59, 48, 0.14);
+    --accent-cool: #0071e3;
+    --accent-cool-soft: rgba(0, 113, 227, 0.14);
+    --ok-green: #1d8348;
+    --ok-green-dark: #30d158;
+
+    --line-light: rgba(0, 0, 0, 0.08);
+    --line-soft: rgba(0, 0, 0, 0.05);
+    --line-dark: rgba(255, 255, 255, 0.10);
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    --ease-apple: cubic-bezier(0.25, 0.1, 0.25, 1);
+    --radius-card: 24px;
+    --radius-card-lg: 28px;
+    --radius-win: 22px;
+    --radius-sm: 14px;
+    --max-w: 1120px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 68px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background: var(--bg-white);
+    color: var(--ink);
+    font-size: 17px;
+    line-height: 1.5;
+    letter-spacing: -0.011em;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+  a, button, summary { touch-action: manipulation; }
+  body.lang-zh { letter-spacing: 0; }
+  body.lang-en .zh { display: none !important; }
+  body.lang-zh .en { display: none !important; }
+
+  a { color: var(--link-blue); text-decoration: none; transition: color 180ms var(--ease-apple), opacity 180ms var(--ease-apple); }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.25);
+  }
+
+  .wrap {
+    width: min(100% - 48px, var(--max-w));
+    margin-inline: auto;
+  }
+  @media (max-width: 640px) { .wrap { width: min(100% - 32px, var(--max-w)); } }
+
+  /* Skip link */
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    background: var(--apple-blue);
+    color: #ffffff;
+    padding: 8px 14px;
+    border-radius: 980px;
+    font-size: 13px;
+    font-weight: 500;
+    z-index: 200;
+  }
+  .skip-link:focus { left: 16px; }
+
+  /* Sticky frosted Apple navigation */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--line-light);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+  .nav__bar {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .nav__logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    flex-shrink: 0;
+  }
+  .nav__logo:hover { text-decoration: none; opacity: 0.8; }
+  .nav__mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: linear-gradient(145deg, #0a84ff, #0051a8);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 2px 6px rgba(0, 113, 227, 0.25);
+  }
+  .nav__links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-left: 20px;
+  }
+  .nav__link {
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 400;
+    letter-spacing: 0.004em;
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+  .nav__link:hover { opacity: 1; text-decoration: none; }
+
+  /* Segmented Apple Pill Language Toggle */
+  .lang-toggle {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 980px;
+    background: var(--bg-pill-track);
+    flex-shrink: 0;
+  }
+  .lang-toggle button {
+    border: 0;
+    background: transparent;
+    color: #515154;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.005em;
+    height: 26px;
+    padding: 0 12px;
+    border-radius: 980px;
+    cursor: pointer;
+    transition: background-color 180ms var(--ease-apple), color 180ms var(--ease-apple), box-shadow 180ms var(--ease-apple), transform 100ms ease-out;
+  }
+  .lang-toggle button:active { transform: scale(0.96); }
+  .lang-toggle button.on {
+    background: #ffffff;
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04);
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 980px;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-size: 15px;
+    line-height: 1;
+    padding: 12px 22px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    text-decoration: none !important;
+    white-space: nowrap;
+    transition: background-color 180ms var(--ease-apple), border-color 180ms var(--ease-apple), transform 100ms ease-out, color 180ms var(--ease-apple);
+  }
+  .btn--sm { font-size: 12.5px; padding: 8px 15px; }
+  .btn--primary { background: var(--apple-blue); color: #ffffff; }
+  .btn--primary:hover { background: var(--apple-blue-hover); }
+  .btn--primary:active { background: var(--apple-blue-active); transform: scale(0.975); }
+  .btn--ghost {
+    background: transparent;
+    color: var(--link-blue);
+    border-color: transparent;
+    padding-inline: 14px;
+  }
+  .btn--ghost:hover { color: var(--apple-blue); }
+  .btn--ghost:active { transform: scale(0.975); }
+  .btn--outline {
+    background: transparent;
+    color: var(--link-blue);
+    border-color: var(--link-blue);
+  }
+  .btn--outline:hover { background: rgba(0, 113, 227, 0.08); }
+  .btn--outline:active { transform: scale(0.975); }
+  .btn__chev { width: 14px; height: 14px; transition: transform 180ms var(--ease-apple); }
+  .btn:hover .btn__chev { transform: translateX(2px); }
+
+  .nav__toggle {
+    display: none;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    border-radius: 980px;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 150ms var(--ease-apple), transform 100ms ease-out;
+  }
+  .nav__toggle:hover { background: rgba(0, 0, 0, 0.05); }
+  .nav__toggle:active { transform: scale(0.94); }
+  .nav__drawer {
+    display: none;
+    border-top: 1px solid var(--line-light);
+    background: rgba(255, 255, 255, 0.96);
+    padding: 14px 20px 18px;
+  }
+  .nav.is-open .nav__drawer { display: block; }
+  .nav__drawer-links {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .nav__drawer-links a {
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 500;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .nav__drawer-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 900px) {
+    .nav__links { display: none; }
+    .nav__toggle { display: inline-flex; }
+  }
+  @media (max-width: 560px) {
+    .nav__bar .lang-toggle { display: none; }
+    .nav__cta-top { padding: 7px 12px; font-size: 12px; }
+    .nav__bar { gap: 8px; }
+    .nav__logo { margin-right: auto; font-size: 15.5px; }
+  }
+
+  /* Hero Section */
+  .hero {
+    padding: clamp(56px, 8vw, 96px) 0 clamp(64px, 8vw, 100px);
+    background:
+      radial-gradient(65% 45% at 50% 0%, rgba(0, 113, 227, 0.055), transparent 70%),
+      var(--bg-white);
+    text-align: center;
+  }
+  .hero__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    background: var(--bg-gray);
+    border: 1px solid var(--line-soft);
+    padding: 5px 14px;
+    border-radius: 980px;
+    margin-bottom: 20px;
+    letter-spacing: -0.01em;
+  }
+  .hero__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--apple-blue);
+  }
+  .hero__h1 {
+    margin: 0 auto;
+    max-width: 24ch;
+    text-wrap: balance;
+    font-size: clamp(40px, 6vw, 72px);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.036em;
+    color: var(--ink);
+  }
+  body.lang-zh .hero__h1 {
+    max-width: 22ch;
+    line-height: 1.14;
+    letter-spacing: -0.02em;
+  }
+  .hero__sub {
+    margin: 22px auto 0;
+    max-width: 720px;
+    text-wrap: pretty;
+    font-size: clamp(18px, 2vw, 21px);
+    line-height: 1.5;
+    font-weight: 400;
+    color: var(--ink-muted);
+    letter-spacing: -0.015em;
+  }
+  .hero__cta {
+    margin-top: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 18px;
+    flex-wrap: wrap;
+  }
+  .hero__spec {
+    margin: 18px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+    font-family: var(--font-mono);
+    color: var(--ink-subtle);
+  }
+  .hero__tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .hero__tag {
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.004em;
+    color: var(--ink-muted);
+    background: var(--bg-gray);
+    border: 1px solid var(--line-soft);
+    border-radius: 980px;
+    padding: 4px 12px;
+    line-height: 1.4;
+  }
+
+  /* macOS Window Component */
+  .hero__stage {
+    margin: clamp(40px, 5vw, 58px) auto 0;
+    max-width: 900px;
+    text-align: left;
+  }
+  .mac-win {
+    background: var(--bg-dark-card);
+    color: var(--ink-dark);
+    border-radius: var(--radius-win);
+    overflow: hidden;
+    box-shadow:
+      0 32px 72px -24px rgba(0, 0, 0, 0.32),
+      0 8px 24px -12px rgba(0, 0, 0, 0.18),
+      0 0 0 1px rgba(255, 255, 255, 0.09) inset;
+  }
+  .mac-win__bar {
+    height: 46px;
+    padding: 0 16px;
+    background: var(--bg-dark-bar);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .mac-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+  .mac-dots i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .mac-dots i:nth-child(1) { background: #ff5f57; }
+  .mac-dots i:nth-child(2) { background: #febc2e; }
+  .mac-dots i:nth-child(3) { background: #28c840; }
+  .mac-win__title {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--ink-dark-muted);
+    margin-left: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mac-win__pill {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-dark);
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 3px 10px;
+    border-radius: 980px;
+    flex-shrink: 0;
+  }
+  .term-body {
+    padding: 20px 24px 22px;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.65;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 640px) {
+    .term-body { padding: 16px; font-size: 12px; }
+  }
+  .term-cmd {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 8px;
+    color: #ffffff;
+    font-weight: 500;
+    margin-bottom: 14px;
+    word-break: break-word;
+  }
+  .term-cmd .prompt { color: #5ac8fa; }
+  .term-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .term-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 980px;
+    background: rgba(255, 255, 255, 0.10);
+    overflow: hidden;
+  }
+  .term-track i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #0071e3, #2997ff, #5ac8fa);
+  }
+  .term-progress-lbl {
+    font-size: 12px;
+    color: var(--ink-dark-muted);
+    white-space: nowrap;
+  }
+  .term-rows {
+    display: grid;
+    gap: 6px;
+  }
+  .term-row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1.35fr) minmax(0, 1.05fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+  }
+  .term-tick {
+    width: 15px;
+    height: 15px;
+    color: var(--ok-green-dark);
+  }
+  .term-step { color: #f5f5f7; }
+  .term-detail { color: var(--ink-dark-muted); text-align: right; }
+  .term-time { color: #64d2ff; text-align: right; min-width: 64px; white-space: nowrap; }
+  @media (max-width: 640px) {
+    .term-row { grid-template-columns: 16px minmax(0, 1fr) auto; }
+    .term-detail { display: none; }
+  }
+  .term-footer {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 20px;
+    font-size: 12.5px;
+  }
+  .term-kv { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; color: var(--ink-dark-muted); }
+  .term-kv strong { color: #ffffff; font-weight: 500; }
+  .term-done {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ok-green-dark);
+    font-weight: 600;
+  }
+
+  /* 4-tile hero stat strip */
+  .stat-strip {
+    margin-top: 18px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  @media (max-width: 820px) { .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat-card {
+    background: var(--bg-gray);
+    border: 1px solid var(--line-soft);
+    border-radius: 20px;
+    padding: 20px 18px;
+    text-align: left;
+    transition: transform 220ms var(--ease-apple), box-shadow 220ms var(--ease-apple);
+  }
+  .stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px -18px rgba(0, 0, 0, 0.16);
+  }
+  .stat-card__num {
+    font-size: clamp(24px, 2.5vw, 32px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-card__num--blue { color: var(--link-blue); }
+  .stat-card__lbl {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--ink-muted);
+  }
+
+  /* Sections */
+  .sec { padding: clamp(72px, 9vw, 112px) 0; }
+  .sec--gray { background: var(--bg-gray); }
+  .sec--white { background: var(--bg-white); }
+  .sec--dark {
+    background:
+      radial-gradient(60% 42% at 50% 0%, rgba(0, 113, 227, 0.20), transparent 72%),
+      var(--bg-dark);
+    color: var(--ink-dark);
+  }
+  .sec-head {
+    max-width: 780px;
+    margin-bottom: clamp(32px, 4vw, 48px);
+  }
+  .sec-head h2 {
+    margin: 0;
+    font-size: clamp(32px, 4.2vw, 48px);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  body.lang-zh .sec-head h2 { letter-spacing: -0.015em; line-height: 1.2; }
+  .sec-head h2 .muted {
+    display: block;
+    margin-top: 6px;
+    color: var(--ink-muted);
+    font-weight: 600;
+  }
+  .sec--dark .sec-head h2 .muted { color: var(--ink-dark-muted); }
+  .sec-head p {
+    margin: 16px 0 0;
+    font-size: 18px;
+    line-height: 1.55;
+    text-wrap: pretty;
+    color: var(--ink-muted);
+  }
+  .sec--dark .sec-head p { color: var(--ink-dark-muted); }
+
+  /* Bento Grids & Cards */
+  .bento-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 860px) { .bento-3 { grid-template-columns: 1fr; } }
+  .bento-card {
+    background: var(--bg-white);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+    padding: 26px 24px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.025), 0 12px 30px -22px rgba(0, 0, 0, 0.10);
+    transition: transform 220ms var(--ease-apple), box-shadow 220ms var(--ease-apple);
+  }
+  .bento-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 34px -22px rgba(0, 0, 0, 0.14);
+  }
+  .bento-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    color: var(--link-blue);
+    background: rgba(0, 113, 227, 0.10);
+    padding: 3px 10px;
+    border-radius: 980px;
+    margin-bottom: 14px;
+  }
+  .bento-card h3 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .bento-card p {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.58;
+    text-wrap: pretty;
+    color: var(--ink-muted);
+  }
+  .bento-card code, .base-card code, .spec-row code, .sec-note code, .compat-row__desc code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    background: var(--bg-gray);
+    color: var(--ink);
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .base-card code, .compat-row__desc code { background: #ffffff; }
+  .sec--gray .sec-note code { background: #ffffff; }
+
+  /* Architecture SVG frame + Capabilities grid */
+  .detect-shell {
+    background: var(--bg-gray);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card-lg);
+    padding: clamp(14px, 2.2vw, 24px);
+    margin-bottom: 24px;
+  }
+  .detect-canvas {
+    background: var(--bg-white);
+    border-radius: 18px;
+    border: 1px solid var(--line-soft);
+    padding: clamp(10px, 1.5vw, 18px);
+    box-shadow: 0 4px 20px -12px rgba(0, 0, 0, 0.08);
+  }
+  .detect-canvas svg { display: block; width: 100%; height: auto; }
+  .baselines-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 960px) { .baselines-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .baselines-grid { grid-template-columns: 1fr; } }
+  .base-card {
+    background: var(--bg-gray);
+    border: 1px solid var(--line-soft);
+    border-radius: 20px;
+    padding: 22px 22px;
+    transition: transform 220ms var(--ease-apple);
+  }
+  .base-card:hover { transform: translateY(-2px); }
+  .base-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .base-card__name {
+    font-family: var(--font-mono);
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .base-card__tag {
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.008em;
+    color: var(--link-blue);
+    background: rgba(0, 113, 227, 0.08);
+    padding: 3px 9px;
+    border-radius: 980px;
+  }
+  .base-card p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.52;
+    color: var(--ink-muted);
+  }
+
+  /* Dark Pro Benchmark Showcase */
+  .bench-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  @media (max-width: 940px) { .bench-grid { grid-template-columns: 1fr; } }
+  .dark-card {
+    background: var(--bg-dark-card);
+    border: 1px solid var(--line-dark);
+    border-radius: var(--radius-card-lg);
+    padding: clamp(22px, 3vw, 32px);
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.6);
+  }
+  .dark-card h3 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink-dark);
+  }
+  .dark-card__sub {
+    margin: 6px 0 22px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--ink-dark-muted);
+  }
+  .bars { display: grid; gap: 13px; }
+  .bar { display: grid; gap: 6px; }
+  .bar__label {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  .bar__label b { font-weight: 500; color: var(--ink-dark); }
+  .bar__label .num {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--ink-dark-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar__track {
+    height: 10px;
+    border-radius: 980px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .bar__track i {
+    display: block;
+    height: 100%;
+    width: var(--v);
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.34);
+  }
+  .bar--us .bar__label b { color: #ffffff; font-weight: 600; }
+  .bar--us .bar__label .num { color: #64d2ff; font-weight: 600; }
+  .bar--us .bar__track i {
+    background: linear-gradient(90deg, #0071e3, #2997ff, #5ac8fa);
+    box-shadow: 0 0 14px rgba(41, 151, 255, 0.45);
+  }
+  .bar--fail .bar__track i {
+    background: repeating-linear-gradient(-45deg, rgba(255, 159, 10, 0.52) 0 5px, rgba(255, 159, 10, 0.16) 5px 10px);
+  }
+  .dark-notes {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line-dark);
+    display: grid;
+    gap: 10px;
+  }
+  .dark-note {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 13.5px;
+    color: var(--ink-dark-muted);
+  }
+  .dark-note b { color: #ffffff; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .dark-note__icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(48, 209, 88, 0.16);
+    color: var(--ok-green-dark);
+    display: inline-grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .bench-foot {
+    margin: 22px 0 0;
+    padding: 16px 20px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line-dark);
+    font-size: 13.5px;
+    line-height: 1.65;
+    text-wrap: pretty;
+    color: var(--ink-dark-muted);
+  }
+  .bench-foot code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: #f5f5f7;
+    background: rgba(255, 255, 255, 0.09);
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+
+  /* Formats / Outputs 2-column layout */
+  .split-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+  @media (max-width: 920px) { .split-2 { grid-template-columns: 1fr; } }
+  .spec-list-card {
+    background: var(--bg-white);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+    padding: 6px 24px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.025);
+  }
+  .spec-row {
+    padding: 15px 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 14px;
+  }
+  .spec-row + .spec-row { border-top: 1px solid var(--line-soft); }
+  .spec-row__name { font-size: 15.5px; font-weight: 600; color: var(--ink); }
+  .spec-row__badge {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.005em;
+    color: var(--link-blue);
+    background: rgba(0, 113, 227, 0.09);
+    padding: 4px 10px;
+    border-radius: 980px;
+    white-space: nowrap;
+  }
+  .spec-row__desc {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.48;
+    color: var(--ink-muted);
+  }
+  .diagram-card {
+    background: var(--bg-white);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.025);
+  }
+  .diagram-card svg { display: block; width: 100%; height: auto; }
+  .sec-note {
+    margin: 20px 0 0;
+    font-size: 14px;
+    line-height: 1.6;
+    text-wrap: pretty;
+    color: var(--ink-muted);
+  }
+
+  /* Keynote Statement Band */
+  .statement {
+    background:
+      radial-gradient(50% 60% at 50% 50%, rgba(0, 113, 227, 0.18), transparent 72%),
+      var(--bg-dark);
+    color: var(--ink-dark);
+    padding: clamp(88px, 12vw, 148px) 0;
+    text-align: center;
+  }
+  .statement h2 {
+    margin: 0 auto;
+    max-width: 24ch;
+    text-wrap: balance;
+    font-size: clamp(38px, 6.2vw, 76px);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.036em;
+    background: linear-gradient(180deg, #ffffff 30%, #a1a1a6 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  body.lang-zh .statement h2 { max-width: 20ch; letter-spacing: -0.02em; line-height: 1.16; }
+  .statement p {
+    margin: 20px auto 0;
+    max-width: 660px;
+    font-size: clamp(17px, 2vw, 20px);
+    line-height: 1.5;
+    color: var(--ink-dark-muted);
+  }
+
+  /* Compatibility Tech Specs */
+  .compat-card {
+    background: var(--bg-gray);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-card);
+    padding: 6px 28px;
+  }
+  @media (max-width: 640px) { .compat-card { padding: 4px 18px; } }
+  .compat-row {
+    padding: 18px 0;
+    display: grid;
+    grid-template-columns: 185px 250px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px 18px;
+  }
+  .compat-row + .compat-row { border-top: 1px solid var(--line-light); }
+  .compat-row__name {
+    font-family: var(--font-mono);
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .compat-row__spec {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background: var(--bg-white);
+    border: 1px solid var(--line-soft);
+    padding: 5px 11px;
+    border-radius: 980px;
+    justify-self: start;
+    white-space: nowrap;
+  }
+  .compat-row__desc {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.48;
+    color: var(--ink-muted);
+  }
+  @media (max-width: 860px) {
+    .compat-row { grid-template-columns: 1fr; gap: 6px; }
+  }
+
+  /* Closing Quickstart CTA Box */
+  .cta-box {
+    background: var(--bg-gray);
+    border: 1px solid var(--line-soft);
+    border-radius: 32px;
+    padding: clamp(40px, 6vw, 68px) clamp(20px, 5vw, 56px);
+    text-align: center;
+  }
+  .cta-box h2 {
+    margin: 0;
+    font-size: clamp(32px, 4.5vw, 52px);
+    font-weight: 700;
+    letter-spacing: -0.032em;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+  .cta-box > p {
+    margin: 14px auto 0;
+    max-width: 560px;
+    font-size: 18px;
+    color: var(--ink-muted);
+  }
+  .snippet-panel {
+    margin: 26px auto 0;
+    max-width: 780px;
+    text-align: left;
+  }
+  .snippet-tabs {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 980px;
+    background: var(--bg-pill-track);
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .snippet-tabs button {
+    border: 0;
+    background: transparent;
+    color: #515154;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    height: 30px;
+    padding: 0 14px;
+    border-radius: 980px;
+    cursor: pointer;
+    transition: background-color 180ms var(--ease-apple), color 180ms var(--ease-apple), box-shadow 180ms var(--ease-apple);
+  }
+  .snippet-tabs button.on {
+    background: #ffffff;
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+  .snippet-box {
+    background: var(--bg-dark-card);
+    color: var(--ink-dark);
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.36);
+  }
+  .snippet-box__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--bg-dark-bar);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-dark-muted);
+  }
+  .copy-btn {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 12px;
+    border-radius: 980px;
+    cursor: pointer;
+    transition: background-color 160ms var(--ease-apple), border-color 160ms var(--ease-apple);
+  }
+  .copy-btn:hover { background: rgba(255, 255, 255, 0.16); }
+  .copy-btn.copied {
+    background: rgba(48, 209, 88, 0.22);
+    border-color: rgba(48, 209, 88, 0.5);
+    color: var(--ok-green-dark);
+  }
+  .snippet-code {
+    margin: 0;
+    padding: 16px 20px 18px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.65;
+    color: #f5f5f7;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .snippet-pane[hidden] { display: none; }
+  .cta-box__btns {
+    margin-top: 26px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px 18px;
+    flex-wrap: wrap;
+  }
+
+  /* Apple Directory Footer */
+  .footer {
+    background: var(--bg-gray);
+    border-top: 1px solid var(--line-light);
+    padding: 56px 0 36px;
+    font-size: 12.5px;
+    color: var(--ink-muted);
+  }
+  .footer__grid {
+    display: grid;
+    grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr));
+    gap: 28px 24px;
+    padding-bottom: 36px;
+    border-bottom: 1px solid var(--line-light);
+  }
+  @media (max-width: 860px) { .footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .footer__grid { grid-template-columns: 1fr; } }
+  .footer__brand { font-size: 16px; font-weight: 600; color: var(--ink); display: inline-block; margin-bottom: 8px; }
+  .footer__lede { margin: 0; font-size: 13px; color: var(--ink-muted); max-width: 28ch; }
+  .footer__col h3 {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .footer__col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+  .footer__col a { color: var(--ink-muted); }
+  .footer__col a:hover { color: var(--ink); }
+  .footer__legal {
+    padding-top: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .footer__legal a { color: var(--ink-muted); }
+
+  @media (pointer: coarse) {
+    .nav__toggle { width: 44px; height: 44px; }
+    .lang-toggle button { height: 34px; padding: 0 14px; }
+    .nav__drawer-links a { padding: 10px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .stat-card:hover, .bento-card:hover, .base-card:hover,
+    .btn:hover .btn__chev, .btn:active, .nav__toggle:active, .lang-toggle button:active { transform: none !important; }
+    *, *::before, *::after { transition-duration: 120ms !important; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .nav { background: #ffffff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .nav__drawer { background: #ffffff; }
+  }
+  @media (prefers-contrast: more) {
+    :root {
+      --ink-muted: #1d1d1f;
+      --ink-subtle: #1d1d1f;
+      --ink-dark-muted: #f5f5f7;
+      --line-light: rgba(0, 0, 0, 0.28);
+      --line-soft: rgba(0, 0, 0, 0.22);
+      --line-dark: rgba(255, 255, 255, 0.36);
+    }
+    a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--apple-blue); outline-offset: 2px; }
+  }
+</style>
+</head>
+<body class="lang-en">
+
+<a class="skip-link" href="#top"><span class="en">Skip to content</span><span class="zh" aria-hidden="true">跳到正文</span></a>
+
+<header class="nav" id="site-nav">
+  <div class="wrap nav__bar">
+    <a class="nav__logo" href="#top">
+      <span class="nav__mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <path d="M8 2.2v7.6M5 7.2 8 10.2l3-3" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2.6 12.6h10.8" stroke="rgba(255,255,255,0.72)" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span>cmipget</span>
+    </a>
+
+    <nav class="nav__links" aria-label="Main navigation" data-en="Main navigation" data-zh="主导航">
+      <a class="nav__link" href="#workflow"><span class="en">Workflow</span><span class="zh" aria-hidden="true">怎么用</span></a>
+      <a class="nav__link" href="#engine"><span class="en">Engine</span><span class="zh" aria-hidden="true">下载引擎</span></a>
+      <a class="nav__link" href="#bench"><span class="en">Benchmarks</span><span class="zh" aria-hidden="true">实测表现</span></a>
+      <a class="nav__link" href="#outputs"><span class="en">Outputs</span><span class="zh" aria-hidden="true">导出与云源</span></a>
+      <a class="nav__link" href="#compat"><span class="en">CMIP7 &amp; 6</span><span class="zh" aria-hidden="true">规范与生态</span></a>
+      <a class="nav__link" href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+
+    <div class="lang-toggle" role="group" aria-label="Language" data-en="Language" data-zh="语言">
+      <button id="lang-en" class="on" type="button" aria-pressed="true">English</button>
+      <button id="lang-zh" type="button" aria-pressed="false">中文</button>
+    </div>
+
+    <a class="btn btn--primary btn--sm nav__cta-top" href="#quickstart">
+      <span class="en">Quickstart</span><span class="zh" aria-hidden="true">快速上手</span>
+    </a>
+
+    <button class="nav__toggle" id="nav-toggle" type="button" aria-expanded="false" aria-label="Menu" data-en="Menu" data-zh="菜单">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 5.5h13M2.5 12.5h13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div class="nav__drawer" id="nav-drawer">
+    <div class="nav__drawer-links">
+      <a href="#workflow"><span class="en">Workflow &amp; AI Agents</span><span class="zh" aria-hidden="true">工作流与 AI 助手</span></a>
+      <a href="#engine"><span class="en">Download engine &amp; resilience</span><span class="zh" aria-hidden="true">下载引擎与容错机制</span></a>
+      <a href="#bench"><span class="en">Live ESGF benchmarks</span><span class="zh" aria-hidden="true">ESGF 节点实测表现</span></a>
+      <a href="#outputs"><span class="en">Manifests, Cloud Zarr &amp; Exporters</span><span class="zh" aria-hidden="true">清单、云镜像与导出</span></a>
+      <a href="#compat"><span class="en">CMIP7 &amp; CMIP6 ecosystem</span><span class="zh" aria-hidden="true">CMIP7 / CMIP6 与生态</span></a>
+      <a href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="nav__drawer-foot">
+      <div class="lang-toggle" role="group" aria-label="Language" data-en="Language" data-zh="语言">
+        <button id="lang-en-m" class="on" type="button" aria-pressed="true">English</button>
+        <button id="lang-zh-m" type="button" aria-pressed="false">中文</button>
+      </div>
+      <a class="btn btn--primary btn--sm" href="#quickstart"><span class="en">Quickstart &amp; prompts</span><span class="zh" aria-hidden="true">快速上手与提示词</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- 1. Centered Apple Hero -->
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="wrap">
+      <div class="hero__eyebrow">
+        <span class="hero__dot" aria-hidden="true"></span>
+        <span>cmipget · v0.1.0+ · ESGF-NG STAC</span>
+      </div>
+      <h1 id="hero-h" class="hero__h1">
+        <span class="en">CMIP7 &amp; CMIP6 data.<br>Plan first, stream fast.</span>
+        <span class="zh" aria-hidden="true">CMIP7 与 CMIP6 数据，<br>先规划，再高速下载。</span>
+      </h1>
+      <p class="hero__sub">
+        <span class="en">Search, plan, download, verify, and audit climate model ensembles across ESGF-NG STAC (West &amp; East), CMIP6 Solr, and Pangeo cloud Zarr.<br>One Python package delivers a CLI, Python SDK, 12-tool MCP server, and bundled Agent Skill.</span>
+        <span class="zh" aria-hidden="true">一站式完成 ESGF-NG STAC（West / East）、CMIP6 Solr 联合检索与 Pangeo 云端 Zarr 镜像的搜索、规划、跨镜像分段下载、校验与撤回审计。<br>一个 Python 包同时提供命令行 CLI、Python SDK、12 个 MCP 工具和开箱即用的 Agent Skill。</span>
+      </p>
+      <div class="hero__cta">
+        <a class="btn btn--primary" href="#quickstart">
+          <span class="en">Quickstart &amp; AI prompts</span><span class="zh" aria-hidden="true">快速上手与 AI 提示词</span>
+          <svg class="btn__chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a class="btn btn--ghost" href="#bench">
+          <span class="en">See segmented benchmarks</span><span class="zh" aria-hidden="true">看实网分段压测</span>
+          <svg class="btn__chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </div>
+      <p class="hero__spec">Python 3.10+ · httpx + Pydantic + MCP · pip install cmipget · uvx cmipget</p>
+      <div class="hero__tags" aria-label="Core capabilities" data-en="Core capabilities" data-zh="核心能力">
+        <span class="hero__tag">CMIP7 (MIP-DRS7)</span>
+        <span class="hero__tag">CMIP6 (STAC + Solr)</span>
+        <span class="hero__tag"><span class="en">Cross-mirror Range</span><span class="zh" aria-hidden="true">跨镜像分段下载</span></span>
+        <span class="hero__tag"><span class="en">12 MCP Tools</span><span class="zh" aria-hidden="true">12 个 MCP 工具</span></span>
+        <span class="hero__tag"><span class="en">Pangeo Cloud Zarr</span><span class="zh" aria-hidden="true">Pangeo 云端 Zarr</span></span>
+        <span class="hero__tag"><span class="en">SHA-256 + NetCDF Check</span><span class="zh" aria-hidden="true">SHA-256 与 NetCDF 校验</span></span>
+      </div>
+
+      <!-- Hero macOS Terminal Product Showcase -->
+      <div class="hero__stage">
+        <div class="mac-win" role="img" aria-label="Terminal running a 4-stage cmipget workflow: term check, plan with disk guard, cross-mirror segmented download, and SHA-256 plus NetCDF verification" data-en="Terminal running a 4-stage cmipget workflow: term check, plan with disk guard, cross-mirror segmented download, and SHA-256 plus NetCDF verification" data-zh="终端运行 cmipget 四步工作流：语义校验、容量与磁盘规划、跨镜像分段下载、SHA-256 与 NetCDF 可读性校验">
+          <div class="mac-win__bar">
+            <span class="mac-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="mac-win__title">cmip7/ensemble · bash</span>
+            <span class="mac-win__pill">ESGF-NG</span>
+          </div>
+          <div class="term-body" aria-hidden="true">
+            <div class="term-cmd"><span class="prompt">$</span><span>cmipget download -p cmip7 -e historical,scen7-m -v tos -f mon --complete --segmented --check-netcdf</span></div>
+            <div class="term-progress">
+              <span class="term-track"><i></i></span>
+              <span class="term-progress-lbl"><span class="en">4 of 4 stages</span><span class="zh" aria-hidden="true">已完成 4 / 4 阶段</span></span>
+            </div>
+            <div class="term-rows">
+              <div class="term-row">
+                <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="term-step"><span class="en">Check facets &amp; terms</span><span class="zh" aria-hidden="true">分面检查与术语提示</span></span>
+                <span class="term-detail"><span class="en">MIP-DRS7 · 0 silent rewrites</span><span class="zh" aria-hidden="true">MIP-DRS7 · 零静默改写</span></span>
+                <span class="term-time">OK</span>
+              </div>
+              <div class="term-row">
+                <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="term-step"><span class="en">Build plan &amp; disk guard</span><span class="zh" aria-hidden="true">生成计划与磁盘检查</span></span>
+                <span class="term-detail"><span class="en">paired · --local-root</span><span class="zh" aria-hidden="true">成对模式 · 本地池复用</span></span>
+                <span class="term-time">disk OK</span>
+              </div>
+              <div class="term-row">
+                <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="term-step"><span class="en">Cross-mirror Range fetch</span><span class="zh" aria-hidden="true">跨镜像分段并发拉取</span></span>
+                <span class="term-detail"><span class="en">If-Range · layout-safe resume</span><span class="zh" aria-hidden="true">If-Range · 改段数可续传</span></span>
+                <span class="term-time">22.6×</span>
+              </div>
+              <div class="term-row">
+                <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="term-step"><span class="en">Verify SHA-256 &amp; NetCDF</span><span class="zh" aria-hidden="true">SHA-256 与 NetCDF 校验</span></span>
+                <span class="term-detail"><span class="en">manifest.json · locked write</span><span class="zh" aria-hidden="true">manifest.json · 增量落盘</span></span>
+                <span class="term-time">100%</span>
+              </div>
+            </div>
+            <div class="term-footer">
+              <div class="term-kv">
+                <span><span class="en">Interfaces:</span><span class="zh" aria-hidden="true">入口：</span> <strong>CLI · SDK · 12 MCP · Skill</strong></span>
+                <span><span class="en">Sources:</span><span class="zh" aria-hidden="true">数据源：</span> <strong>STAC · Solr · Cloud Zarr</strong></span>
+              </div>
+              <span class="term-done">✓ <span class="en">Verified</span><span class="zh" aria-hidden="true">校验通过</span> · manifest.json</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-card">
+            <div class="stat-card__num stat-card__num--blue">22.6×</div>
+            <div class="stat-card__lbl"><span class="en">16-segment vs 1-segment speedup measured on a rate-limited ESGF ORNL node</span><span class="zh" aria-hidden="true">在限速 ESGF ORNL 节点上，16 段相对单连接的实测吞吐倍数</span></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card__num">4-in-1</div>
+            <div class="stat-card__lbl"><span class="en">CLI (19 commands), Python SDK, 12-tool MCP server, and Agent Skill in one install</span><span class="zh" aria-hidden="true">一次安装同时包含 19 个 CLI 命令、Python SDK、12 个 MCP 工具与 Agent Skill</span></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card__num">10 GB</div>
+            <div class="stat-card__lbl"><span class="en">Default safety confirmation gate after plan --json checks volume and free disk</span><span class="zh" aria-hidden="true">先用 plan --json 核算总量与磁盘空间，超 10 GB 默认触发确认护栏</span></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card__num">6 Formats</div>
+            <div class="stat-card__lbl"><span class="en">Export to urls, aria2c, wget, Globus, OPeNDAP, and Kerchunk — or adopt existing dirs</span><span class="zh" aria-hidden="true">支持导出 urls / aria2c / wget / Globus / OPeNDAP / Kerchunk，并可接管存量目录</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Workflow Bento Section -->
+  <section class="sec sec--gray" id="workflow" aria-labelledby="workflow-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="workflow-h">
+          <span class="en">Plan first, transfer safely. <span class="muted">Built for both researchers and AI agents.</span></span>
+          <span class="zh" aria-hidden="true">先算清，再开下 <span class="muted">科研人员顺手，AI 助手也守规矩</span></span>
+        </h2>
+        <p>
+          <span class="en">Every download follows the same five disciplined steps: check terms, search datasets, preview the plan, run resumable transfers, and verify or audit the manifest.<br>No silent query rewrites, no surprise terabyte downloads, and no lost progress on interrupted batches.</span>
+          <span class="zh" aria-hidden="true">每次获取数据都遵循同一套五步流程：语义核对、检索数据集、生成计划预览、断点分段传输、本地校验与撤回审计。<br>不静默篡改查询条件，不意外拖垮硬盘，中断后也不会丢失已完成的进度记录。</span>
+        </p>
+      </div>
+
+      <div class="bento-3">
+        <article class="bento-card">
+          <span class="bento-num">01</span>
+          <h3><span class="en">Check &amp; search clearly</span><span class="zh" aria-hidden="true">语义核对，零静默改写</span></h3>
+          <p><span class="en"><code>cmipget check</code> maps English or Chinese terms (such as <code>地表气温</code> → <code>tas</code>, <code>高排放</code> → <code>scen7-h</code> / <code>ssp585</code>) and flags CMIP6 habits sent to CMIP7. Filter paired ensembles with <code>--complete</code>, attach area weights via <code>--with-cell-measures</code>, or combine STAC with CMIP6 Solr via <code>--solr-search</code>.</span><span class="zh" aria-hidden="true"><code>cmipget check</code> 支持中英文气候术语解析（如 <code>地表气温</code> → <code>tas</code>、<code>高排放</code> → <code>scen7-h</code> / <code>ssp585</code>），发现将 CMIP6 习惯误用于 CMIP7 时主动提示。支持 <code>--complete</code> 成对筛选、<code>--with-cell-measures</code> 附带网格面积权重，以及 CMIP6 的 <code>--solr-search</code> 联合检索。</span></p>
+        </article>
+        <article class="bento-card">
+          <span class="bento-num">02</span>
+          <h3><span class="en">Plan, guard &amp; reuse pools</span><span class="zh" aria-hidden="true">先规划容量，复用本地池</span></h3>
+          <p><span class="en"><code>plan --json</code> reports matched models, file counts, total GB, free disk space, and member/grid ambiguities before fetching a byte. Reuse read-only lab or HPC mirrors via <code>--local-root</code>, or take over an existing folder and external <code>urls.txt</code> / <code>aria2c</code> list with <code>cmipget adopt</code>.</span><span class="zh" aria-hidden="true"><code>plan --json</code> 在下载前先算清模式清单、文件数、待下 GB 数、磁盘余量与成员/网格歧义；通过 <code>--local-root</code> 零重复复用课题组只读共享池，也可通过 <code>cmipget adopt</code> 直接接管已有 <code>.nc</code> 目录或外部 <code>aria2c</code> 清单。</span></p>
+        </article>
+        <article class="bento-card">
+          <span class="bento-num">03</span>
+          <h3><span class="en">Native AI Agent &amp; MCP</span><span class="zh" aria-hidden="true">原生适配 AI Agent 与 MCP</span></h3>
+          <p><span class="en">Expose 12 structured MCP tools via <code>uvx cmipget mcp</code> in Claude Code, Codex, Cursor, Antigravity, or Cherry Studio, or install the bundled <code>cmipget-agent</code> skill with <code>cmipget skill install</code>. Multi-GB transfers run detached with <code>start_download_job</code> or <code>--background</code>.</span><span class="zh" aria-hidden="true">在 Claude Code、Codex、Cursor、Antigravity 或 Cherry Studio 中通过 <code>uvx cmipget mcp</code> 接入 12 个结构化 MCP 工具，或一行 <code>cmipget skill install</code> 安装内置 <code>cmipget-agent</code> Skill；多 GB 批次自动走 <code>start_download_job</code> 或 <code>--background</code> 后台作业。</span></p>
+        </article>
+      </div>
+
+      <div class="mac-win" role="img" aria-label="Terminal workflow demo showing check, plan, background segmented download, verify, and audit" data-en="Terminal workflow demo showing check, plan, background segmented download, verify, and audit" data-zh="终端工作流示例：依次执行 check、plan、后台分段 download、NetCDF 校验与 ESGF 审计">
+        <div class="mac-win__bar">
+          <span class="mac-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="mac-win__title">lab/cmip_workflow · bash</span>
+          <span class="mac-win__pill">--json</span>
+        </div>
+        <div class="term-body" aria-hidden="true">
+          <div class="term-cmd"><span class="prompt">$</span><span>cmipget check "海表温度" "中等排放" -p cmip7</span></div>
+          <div class="term-rows">
+            <div class="term-row">
+              <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="term-step">cmipget plan -o ./tos -p cmip7 -v tos -e historical,scen7-m -f mon --complete</span>
+              <span class="term-detail"><span class="en">14 files · 4.82 GB</span><span class="zh" aria-hidden="true">14 个文件 · 4.82 GB</span></span>
+              <span class="term-time">plan</span>
+            </div>
+            <div class="term-row">
+              <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="term-step">cmipget download -o ./tos ... --segmented --segments 8 --check-netcdf --background</span>
+              <span class="term-detail"><span class="en">job_a91f · 8 segs</span><span class="zh" aria-hidden="true">job_a91f · 8 分段</span></span>
+              <span class="term-time">async</span>
+            </div>
+            <div class="term-row">
+              <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="term-step">cmipget verify ./tos --check-netcdf --json</span>
+              <span class="term-detail"><span class="en">14/14 ok · 0 corrupt</span><span class="zh" aria-hidden="true">14/14 通过 · 0 损坏</span></span>
+              <span class="term-time">verify</span>
+            </div>
+            <div class="term-row">
+              <svg class="term-tick" viewBox="0 0 16 16" fill="none"><path d="m3.2 8.4 3 3 6.6-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="term-step">cmipget audit ./tos --json</span>
+              <span class="term-detail"><span class="en">0 retracted · latest</span><span class="zh" aria-hidden="true">0 撤回 · 均为最新</span></span>
+              <span class="term-time">audit</span>
+            </div>
+          </div>
+          <div class="term-footer">
+            <div class="term-kv">
+              <span><span class="en">Manifest:</span><span class="zh" aria-hidden="true">清单：</span> <strong><span class="en">Incremental per-file lock</span><span class="zh" aria-hidden="true">逐文件加锁增量写入</span></strong></span>
+              <span><span class="en">Callback:</span><span class="zh" aria-hidden="true">回调：</span> <strong>on_file_complete()</strong></span>
+            </div>
+            <span class="term-done">✓ <span class="en">Reproducible</span><span class="zh" aria-hidden="true">可复现</span></span>
+          </div>
+        </div>
+      </div>
+
+      <p class="sec-note">
+        <span class="en">Already have half-downloaded folders from <code>aria2c</code> or ESGF wget scripts? Run <code>cmipget adopt ./existing_dir --urls-file urls.txt --checksums</code> to register completed <code>.nc</code> files into <code>manifest.json</code> and resume only what is missing.</span>
+        <span class="zh" aria-hidden="true">手头已经有之前用 <code>aria2c</code> 或 ESGF wget 脚本下到一半的目录？运行 <code>cmipget adopt ./existing_dir --urls-file urls.txt --checksums</code>，即可把已有 <code>.nc</code> 文件登记进 <code>manifest.json</code>，只续传缺失部分。</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- 3. Download Engine & Resilience -->
+  <section class="sec sec--white" id="engine" aria-labelledby="engine-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="engine-h">
+          <span class="en">Built for flaky ESGF nodes. <span class="muted">Cross-mirror segments, health ranking, and verifiable commits.</span></span>
+          <span class="zh" aria-hidden="true">专治 ESGF 限速与断流 <span class="muted">跨镜像分段、节点测速排序与校验后原子落盘</span></span>
+        </h2>
+        <p>
+          <span class="en">ESGF data nodes often throttle single connections to 20–100 KB/s or drop long streams mid-file.<br>cmipget cleans dirty catalog URLs, probes healthy mirrors, stripes Range segments across distinct hosts, and validates SHA-256 plus optional NetCDF readability before committing a file.</span>
+          <span class="zh" aria-hidden="true">ESGF 数据节点常将单连接限速在 20–100 KB/s，且大文件传输中途容易断连。<br>cmipget 会自动清洗脏链接、探测健康镜像、把同一文件的分段分散到不同主机并发拉取，并在落盘前完成 SHA-256 与可选 NetCDF 可读性校验。</span>
+        </p>
+      </div>
+
+      <div class="detect-shell">
+        <div class="detect-canvas" role="img" aria-label="Download resilience pipeline: STAC, Solr, and user mirrors pass through URL sanitization and HostHealthTracker ranking into cross-mirror Range segments with If-Range resume, then merge, SHA-256 and NetCDF readability validation, and atomic commit to manifest.json" data-en="Download resilience pipeline: STAC, Solr, and user mirrors pass through URL sanitization and HostHealthTracker ranking into cross-mirror Range segments with If-Range resume, then merge, SHA-256 and NetCDF readability validation, and atomic commit to manifest.json" data-zh="高可靠下载流水线：STAC、Solr 与自定义镜像先经 URL 清洗和 HostHealthTracker 排序，进入支持 If-Range 与改段数续传的跨镜像 Range 分段并发拉取，再经合并、SHA-256 与 NetCDF 可读性校验后原子落盘并增量写入 manifest.json">
+          <svg viewBox="0 0 1120 330" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="engGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0a84ff"/>
+                <stop offset="100%" stop-color="#0051a8"/>
+              </linearGradient>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 1 1 L 8 5 L 1 9" fill="none" stroke="#86868b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+            </defs>
+
+            <!-- Subtle guide lines -->
+            <g stroke="rgba(0,0,0,0.05)" stroke-dasharray="3 4">
+              <line x1="36" y1="62" x2="1084" y2="62"/>
+              <line x1="36" y1="165" x2="1084" y2="165"/>
+              <line x1="36" y1="268" x2="1084" y2="268"/>
+            </g>
+
+            <!-- Stage 1: Discovery & Sanitizer -->
+            <g font-family="ui-sans-serif, -apple-system, sans-serif">
+              <rect x="36" y="42" width="214" height="246" rx="18" fill="#f5f5f7" stroke="rgba(0,0,0,0.07)"/>
+              <text x="56" y="72" font-size="11.5" font-weight="600" fill="#0066cc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">01 DISCOVER &amp; SANITIZE</text>
+
+              <rect x="52" y="90" width="182" height="44" rx="11" fill="#ffffff" stroke="rgba(0,0,0,0.06)"/>
+              <text x="143" y="110" text-anchor="middle" font-size="13" font-weight="600" fill="#1d1d1f">ESGF-NG STAC</text>
+              <text x="143" y="126" text-anchor="middle" font-size="11" fill="#6e6e73">West / East failover</text>
+
+              <rect x="52" y="144" width="182" height="44" rx="11" fill="#ffffff" stroke="rgba(0,0,0,0.06)"/>
+              <text x="143" y="164" text-anchor="middle" font-size="13" font-weight="600" fill="#1d1d1f">CMIP6 Solr + Mirrors</text>
+              <text x="143" y="180" text-anchor="middle" font-size="11" fill="#6e6e73"><tspan class="en">Joint search &amp; fallback</tspan><tspan class="zh" aria-hidden="true">联合检索与副本兜底</tspan></text>
+
+              <rect x="52" y="202" width="182" height="68" rx="11" fill="#eaf3ff" stroke="rgba(0,113,227,0.22)"/>
+              <text x="143" y="224" text-anchor="middle" font-size="12.5" font-weight="600" fill="#0066cc"><tspan class="en">URL Sanitizer</tspan><tspan class="zh" aria-hidden="true">脏链接清洗器</tspan></text>
+              <text x="143" y="242" text-anchor="middle" font-size="11" fill="#515154"><tspan class="en">Drop dirty / catalog URLs</tspan><tspan class="zh" aria-hidden="true">过滤目录与重复路径</tspan></text>
+              <text x="143" y="258" text-anchor="middle" font-size="11" fill="#515154"><tspan class="en">HTTPS preferred over HTTP</tspan><tspan class="zh" aria-hidden="true">公网优先尝试 HTTPS</tspan></text>
+            </g>
+
+            <!-- Connector 1 -> 2 -->
+            <path d="M 250 165 L 296 165" fill="none" stroke="#86868b" stroke-width="1.8" marker-end="url(#arr)"/>
+
+            <!-- Stage 2: Cross-Mirror Range Scheduler -->
+            <g font-family="ui-sans-serif, -apple-system, sans-serif">
+              <rect x="306" y="34" width="444" height="262" rx="20" fill="#161617"/>
+              <text x="328" y="64" font-size="11.5" font-weight="600" fill="#64d2ff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">02 CROSS-MIRROR SEGMENTED ENGINE</text>
+              <text x="728" y="64" text-anchor="end" font-size="11.5" fill="#a1a1a6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">httpx pool · certifi</text>
+
+              <!-- HostHealthTracker pill -->
+              <rect x="328" y="80" width="400" height="36" rx="10" fill="#212124" stroke="rgba(255,255,255,0.10)"/>
+              <text x="528" y="102" text-anchor="middle" font-size="11.5" fill="#f5f5f7">
+                <tspan class="en">HostHealthTracker ranks ≤4 mirrors · bytes=0-0 exact-size probe</tspan>
+                <tspan class="zh" aria-hidden="true">HostHealthTracker 优选 ≤4 个镜像 · bytes=0-0 精确探测</tspan>
+              </text>
+
+              <!-- 4 Segment lanes -->
+              <rect x="328" y="130" width="192" height="34" rx="9" fill="rgba(0,113,227,0.22)" stroke="#2997ff"/>
+              <text x="342" y="151" font-size="11.5" font-weight="600" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">seg 0</text>
+              <text x="506" y="151" text-anchor="end" font-size="11" fill="#64d2ff">ORNL · If-Range</text>
+
+              <rect x="536" y="130" width="192" height="34" rx="9" fill="rgba(0,113,227,0.22)" stroke="#2997ff"/>
+              <text x="550" y="151" font-size="11.5" font-weight="600" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">seg 1</text>
+              <text x="714" y="151" text-anchor="end" font-size="11" fill="#64d2ff">CEDA · If-Range</text>
+
+              <rect x="328" y="174" width="192" height="34" rx="9" fill="rgba(0,113,227,0.22)" stroke="#2997ff"/>
+              <text x="342" y="195" font-size="11.5" font-weight="600" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">seg 2</text>
+              <text x="506" y="195" text-anchor="end" font-size="11" fill="#64d2ff">DKRZ · If-Range</text>
+
+              <rect x="536" y="174" width="192" height="34" rx="9" fill="rgba(48,209,88,0.16)" stroke="#30d158"/>
+              <text x="550" y="195" font-size="11.5" font-weight="600" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">seg N</text>
+              <text x="714" y="195" text-anchor="end" font-size="11" fill="#30d158"><tspan class="en">Auto failover</tspan><tspan class="zh" aria-hidden="true">单段热切镜像</tspan></text>
+
+              <!-- Resume note -->
+              <rect x="328" y="224" width="400" height="52" rx="11" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.10)"/>
+              <text x="528" y="246" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">
+                <tspan class="en">.part.{start}-{end}.seg layout-preserving resume</tspan>
+                <tspan class="zh" aria-hidden="true">.part.{start}-{end}.seg 改段数不丢断点续传</tspan>
+              </text>
+              <text x="528" y="264" text-anchor="middle" font-size="11" fill="#a1a1a6">
+                <tspan class="en">Changing segment_count (e.g. 8 → 16) rebuilds prior boundaries safely</tspan>
+                <tspan class="zh" aria-hidden="true">重启前后修改分段数（如 8 → 16）自动沿用旧分片边界</tspan>
+              </text>
+            </g>
+
+            <!-- Connector 2 -> 3 -->
+            <path d="M 750 165 L 796 165" fill="none" stroke="#86868b" stroke-width="1.8" marker-end="url(#arr)"/>
+
+            <!-- Stage 3: Verify & Commit -->
+            <g font-family="ui-sans-serif, -apple-system, sans-serif">
+              <rect x="806" y="42" width="278" height="246" rx="18" fill="#f5f5f7" stroke="rgba(0,0,0,0.07)"/>
+              <text x="826" y="72" font-size="11.5" font-weight="600" fill="#1d8348" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">03 VERIFY &amp; ATOMIC COMMIT</text>
+
+              <rect x="822" y="90" width="246" height="48" rx="11" fill="#ffffff" stroke="rgba(0,0,0,0.06)"/>
+              <text x="945" y="111" text-anchor="middle" font-size="13" font-weight="600" fill="#1d1d1f"><tspan class="en">Merge &amp; SHA-256 Digest</tspan><tspan class="zh" aria-hidden="true">合并分片与 SHA-256 校验</tspan></text>
+              <text x="945" y="128" text-anchor="middle" font-size="11" fill="#6e6e73"><tspan class="en">Exact size + ESGF checksum match</tspan><tspan class="zh" aria-hidden="true">严格核对长度与官方摘要</tspan></text>
+
+              <rect x="822" y="148" width="246" height="52" rx="11" fill="#ffffff" stroke="rgba(0,0,0,0.06)"/>
+              <text x="945" y="170" text-anchor="middle" font-size="13" font-weight="600" fill="#1d1d1f"><tspan class="en">NetCDF Readability Check</tspan><tspan class="zh" aria-hidden="true">NetCDF 可读性校验（可选）</tspan></text>
+              <text x="945" y="188" text-anchor="middle" font-size="11" fill="#6e6e73">netCDF4 / h5netcdf / xarray / --validate-cmd</text>
+
+              <rect x="822" y="210" width="246" height="60" rx="11" fill="url(#engGrad)"/>
+              <text x="945" y="234" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff"><tspan class="en">os.replace → manifest.json</tspan><tspan class="zh" aria-hidden="true">原子替换 → manifest.json</tspan></text>
+              <text x="945" y="254" text-anchor="middle" font-size="11" fill="rgba(255,255,255,0.88)"><tspan class="en">Per-file locked commit · 0 partial .nc</tspan><tspan class="zh" aria-hidden="true">逐文件加锁提交 · 杜绝半成品 .nc</tspan></text>
+            </g>
+
+            <text x="560" y="316" text-anchor="middle" font-size="12.5" fill="#6e6e73" font-family="ui-sans-serif, -apple-system, sans-serif">
+              <tspan class="en">Corrupt or unreadable .part files are unlinked before commit and automatically retried against another replica</tspan>
+              <tspan class="zh" aria-hidden="true">校验不通过或不可读的 .part 临时文件会在提交前自动丢弃，并切换其他镜像重试</tspan>
+            </text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="baselines-grid">
+        <div class="base-card">
+          <div class="base-card__top">
+            <span class="base-card__name">Cross-Mirror Range</span>
+            <span class="base-card__tag"><span class="en">Multi-host</span><span class="zh" aria-hidden="true">跨镜像并发</span></span>
+          </div>
+          <p><span class="en">Deduplicates candidate mirrors by host, probes up to <code>min(segments, 4)</code> hosts with exact-size Range checks, and stripes segments across mirrors with per-segment failover.</span><span class="zh" aria-hidden="true">按主机去重候选镜像，并发探测最多 <code>min(segments, 4)</code> 个健康节点的精确 Range 支持，将分片分散至多主机并行下载，单段异常自动热切重试。</span></p>
+        </div>
+        <div class="base-card">
+          <div class="base-card__top">
+            <span class="base-card__name">Layout-Safe Resume</span>
+            <span class="base-card__tag"><span class="en">If-Range</span><span class="zh" aria-hidden="true">断点与一致性</span></span>
+          </div>
+          <p><span class="en">Reconstructs prior <code>.part.{start}-{end}.seg</code> boundaries when <code>segment_count</code> changes between restarts, and sends cached <code>ETag</code> / <code>Last-Modified</code> via <code>If-Range</code> on every segment resume.</span><span class="zh" aria-hidden="true">重启前后调整 <code>segment_count</code>（如 8→16）时自动重建旧分片边界继续续传；分段续传全程携带 <code>If-Range</code>，切换镜像时自动清理旧校验头。</span></p>
+        </div>
+        <div class="base-card">
+          <div class="base-card__top">
+            <span class="base-card__name">HostHealthTracker</span>
+            <span class="base-card__tag"><span class="en">Cross-session</span><span class="zh" aria-hidden="true">跨会话测速</span></span>
+          </div>
+          <p><span class="en">Tracks real throughput and failure cooldowns per host in <code>host_stats.json</code> (persisted incrementally every 15 s), promoting fast mirrors and skipping penalized nodes automatically.</span><span class="zh" aria-hidden="true">在 <code>host_stats.json</code> 中持续记录各数据节点吞吐与故障冷却期（每 15 秒节流落盘），自动优先快节点并避开惩罚期故障节点。</span></p>
+        </div>
+        <div class="base-card">
+          <div class="base-card__top">
+            <span class="base-card__name">URL Sanitizer</span>
+            <span class="base-card__tag"><span class="en">HTTPS-first</span><span class="zh" aria-hidden="true">脏链清洗</span></span>
+          </div>
+          <p><span class="en">Filters empty paths, duplicate project paths (<code>/CMIP6/CMIP6/</code>), directory/THREDDS catalog links, and unsafe URLs across planning, Solr, and fallback paths; tries HTTPS before public HTTP.</span><span class="zh" aria-hidden="true">在规划、Solr 解析与副本回退中统一剔除空路径、重复项目段（如 <code>/CMIP6/CMIP6/</code>）、目录/catalog 链接和不安全地址，公网默认端口优先尝试 HTTPS。</span></p>
+        </div>
+        <div class="base-card">
+          <div class="base-card__top">
+            <span class="base-card__name">NetCDF Validation</span>
+            <span class="base-card__tag"><span class="en">Pre-commit</span><span class="zh" aria-hidden="true">可读性校验</span></span>
+          </div>
+          <p><span class="en">Enable <code>--check-netcdf</code> (tries optional <code>netCDF4</code>, <code>h5netcdf</code>, or <code>xarray</code>) or a <code>shell=False</code> <code>--validate-cmd</code> during both <code>download</code> and <code>verify</code> to catch corrupt HDF5/NetCDF files early.</span><span class="zh" aria-hidden="true">在 <code>download</code> 与 <code>verify</code> 中均可启用 <code>--check-netcdf</code>（依次尝试可选 <code>netCDF4</code>/<code>h5netcdf</code>/<code>xarray</code>）或 <code>--validate-cmd</code> 外部校验，提前拦截损坏文件。</span></p>
+        </div>
+        <div class="base-card">
+          <div class="base-card__top">
+            <span class="base-card__name">Solr &amp; Gap Prober</span>
+            <span class="base-card__tag"><span class="en">Fallback</span><span class="zh" aria-hidden="true">联合发现与补全</span></span>
+          </div>
+          <p><span class="en">Joint CMIP6 Solr discovery (<code>--solr-search</code>) merges missing datasets and replicas and takes over if STAC fails; opt-in <code>--probe-missing</code> probes THREDDS directories for unindexed year gaps.</span><span class="zh" aria-hidden="true">CMIP6 开启 <code>--solr-search</code> 可合并 STAC 漏收的数据集与副本，STAC 异常时自动兜底；开启 <code>--probe-missing</code> 还可探测 THREDDS 目录补全缺年文件。</span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Dark Pro Showcase: Benchmarks -->
+  <section class="sec sec--dark" id="bench" aria-labelledby="bench-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="bench-h">
+          <span class="en">Measured on live ESGF nodes. <span class="muted">7.79 GB daily CMIP6 tos on ORNL.</span></span>
+          <span class="zh" aria-hidden="true">ESGF 实网节点压测 <span class="muted">7.79 GB 逐日 CMIP6 tos（ORNL 节点）</span></span>
+        </h2>
+        <p>
+          <span class="en">Benchmarked on a Linux compute server against a live 7.79 GB CESM2-WACCM file on esgf-node.ornl.gov while a production cmipget batch was running.<br>Single connections are capped by the node at ~20–100 KB/s; parallel Range segments scale nearly linearly up to 16 segments.</span>
+          <span class="zh" aria-hidden="true">在 Linux 计算服务器上针对 esgf-node.ornl.gov 上 7.79 GB 的真实 CESM2-WACCM 逐日海温文件进行同窗并发测速。<br>节点对单连接限速约 20–100 KB/s，开启多段 HTTP Range 连接后在 16 段以内近似线性叠加。</span>
+        </p>
+      </div>
+
+      <div class="bench-grid">
+        <article class="dark-card">
+          <h3><span class="en">Range concurrency scaling (single node)</span><span class="zh" aria-hidden="true">单节点分段并发倍率（20s 同窗）</span></h3>
+          <p class="dark-card__sub"><span class="en">Disjoint 100 MB Range slices on esgf-node.ornl.gov; relative speedup over 1 connection shows where per-node quotas kick in.</span><span class="zh" aria-hidden="true">同一文件互不重叠的 100 MB Range 切片，对比相对单连接的聚合吞吐倍数与节点并发上限。</span></p>
+          <div class="bars" role="img" aria-label="Segmented scaling on ORNL: 1 segment 1.00x; 8 segments 10.72x; 16 segments 22.60x with 16 of 16 HTTP 206; 24 segments 25.77x but 7 of 24 dropped" data-en="Segmented scaling on ORNL: 1 segment 1.00x; 8 segments 10.72x; 16 segments 22.60x with 16 of 16 HTTP 206; 24 segments 25.77x but 7 of 24 dropped" data-zh="ORNL 分段并发倍率：1 段 1.00x，8 段 10.72x，16 段 22.60x 且 16/16 全部 206，24 段 25.77x 但 7/24 丢连接">
+            <div class="bar bar--us"><span class="bar__label"><b><span class="en">16 segments · optimal ceiling</span><span class="zh" aria-hidden="true">16 分段（高吞吐甜点）</span></b><span class="num">22.60× · 16/16 206</span></span><span class="bar__track"><i style="--v:87.7%"></i></span></div>
+            <div class="bar bar--us"><span class="bar__label"><b><span class="en">8 segments · balanced production</span><span class="zh" aria-hidden="true">8 分段（生产均衡配置）</span></b><span class="num">10.72× · 7/8 206</span></span><span class="bar__track"><i style="--v:41.6%"></i></span></div>
+            <div class="bar"><span class="bar__label"><b><span class="en">1 segment · single connection</span><span class="zh" aria-hidden="true">1 分段（单连接基线）</span></b><span class="num">1.00× · 20–100 KB/s</span></span><span class="bar__track"><i style="--v:4%"></i></span></div>
+            <div class="bar bar--fail"><span class="bar__label"><b><span class="en">24 segments · hits node quota</span><span class="zh" aria-hidden="true">24 分段（触达节点连接上限）</span></b><span class="num"><span class="en">25.77× · 7/24 dropped</span><span class="zh" aria-hidden="true">25.77× · 7/24 丢连接</span></span></span><span class="bar__track"><i style="--v:100%"></i></span></div>
+          </div>
+          <div class="dark-notes">
+            <div class="dark-note"><span class="dark-note__icon" aria-hidden="true">✓</span><span><span class="en">Bottleneck is <b>per-connection throttling</b> (~20–100 KB/s), not local CPU or disk</span><span class="zh" aria-hidden="true">瓶颈在于节点<b>单连接限速</b>（~20–100 KB/s），而非本机 CPU 或磁盘</span></span></div>
+            <div class="dark-note"><span class="dark-note__icon" aria-hidden="true">✓</span><span><span class="en"><code>segment_count</code> is capped at <b>16</b> by design to avoid triggering node drops</span><span class="zh" aria-hidden="true"><code>segment_count</code> 默认上限设为 <b>16</b>，避免过度并发放大掉线率</span></span></div>
+          </div>
+        </article>
+
+        <article class="dark-card">
+          <h3><span class="en">Keep-alive pool vs cold TLS handshakes</span><span class="zh" aria-hidden="true">连接池复用 vs 冷启动握手</span></h3>
+          <p class="dark-card__sub"><span class="en">Production cmipget (concurrency=3 × 8 segments = 24 pooled httpx connections) vs cold per-segment curl transfers on the same host.</span><span class="zh" aria-hidden="true">同一服务器上生产任务（3 文件 × 8 段 = 24 条 httpx 复用长连接）对比每段重建 TCP+TLS 的 curl 吞吐。</span></p>
+          <div class="bars" role="img" aria-label="Sustained throughput: cmipget httpx keep-alive pool 24 connections 1.4 to 1.7 MB/s; curl cold TLS 24 connections 0.60 MB/s; curl cold TLS 8 connections 0.25 MB/s" data-en="Sustained throughput: cmipget httpx keep-alive pool 24 connections 1.4 to 1.7 MB/s; curl cold TLS 24 connections 0.60 MB/s; curl cold TLS 8 connections 0.25 MB/s" data-zh="实测吞吐对比：cmipget httpx 长连接池 24 连接稳态 1.4-1.7 MB/s，curl 冷启动 24 连接 0.60 MB/s，curl 8 连接 0.25 MB/s">
+            <div class="bar bar--us"><span class="bar__label"><b><span class="en">cmipget · httpx pool (3 × 8 conns)</span><span class="zh" aria-hidden="true">cmipget · httpx 长连接池（3 × 8）</span></b><span class="num">1.40–1.70 MB/s</span></span><span class="bar__track"><i style="--v:100%"></i></span></div>
+            <div class="bar"><span class="bar__label"><b><span class="en">curl -k · fresh TLS (24 conns)</span><span class="zh" aria-hidden="true">curl -k · 每次重建 TLS（24 连接）</span></b><span class="num">0.60 MB/s</span></span><span class="bar__track"><i style="--v:37.5%"></i></span></div>
+            <div class="bar"><span class="bar__label"><b><span class="en">curl -k · fresh TLS (8 conns)</span><span class="zh" aria-hidden="true">curl -k · 每次重建 TLS（8 连接）</span></b><span class="num">0.25 MB/s</span></span><span class="bar__track"><i style="--v:15.6%"></i></span></div>
+          </div>
+          <div class="dark-notes">
+            <div class="dark-note"><span class="dark-note__icon" aria-hidden="true">✓</span><span><span class="en"><code>httpx</code> + <b>certifi</b> avoids outdated system NSS CA errors (<code>curl 60</code>) on ORNL</span><span class="zh" aria-hidden="true"><code>httpx</code> 走 <b>certifi</b> 证书链，避开老系统 NSS CA 报错（<code>curl 60</code>）</span></span></div>
+            <div class="dark-note"><span class="dark-note__icon" aria-hidden="true">✓</span><span><span class="en">Includes <code>scripts/bench_segments.py</code> for reproducible 60 s pooled benchmarks</span><span class="zh" aria-hidden="true">仓库自带 <code>scripts/bench_segments.py</code>，一键用单连接池 60 秒窗口复测</span></span></div>
+            <div class="dark-note"><span class="dark-note__icon" aria-hidden="true">✓</span><span><span class="en">Cross-mirror striping scales past a single node's connection ceiling</span><span class="zh" aria-hidden="true">跨镜像分段可进一步突破单个节点的全局连接配额</span></span></div>
+          </div>
+        </article>
+      </div>
+
+      <p class="bench-foot">
+        <span class="en">Reproduce on your own cluster with <code>python scripts/bench_segments.py "$URL" --segments 1,8,12,16 --window 60</code>. Full notes and caveats live in <code>docs/segmented-download-benchmark.md</code>.</span>
+        <span class="zh" aria-hidden="true">在自己的服务器上复测只需运行 <code>python scripts/bench_segments.py "$URL" --segments 1,8,12,16 --window 60</code>，完整踩坑记录与局限说明见 <code>docs/segmented-download-benchmark.md</code>。</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- 5. Outputs, Exports & Cloud Mirrors -->
+  <section class="sec sec--gray" id="outputs" aria-labelledby="outputs-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="outputs-h">
+          <span class="en">Local pools, cloud Zarr, and 6 exporters. <span class="muted">Fit straight into any laptop, lab server, or HPC cluster.</span></span>
+          <span class="zh" aria-hidden="true">本地池、云镜像与 6 种导出 <span class="muted">个人电脑、课题组服务器与超算集群都能无缝衔接</span></span>
+        </h2>
+      </div>
+
+      <div class="split-2">
+        <div class="spec-list-card">
+          <div class="spec-row">
+            <span class="spec-row__name"><span class="en">Portable Manifest</span><span class="zh" aria-hidden="true">可迁移数据清单</span></span>
+            <span class="spec-row__badge">manifest.json</span>
+            <p class="spec-row__desc"><span class="en">Directory-locked (<code>.cmipget.lock</code>) relative paths, SHA-256 checksums, source URLs, and readability status committed incrementally after every file.</span><span class="zh" aria-hidden="true">通过 <code>.cmipget.lock</code> 目录锁逐文件增量写入相对路径、SHA-256、来源链接与可读性状态，整个目录拷走也能校验。</span></p>
+          </div>
+          <div class="spec-row">
+            <span class="spec-row__name"><span class="en">Directory &amp; List Adoption</span><span class="zh" aria-hidden="true">接管存量目录与清单</span></span>
+            <span class="spec-row__badge">cmipget adopt</span>
+            <p class="spec-row__desc"><span class="en">Scans existing <code>.nc</code> directories and/or imports external <code>urls.txt</code> and <code>aria2c</code> files (<code>out=</code>, <code>checksum=sha-256=</code>) into a verifiable manifest.</span><span class="zh" aria-hidden="true">扫描本地已有 <code>.nc</code> 文件并可导入外部 <code>urls.txt</code> / <code>aria2c</code> 清单（解析 <code>out=</code> 与 <code>checksum=sha-256=</code>），一键纳入管理。</span></p>
+          </div>
+          <div class="spec-row">
+            <span class="spec-row__name"><span class="en">Pangeo Cloud Zarr Mirrors</span><span class="zh" aria-hidden="true">Pangeo 云端 Zarr 镜像</span></span>
+            <span class="spec-row__badge">cmipget[cloud]</span>
+            <p class="spec-row__desc"><span class="en">Searches Google Cloud (GCS) and AWS S3 CMIP6 Zarr stores and exports year-sliced NetCDF4 files when ESGF nodes are slow or unavailable.</span><span class="zh" aria-hidden="true">检索 GCS 与 AWS S3 上的 CMIP6 Zarr 镜像，并支持按年份切片导出本地 NetCDF4 文件，在 ESGF 拥堵时多一条高速通道。</span></p>
+          </div>
+          <div class="spec-row">
+            <span class="spec-row__name"><span class="en">External Transfer Lists</span><span class="zh" aria-hidden="true">外部高速下载清单</span></span>
+            <span class="spec-row__badge">urls · aria2c · wget · globus</span>
+            <p class="spec-row__desc"><span class="en">Exports ready-to-run transfer lists with SHA-256 verification metadata and Globus URLs for institutional data-transfer nodes.</span><span class="zh" aria-hidden="true">导出带 SHA-256 校验信息的 <code>aria2c</code>、<code>wget</code>、纯 URL 与 Globus 列表，方便交给专用传输节点。</span></p>
+          </div>
+          <div class="spec-row">
+            <span class="spec-row__name"><span class="en">Remote Analysis References</span><span class="zh" aria-hidden="true">远程直连与虚拟引用</span></span>
+            <span class="spec-row__badge">opendap · kerchunk</span>
+            <p class="spec-row__desc"><span class="en">Exports OPeNDAP endpoints and Kerchunk virtual reference links so xarray workflows can inspect slices before downloading full archives.</span><span class="zh" aria-hidden="true">支持导出 OPeNDAP 与 Kerchunk 引用链接，方便在全量下载前用 xarray 远程懒加载探查切片。</span></p>
+          </div>
+          <div class="spec-row">
+            <span class="spec-row__name"><span class="en">Shared Local Pools</span><span class="zh" aria-hidden="true">共享只读本地池</span></span>
+            <span class="spec-row__badge">--local-root</span>
+            <p class="spec-row__desc"><span class="en">Checks team or cluster read-only CMIP directories first, reusing verified local copies with zero duplicate network traffic.</span><span class="zh" aria-hidden="true">下载前先检索课题组或集群只读 CMIP 共享目录，命中已校验文件直接复用，不浪费带宽与磁盘。</span></p>
+          </div>
+        </div>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 540 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ESGF-NG STAC, CMIP6 Solr and user mirrors, and Pangeo GCS/AWS cloud catalogs flow through cmipget to verified NetCDF manifests, 12 MCP tools, HPC exporters, and xarray/MATLAB pipelines." data-en="ESGF-NG STAC, CMIP6 Solr and user mirrors, and Pangeo GCS/AWS cloud catalogs flow through cmipget to verified NetCDF manifests, 12 MCP tools, HPC exporters, and xarray/MATLAB pipelines." data-zh="ESGF-NG STAC、CMIP6 Solr 与自定义镜像、Pangeo GCS/AWS 云目录汇入 cmipget，输出至带清单的校验 NetCDF、12 个 MCP 工具、HPC 导出清单及 xarray/MATLAB 分析流程。">
+            <defs>
+              <linearGradient id="coreGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0a84ff"/>
+                <stop offset="100%" stop-color="#0051a8"/>
+              </linearGradient>
+              <filter id="coreShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0071e3" flood-opacity="0.28"/>
+              </filter>
+            </defs>
+
+            <!-- Connectors: Sources -> Core -->
+            <g fill="none" stroke="rgba(0,0,0,0.16)" stroke-width="1.6">
+              <path d="M 164 88 C 204 88, 206 185, 226 185"/>
+              <path d="M 164 185 L 226 185"/>
+              <path d="M 164 282 C 204 282, 206 185, 226 185"/>
+              <!-- Core -> Targets -->
+              <path d="M 322 185 C 348 185, 346 62, 376 62"/>
+              <path d="M 322 185 C 348 185, 346 144, 376 144"/>
+              <path d="M 322 185 C 348 185, 346 226, 376 226"/>
+              <path d="M 322 185 C 348 185, 346 308, 376 308"/>
+            </g>
+
+            <!-- Source Nodes (Left) -->
+            <g font-family="ui-sans-serif, -apple-system, sans-serif">
+              <rect x="14" y="54" width="150" height="68" rx="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.06)"/>
+              <text x="89" y="83" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f">ESGF-NG STAC</text>
+              <text x="89" y="103" text-anchor="middle" font-size="12" fill="#6e6e73">West · East · CMIP7/6</text>
+
+              <rect x="14" y="151" width="150" height="68" rx="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.06)"/>
+              <text x="89" y="180" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f"><tspan class="en">Solr &amp; Mirrors</tspan><tspan class="zh" aria-hidden="true">Solr 与镜像源</tspan></text>
+              <text x="89" y="200" text-anchor="middle" font-size="12" fill="#6e6e73"><tspan class="en">CMIP6 · --local-root</tspan><tspan class="zh" aria-hidden="true">联合检索 · 本地池</tspan></text>
+
+              <rect x="14" y="248" width="150" height="68" rx="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.06)"/>
+              <text x="89" y="277" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f">Pangeo Cloud</text>
+              <text x="89" y="297" text-anchor="middle" font-size="12" fill="#6e6e73">GCS · AWS S3 Zarr</text>
+            </g>
+
+            <!-- Core Hub -->
+            <rect x="226" y="139" width="96" height="92" rx="22" fill="url(#coreGrad)" filter="url(#coreShadow)"/>
+            <text x="274" y="180" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">cmipget</text>
+            <text x="274" y="202" text-anchor="middle" font-size="11.5" font-weight="500" fill="rgba(255,255,255,0.85)" font-family="ui-sans-serif, -apple-system, sans-serif">CLI · SDK · MCP</text>
+
+            <!-- Target Nodes (Right) -->
+            <g font-family="ui-sans-serif, -apple-system, sans-serif">
+              <rect x="376" y="30" width="150" height="64" rx="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.06)"/>
+              <text x="451" y="58" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f"><tspan class="en">Verified NetCDF</tspan><tspan class="zh" aria-hidden="true">校验后 NetCDF</tspan></text>
+              <text x="451" y="77" text-anchor="middle" font-size="12" fill="#6e6e73" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">manifest.json</text>
+
+              <rect x="376" y="112" width="150" height="64" rx="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.06)"/>
+              <text x="451" y="140" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f">AI Agents</text>
+              <text x="451" y="159" text-anchor="middle" font-size="12" fill="#6e6e73"><tspan class="en">12 MCP tools · Skill</tspan><tspan class="zh" aria-hidden="true">12 个 MCP · Skill</tspan></text>
+
+              <rect x="376" y="194" width="150" height="64" rx="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.06)"/>
+              <text x="451" y="222" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f"><tspan class="en">HPC Transfer</tspan><tspan class="zh" aria-hidden="true">集群导出清单</tspan></text>
+              <text x="451" y="241" text-anchor="middle" font-size="12" fill="#6e6e73" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">aria2c · globus</text>
+
+              <rect x="376" y="276" width="150" height="64" rx="16" fill="#f5f5f7" stroke="rgba(0,0,0,0.06)"/>
+              <text x="451" y="304" text-anchor="middle" font-size="14" font-weight="600" fill="#1d1d1f">xarray / MATLAB</text>
+              <text x="451" y="323" text-anchor="middle" font-size="12" fill="#6e6e73" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">compact · drs · flat</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <p class="sec-note">
+        <span class="en">Keep long-running analyses trustworthy: run <code>cmipget audit ./data --json</code> anytime to query ESGF-NG for retracted datasets or newer superseded versions against your saved <code>manifest.json</code>.</span>
+        <span class="zh" aria-hidden="true">长期科研项目担心数据撤回或版本过期？随时运行 <code>cmipget audit ./data --json</code>，即可对照 <code>manifest.json</code> 自动核查 ESGF-NG 上是否有被撤回或已更新的新版本。</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- 6. Keynote Statement Pause -->
+  <section class="statement" id="statement" aria-labelledby="statement-h">
+    <div class="wrap">
+      <h2 id="statement-h">
+        <span class="en">One package for humans<br>and AI agents.</span>
+        <span class="zh" aria-hidden="true">人用着顺手，<br>AI 也能稳稳接管。</span>
+      </h2>
+      <p>
+        <span class="en">Whether you type a quick CLI command on an HPC node, call CMIPClient in Python, or delegate a multi-model CMIP7 ensemble over MCP, every entry point shares the same planner, disk guard, checksum engine, and portable manifest.</span>
+        <span class="zh" aria-hidden="true">无论在超算登录节点敲一行命令、在 Python 脚本里调用 CMIPClient，还是把多模式 CMIP7 集合下载交给 MCP 助手，底层都共用同一套规划器、容量护栏、校验引擎与可迁移清单。</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- 7. CMIP7 vs CMIP6 & Ecosystem Specs -->
+  <section class="sec sec--white" id="compat" aria-labelledby="compat-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="compat-h">
+          <span class="en">CMIP7 ready, CMIP6 fluent. <span class="muted">Clear facets, familiar short flags, and clean agent contracts.</span></span>
+          <span class="zh" aria-hidden="true">原生支持 CMIP7，无缝兼容 CMIP6 <span class="muted">清晰分面、熟悉短参数与结构化 JSON 契约</span></span>
+        </h2>
+      </div>
+
+      <div class="compat-card">
+        <div class="compat-row">
+          <span class="compat-row__name">CMIP7 (default)</span>
+          <span class="compat-row__spec">MIP-DRS7 · branding · region</span>
+          <p class="compat-row__desc"><span class="en">Defaults to <code>cmip7</code> with <code>frequency</code>, <code>realm</code>, <code>branding</code>, and <code>region</code>; suggests CMIP7 equivalents (<code>scen7-m</code>, <code>frequency=mon</code>) when CMIP6 habits are passed.</span><span class="zh" aria-hidden="true">默认面向 <code>cmip7</code>（<code>frequency</code> / <code>realm</code> / <code>branding</code> / <code>region</code>）；若传入 <code>ssp245</code> 或 <code>Amon</code> 等 CMIP6 习惯，自动给出 CMIP7 对照建议。</span></p>
+        </div>
+        <div class="compat-row">
+          <span class="compat-row__name">CMIP6</span>
+          <span class="compat-row__spec">-p cmip6 · table_id · Solr</span>
+          <p class="compat-row__desc"><span class="en">Full CMIP6 facet queries via ESGF-NG STAC, opt-in joint Solr discovery (<code>--solr-search</code>), checksum-verified Solr replica fallback, and Pangeo GCS/AWS Zarr mirrors.</span><span class="zh" aria-hidden="true">完整支持 CMIP6 <code>table_id</code> 检索，配备 <code>--solr-search</code> 联合发现、校验型 Solr 副本兜底以及 Pangeo GCS/AWS 云端 Zarr 镜像。</span></p>
+        </div>
+        <div class="compat-row">
+          <span class="compat-row__name">CLI &amp; Short Flags</span>
+          <span class="compat-row__spec">19 commands · --json</span>
+          <p class="compat-row__desc"><span class="en">Accepts both readable long options and <code>acccmip6</code>-style short flags (<code>-m</code>, <code>-e</code>, <code>-v</code>, <code>-f</code>, <code>-r</code>, <code>-yr</code>, <code>-rlzn</code>) with structured <code>--json</code> output.</span><span class="zh" aria-hidden="true">同时支持易读长参数与 <code>acccmip6</code> 风格短参数（<code>-m</code> / <code>-e</code> / <code>-v</code> / <code>-f</code> / <code>-r</code> / <code>-yr</code> / <code>-rlzn</code>），所有命令均支持 <code>--json</code> 结构化输出。</span></p>
+        </div>
+        <div class="compat-row">
+          <span class="compat-row__name">MCP &amp; Agent Skill</span>
+          <span class="compat-row__spec">12 MCP tools · cmipget-agent</span>
+          <p class="compat-row__desc"><span class="en">Prints ready-to-paste MCP config with <code>cmipget mcp config</code> and installs the 5-step skill for Claude Code, Codex, Cursor, and Antigravity.</span><span class="zh" aria-hidden="true">运行 <code>cmipget mcp config</code> 输出即用 MCP 配置，并一键向 Claude Code、Codex、Cursor、Antigravity 安装五步工作流 Skill。</span></p>
+        </div>
+        <div class="compat-row">
+          <span class="compat-row__name">Verify &amp; Audit</span>
+          <span class="compat-row__spec">SHA-256 · NetCDF · ESGF</span>
+          <p class="compat-row__desc"><span class="en">Verifies exact sizes, SHA-256 digests, optional NetCDF variable readability (<code>--check-netcdf</code> / <code>--validate-cmd</code>), and audits ESGF-NG for retracted or superseded versions.</span><span class="zh" aria-hidden="true">核对文件大小、SHA-256 与可选 NetCDF 变量可读性（<code>--check-netcdf</code> / <code>--validate-cmd</code>），并可在线审计数据集是否被撤回或存在更新版本。</span></p>
+        </div>
+      </div>
+
+      <p class="sec-note">
+        <span class="en">Layouts adapt to your pipeline: choose <code>compact</code> (clean <code>model/experiment/variable</code>), <code>drs</code> (full ESGF directory tree), or <code>flat</code> — all tracked uniformly in <code>manifest.json</code>.</span>
+        <span class="zh" aria-hidden="true">目录布局按需选择：<code>compact</code>（清爽的 <code>模式/情景/变量</code> 层级）、<code>drs</code>（标准 ESGF 目录树）或 <code>flat</code>（扁平单层），统一由 <code>manifest.json</code> 跟踪。</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- 8. Quickstart & Closing CTA -->
+  <section class="sec sec--white" id="quickstart" style="padding-top: 0;" aria-labelledby="close-h">
+    <div class="wrap">
+      <div class="cta-box">
+        <h2 id="close-h"><span class="en">Start downloading in one minute.</span><span class="zh" aria-hidden="true">一分钟开始下载 CMIP 数据</span></h2>
+        <p><span class="en">Install from PyPI, plug into your AI coding agent via MCP, or copy a ready-made prompt template.</span><span class="zh" aria-hidden="true">通过 PyPI 安装、用 MCP 接入 AI 助手，或直接复制下方的指令开跑。</span></p>
+
+        <div class="snippet-panel">
+          <div class="snippet-tabs" role="tablist" aria-label="Quickstart modes" data-en="Quickstart modes" data-zh="上手方式">
+            <button id="tab-cli" class="on" type="button" role="tab" aria-selected="true" aria-controls="pane-cli"><span class="en">Install &amp; CLI</span><span class="zh" aria-hidden="true">安装与 CLI</span></button>
+            <button id="tab-mcp" type="button" role="tab" aria-selected="false" aria-controls="pane-mcp"><span class="en">MCP Server</span><span class="zh" aria-hidden="true">MCP 配置</span></button>
+            <button id="tab-prompt" type="button" role="tab" aria-selected="false" aria-controls="pane-prompt"><span class="en">AI Agent Prompt</span><span class="zh" aria-hidden="true">AI 提示词</span></button>
+          </div>
+
+          <div class="snippet-box">
+            <div class="snippet-box__bar">
+              <span id="snippet-label">bash · pip / uvx</span>
+              <button class="copy-btn" id="copy-btn" type="button"><span class="en">Copy</span><span class="zh" aria-hidden="true">复制</span></button>
+            </div>
+            <pre class="snippet-code snippet-pane" id="pane-cli" role="tabpanel" aria-labelledby="tab-cli">pip install cmipget
+# Optional cloud Zarr export: pip install "cmipget[cloud]"
+
+cmipget plan -o ./cmip_data -p cmip7 -e historical -v tas -f mon --one-member
+cmipget download -o ./cmip_data -p cmip7 -e historical -v tas -f mon --one-member --segmented --check-netcdf
+cmipget verify ./cmip_data</pre>
+            <pre class="snippet-code snippet-pane" id="pane-mcp" role="tabpanel" aria-labelledby="tab-mcp" hidden>{
+  "mcpServers": {
+    "cmipget": {
+      "command": "uvx",
+      "args": ["cmipget", "mcp"]
+    }
+  }
+}</pre>
+            <pre class="snippet-code snippet-pane" id="pane-prompt" role="tabpanel" aria-labelledby="tab-prompt" hidden>Use cmipget (PyPI: cmipget) via MCP tools or `uvx cmipget ... --json` to download [monthly tas] for [CMIP7 historical, years 1990-2014] into [./data]:
+1. Run `check` and `search --one-member` first without changing my query silently.
+2. Run `plan --json` and show matched models, file count, total GB, free disk space, and warnings/hints.
+3. Wait for my OK before downloading (use `--segmented` for large files, `--background` if multi-GB), then run `verify --json`.</pre>
+          </div>
+        </div>
+
+        <div class="cta-box__btns">
+          <a class="btn btn--primary" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md" target="_blank" rel="noopener">
+            <span class="en">All 8 AI prompt templates</span><span class="zh" aria-hidden="true">查看 8 套中英 AI 提示词</span>
+            <svg class="btn__chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn--outline" href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub</a>
+          <a class="btn btn--ghost" href="https://pypi.org/project/cmipget/" target="_blank" rel="noopener">PyPI</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__grid">
+      <div>
+        <a class="footer__brand" href="#top">cmipget</a>
+        <p class="footer__lede"><span class="en">Agent-ready CMIP7 and CMIP6 climate model data downloader over ESGF-NG STAC, Solr, and Pangeo cloud Zarr.</span><span class="zh" aria-hidden="true">面向科研人员与 AI 助手的 CMIP7 / CMIP6 气候模式数据下载器，支持 ESGF-NG STAC、Solr 与 Pangeo 云镜像。</span></p>
+      </div>
+      <div class="footer__col">
+        <h3><span class="en">Guides</span><span class="zh" aria-hidden="true">使用文档</span></h3>
+        <ul>
+          <li><a href="https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide.md" target="_blank" rel="noopener"><span class="en">User guide (EN)</span><span class="zh" aria-hidden="true">用户手册（英文）</span></a></li>
+          <li><a href="https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide_zh.md" target="_blank" rel="noopener"><span class="en">User guide (中文)</span><span class="zh" aria-hidden="true">用户手册（中文）</span></a></li>
+          <li><a href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide.md" target="_blank" rel="noopener"><span class="en">Agent &amp; MCP guide</span><span class="zh" aria-hidden="true">Agent 与 MCP 指南</span></a></li>
+          <li><a href="https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md" target="_blank" rel="noopener"><span class="en">AI prompt templates</span><span class="zh" aria-hidden="true">AI 提示词模板</span></a></li>
+        </ul>
+      </div>
+      <div class="footer__col">
+        <h3><span class="en">Engine</span><span class="zh" aria-hidden="true">核心能力</span></h3>
+        <ul>
+          <li><a href="#workflow"><span class="en">5-step workflow</span><span class="zh" aria-hidden="true">五步工作流</span></a></li>
+          <li><a href="#engine"><span class="en">Cross-mirror segments</span><span class="zh" aria-hidden="true">跨镜像分段</span></a></li>
+          <li><a href="#bench"><span class="en">ESGF benchmarks</span><span class="zh" aria-hidden="true">实网压测数据</span></a></li>
+          <li><a href="#outputs"><span class="en">Adopt &amp; cloud Zarr</span><span class="zh" aria-hidden="true">目录接管与云源</span></a></li>
+        </ul>
+      </div>
+      <div class="footer__col">
+        <h3><span class="en">Ecosystem</span><span class="zh" aria-hidden="true">生态集成</span></h3>
+        <ul>
+          <li><a href="#compat"><span class="en">CMIP7 vs CMIP6</span><span class="zh" aria-hidden="true">CMIP7 与 CMIP6</span></a></li>
+          <li><a href="#quickstart"><span class="en">12 MCP tools</span><span class="zh" aria-hidden="true">12 个 MCP 工具</span></a></li>
+          <li><a href="https://github.com/Radianjayjay/cmipget/blob/main/skills/cmipget-agent/SKILL.md" target="_blank" rel="noopener">cmipget-agent Skill</a></li>
+        </ul>
+      </div>
+      <div class="footer__col">
+        <h3><span class="en">Project</span><span class="zh" aria-hidden="true">项目链接</span></h3>
+        <ul>
+          <li><a href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://pypi.org/project/cmipget/" target="_blank" rel="noopener">PyPI</a></li>
+          <li><a href="https://doi.org/10.5281/zenodo.24618867" target="_blank" rel="noopener">Zenodo DOI</a></li>
+          <li><a href="https://orcid.org/0009-0000-2806-6771" target="_blank" rel="noopener">ORCID</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer__legal">
+      <span>© 2026 cmipget · MIT · <a href="https://doi.org/10.5281/zenodo.24618867" target="_blank" rel="noopener">10.5281/zenodo.24618867</a></span>
+      <span><span class="en">Self-contained HTML · Works online or offline</span><span class="zh" aria-hidden="true">单文件独立页面 · 在线离线都能打开</span></span>
+    </div>
+  </div>
+</footer>
+
+<script>
+"use strict";
+const meta = {
+  en: { lang: "en", title: "cmipget: agent-ready CMIP7 and CMIP6 climate data downloader" },
+  zh: { lang: "zh-CN", title: "cmipget：面向科研人员与 AI 助手的 CMIP7 / CMIP6 数据下载器" }
+};
+const navEl = document.getElementById("site-nav");
+const toggleEl = document.getElementById("nav-toggle");
+
+function setLang(lang) {
+  const isZh = lang === "zh";
+  document.body.classList.toggle("lang-en", !isZh);
+  document.body.classList.toggle("lang-zh", isZh);
+  ["lang-en", "lang-en-m"].forEach((id) => { const b = document.getElementById(id); if (b) { b.classList.toggle("on", !isZh); b.setAttribute("aria-pressed", String(!isZh)); } });
+  ["lang-zh", "lang-zh-m"].forEach((id) => { const b = document.getElementById(id); if (b) { b.classList.toggle("on", isZh); b.setAttribute("aria-pressed", String(isZh)); } });
+  document.documentElement.lang = meta[lang].lang;
+  document.title = meta[lang].title;
+  document.querySelectorAll("[data-en][data-zh]").forEach((el) => {
+    const v = el.getAttribute("data-" + lang);
+    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", v);
+    else el.textContent = v;
+  });
+  document.querySelectorAll("span.en, tspan.en").forEach((el) => el.setAttribute("aria-hidden", isZh ? "true" : "false"));
+  document.querySelectorAll("span.zh, tspan.zh").forEach((el) => el.setAttribute("aria-hidden", isZh ? "false" : "true"));
+  try { localStorage.setItem("cmipget-lang", lang); } catch {}
+}
+
+["lang-en", "lang-en-m"].forEach((id) => {
+  const b = document.getElementById(id);
+  if (b) b.addEventListener("click", () => setLang("en"));
+});
+["lang-zh", "lang-zh-m"].forEach((id) => {
+  const b = document.getElementById(id);
+  if (b) b.addEventListener("click", () => setLang("zh"));
+});
+
+toggleEl.addEventListener("click", () => {
+  const open = navEl.classList.toggle("is-open");
+  toggleEl.setAttribute("aria-expanded", String(open));
+});
+document.querySelectorAll("#nav-drawer a").forEach((a) => {
+  a.addEventListener("click", () => {
+    navEl.classList.remove("is-open");
+    toggleEl.setAttribute("aria-expanded", "false");
+  });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && navEl.classList.contains("is-open")) {
+    navEl.classList.remove("is-open");
+    toggleEl.setAttribute("aria-expanded", "false");
+  }
+});
+
+// Quickstart snippet tabs + copy
+const tabMeta = {
+  cli: { pane: "pane-cli", label: "bash · pip / uvx" },
+  mcp: { pane: "pane-mcp", label: "mcp.json · 12 tools" },
+  prompt: { pane: "pane-prompt", label: "prompt · Claude Code / Codex / Cursor / Antigravity" }
+};
+let activeTab = "cli";
+const labelEl = document.getElementById("snippet-label");
+const copyBtn = document.getElementById("copy-btn");
+
+function setTab(key) {
+  activeTab = key;
+  Object.keys(tabMeta).forEach((k) => {
+    const btn = document.getElementById("tab-" + k);
+    const pane = document.getElementById(tabMeta[k].pane);
+    const on = k === key;
+    if (btn) {
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-selected", String(on));
+    }
+    if (pane) pane.hidden = !on;
+  });
+  if (labelEl) labelEl.textContent = tabMeta[key].label;
+  copyBtn.classList.remove("copied");
+  copyBtn.innerHTML = '<span class="en">Copy</span><span class="zh">复制</span>';
+  setLang(document.body.classList.contains("lang-zh") ? "zh" : "en");
+}
+
+["cli", "mcp", "prompt"].forEach((k) => {
+  const btn = document.getElementById("tab-" + k);
+  if (btn) btn.addEventListener("click", () => setTab(k));
+});
+
+copyBtn.addEventListener("click", async () => {
+  const pane = document.getElementById(tabMeta[activeTab].pane);
+  if (!pane) return;
+  const text = pane.textContent || "";
+  try {
+    await navigator.clipboard.writeText(text);
+    copyBtn.classList.add("copied");
+    const isZh = document.body.classList.contains("lang-zh");
+    copyBtn.innerHTML = isZh ? "已复制 ✓" : "Copied ✓";
+    setTimeout(() => {
+      copyBtn.classList.remove("copied");
+      copyBtn.innerHTML = '<span class="en">Copy</span><span class="zh">复制</span>';
+      setLang(document.body.classList.contains("lang-zh") ? "zh" : "en");
+    }, 1800);
+  } catch {}
+});
+
+let saved = "en";
+try {
+  const qp = new URLSearchParams(window.location.search).get("lang");
+  if (qp === "zh" || qp === "en") saved = qp;
+  else saved = localStorage.getItem("cmipget-lang") === "zh" ? "zh" : "en";
+} catch {}
+setLang(saved);
+</script>
+</body>
+</html>
