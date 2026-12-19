@@ -5,6 +5,7 @@ import ipaddress
 import json
 import math
 import os
+import re
 import tempfile
 import time
 from collections.abc import Iterator
@@ -17,7 +18,8 @@ from urllib.parse import urlparse
 import httpx
 from pydantic import BaseModel, field_validator, model_validator
 
-from cmipget.models import USER_AGENT
+from cmipget.models import USER_AGENT, DatasetRecord, FileAsset, Query
+from cmipget.semantics import parse_filename_years
 
 try:
     import fcntl
@@ -48,11 +50,23 @@ DEFAULT_SOLR_ENDPOINTS: tuple[str, ...] = (
 _PENALTY_TTL_SECONDS = 86_400.0
 _STATS_TTL_SECONDS = 7 * 86_400.0
 _MAX_SOLR_BYTES = 4 * 1024 * 1024
+_MAX_SOLR_SEARCH_BYTES = 16 * 1024 * 1024
+_DUPLICATE_PROJECT_RE = re.compile(r"/(?:CMIP6/CMIP6|cmip6/cmip6|CMIP7/CMIP7|cmip7/cmip7)(?:/|$)")
 
 
 def has_control_chars(s: str) -> bool:
     """Return True if s contains ASCII control characters or DEL."""
     return any(ord(c) < 32 or ord(c) == 127 for c in s)
+
+
+def _is_private_or_local_host(hostname: str) -> bool:
+    host = hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return False
 
 
 def is_safe_http_url(url: object, *, allow_private: bool = False) -> bool:
@@ -71,18 +85,53 @@ def is_safe_http_url(url: object, *, allow_private: bool = False) -> bool:
     if not allow_private:
         if parsed.username is not None or parsed.password is not None:
             return False
-        host = parsed.hostname.lower().rstrip(".")
-        if host == "localhost" or host.endswith(".localhost"):
+        if _is_private_or_local_host(parsed.hostname):
             return False
-        try:
-            ip = ipaddress.ip_address(host)
-        except ValueError:
-            pass
-        else:
-            if not ip.is_global:
-                return False
         # shortcut: host/IP check without DNS pre-resolution; add transport hook for DNS rebinding
     return True
+
+
+def sanitize_download_urls(
+    urls: list[str],
+    *,
+    filename: str | None = None,
+    allow_private: bool = False,
+) -> tuple[list[str], list[str]]:
+    """Filter malformed URLs and prefer HTTPS ahead of public default-port HTTP."""
+    primary: list[str] = []
+    http_fallback: list[str] = []
+    dropped: list[str] = []
+    is_nc = bool(filename and filename.lower().endswith(".nc"))
+
+    for raw in urls:
+        if not is_safe_http_url(raw, allow_private=allow_private):
+            dropped.append("unsafe_url")
+            continue
+        p = urlparse(raw)
+        path = p.path or ""
+        if not path or path == "/":
+            dropped.append("empty_path")
+        elif _DUPLICATE_PROJECT_RE.search(path):
+            dropped.append("duplicate_project_path")
+        elif is_nc and (
+            path.endswith("/") or path.lower().endswith(("/catalog.xml", "/catalog.html"))
+        ):
+            dropped.append("directory_url")
+        elif (
+            p.scheme.lower() == "http"
+            and p.port is None
+            and p.hostname
+            and not _is_private_or_local_host(p.hostname)
+        ):
+            https_u = "https://" + raw[7:]
+            if https_u not in primary:
+                primary.append(https_u)
+            if raw not in http_fallback:
+                http_fallback.append(raw)
+        elif raw not in primary:
+            primary.append(raw)
+
+    return [*primary, *[u for u in http_fallback if u not in primary]], dropped
 
 
 def same_origin(url_a: str, url_b: str) -> bool:
@@ -110,14 +159,14 @@ def same_origin(url_a: str, url_b: str) -> bool:
 
 
 @contextmanager
-def file_lock(lock_path: Path) -> Iterator[None]:
+def file_lock(lock_path: Path, *, blocking: bool = True) -> Iterator[None]:
     """Acquire an exclusive advisory lock on lock_path, failing closed on symlinks."""
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     if lock_path.is_symlink():
         raise ValueError(f"Refusing symlink lock file: {lock_path}")
     if fcntl is not None:
         with lock_path.open("a+", encoding="utf-8") as fh:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
             try:
                 yield
             finally:
@@ -131,13 +180,15 @@ def file_lock(lock_path: Path) -> Iterator[None]:
                 fh.write(b"\0")
                 fh.flush()
             fh.seek(0)
-            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
             try:
                 yield
             finally:
                 fh.seek(0)
                 msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
         return
+    if not blocking:
+        raise OSError("Output locking unavailable on this platform")
     yield
 
 
@@ -312,9 +363,7 @@ class HostHealthTracker:
         if bytes_count > 0 and elapsed_s > 0:
             bps = bytes_count / elapsed_s
             st.ewma_bps = (
-                bps
-                if st.ewma_bps <= 0
-                else (self._alpha * bps + (1 - self._alpha) * st.ewma_bps)
+                bps if st.ewma_bps <= 0 else (self._alpha * bps + (1 - self._alpha) * st.ewma_bps)
             )
 
     def record_failure(self, url: str, *, hard: bool = False) -> None:
@@ -327,6 +376,11 @@ class HostHealthTracker:
             st.consecutive_hard_failures += 1
         st.updated_at = time.time()
 
+    def status(self, url: str) -> str:
+        if self._host(url) not in self._stats:
+            return "unknown"
+        return "penalized" if self.is_penalized(url) else "seen"
+
     def is_penalized(self, url: str) -> bool:
         host = self._host(url)
         st = self._stats.get(host)
@@ -334,6 +388,22 @@ class HostHealthTracker:
             return False
         cf, chf = self._effective_penalties(st, time.time())
         return chf >= 1 or cf >= 2
+
+    def evaluate(self, urls: list[str]) -> list[dict]:
+        routes = []
+        for url in self.rank_urls(urls):
+            host = self._host(url)
+            st = self._stats.get(host)
+            routes.append(
+                dict(
+                    host=host,
+                    status=self.status(url),
+                    successes=st.successes if st else 0,
+                    recent_failures=self._effective_penalties(st, time.time())[0] if st else 0,
+                    ewma_bps=round(st.ewma_bps) if st else None,
+                )
+            )
+        return routes
 
     def rank_urls(self, urls: list[str]) -> list[str]:
         """Rank replica URLs: fast healthy -> unseen -> soft-penalized -> hard-penalized."""
@@ -494,6 +564,266 @@ async def lookup_solr_replicas(
     return []
 
 
+def _solr_sha256(doc: dict[str, Any]) -> str | None:
+    sha = (_first_str(doc.get("checksum")) or "").strip().lower()
+    ctype = (_first_str(doc.get("checksum_type")) or "").strip().lower()
+    if (
+        len(sha) == 64
+        and ctype in ("", "sha256", "sha-256")
+        and all(c in "0123456789abcdef" for c in sha)
+    ):
+        return sha
+    return None
+
+
+async def search_solr_datasets(
+    query: Query,
+    *,
+    health: dict[str, dict[str, int]] | None = None,
+    proxy: str | None = None,
+    timeout: float = 15.0,
+    max_files: int = 2000,
+    endpoints: tuple[str, ...] | None = None,
+    http_client: httpx.AsyncClient | None = None,
+) -> tuple[list[DatasetRecord], list[str]]:
+    """Query CMIP6 ESGF Solr file index to supplement STAC coverage gaps."""
+    target_endpoints = DEFAULT_SOLR_ENDPOINTS if endpoints is None else endpoints
+    if not target_endpoints or max_files <= 0:
+        return [], []
+
+    params: list[tuple[str, str]] = [
+        ("project", "CMIP6"),
+        ("type", "File"),
+        ("distrib", "true"),
+        ("format", "application/solr+json"),
+        ("latest", "true" if query.latest else "false"),
+        ("retracted", "true" if query.retracted else "false"),
+    ]
+    for f in (
+        "source_id",
+        "experiment_id",
+        "variable_id",
+        "table_id",
+        "frequency",
+        "realm",
+        "variant_label",
+        "grid_label",
+        "activity_id",
+        "institution_id",
+    ):
+        params.extend((f, v) for v in getattr(query, f) if v)
+
+    owns_client = http_client is None
+    client = http_client or httpx.AsyncClient(
+        proxy=proxy,
+        timeout=httpx.Timeout(timeout),
+        follow_redirects=False,
+        headers={"User-Agent": USER_AGENT},
+    )
+    docs_collected: list[dict[str, Any]] = []
+    any_ok = False
+    last_err: Exception | None = None
+    try:
+        # shortcut: stops at first endpoint returning docs up to max_files
+        for ep in target_endpoints:
+            if not is_safe_http_url(ep):
+                continue
+            ep_docs: list[dict[str, Any]] = []
+            offset, ep_ok = 0, True
+            while len(ep_docs) < max_files:
+                lim = min(500, max_files - len(ep_docs))
+                try:
+                    async with client.stream(
+                        "GET",
+                        ep,
+                        params=[*params, ("offset", str(offset)), ("limit", str(lim))],
+                        timeout=timeout,
+                        follow_redirects=False,
+                    ) as resp:
+                        resp.raise_for_status()
+                        buf = bytearray()
+                        async for chunk in resp.aiter_bytes(chunk_size=65536):
+                            buf.extend(chunk)
+                            if len(buf) > _MAX_SOLR_SEARCH_BYTES:
+                                raise RuntimeError(
+                                    f"Solr response exceeded {_MAX_SOLR_SEARCH_BYTES} bytes"
+                                )
+                    payload = json.loads(bytes(buf))
+                    resp_obj = payload["response"]
+                    raw_docs = resp_obj["docs"]
+                    if not isinstance(raw_docs, list):
+                        raise ValueError("Invalid Solr docs")
+                except Exception as exc:
+                    last_err, ep_ok = exc, False
+                    break
+                page = [d for d in raw_docs if isinstance(d, dict)]
+                ep_docs.extend(page)
+                any_ok = True
+                nf = resp_obj.get("numFound")
+                offset += len(page)
+                if not page or len(page) < lim or (isinstance(nf, int) and offset >= nf):
+                    break
+            if health is not None:
+                stats = health.setdefault("solr:" + str(httpx.URL(ep).host), {"ok": 0, "failed": 0})
+                stats["ok" if ep_ok else "failed"] += 1
+            if ep_ok and ep_docs:
+                docs_collected = ep_docs
+                break
+    finally:
+        if owns_client:
+            await client.aclose()
+
+    if not any_ok:
+        return [], [f"CMIP6 Solr search failed on all endpoints ({last_err})."]
+
+    datasets_by_id: dict[str, DatasetRecord] = {}
+    files_by_ds: dict[str, dict[str, FileAsset]] = {}
+    for doc in docs_collected:
+        if any(
+            (_first_str(doc.get(key)) or "").lower() == str(not requested).lower()
+            for key, requested in (("latest", query.latest), ("retracted", query.retracted))
+        ):
+            continue
+        fn = _first_str(doc.get("title"))
+        bad_fn = (
+            not fn
+            or not fn.endswith(".nc")
+            or has_control_chars(fn)
+            or "/" in fn
+            or "\\" in fn
+            or ".." in fn
+            or any(c.isspace() for c in fn)
+        )
+        if bad_fn or fn is None:
+            continue
+        raw_urls = [
+            parts[0].strip()
+            for e in (doc.get("url") or [])
+            if isinstance(e, str)
+            and len(parts := e.split("|")) >= 3
+            and parts[2].strip().lower() == "httpserver"
+        ]
+        clean_urls, _ = sanitize_download_urls(raw_urls, filename=fn, allow_private=False)
+        if not clean_urls:
+            continue
+
+        raw_ds = _first_str(doc.get("dataset_id"))
+        ds_id = raw_ds.split("|", 1)[0].strip() if raw_ds else ""
+        # Solr may report file version 1 for a dated CMIP6 dataset.
+        suffix = ds_id.rsplit(".", 1)[-1]
+        ver = suffix if re.fullmatch(r"v[0-9]+", suffix) else _first_str(doc.get("version"))
+        if ver and ver.isdigit():
+            ver = f"v{ver}"
+        src = _first_str(doc.get("source_id"))
+        exp = _first_str(doc.get("experiment_id"))
+        var = _first_str(doc.get("variable_id"))
+        tbl, freq = _first_str(doc.get("table_id")), _first_str(doc.get("frequency"))
+        rlzn = _first_str(doc.get("variant_label")) or _first_str(doc.get("member_id"))
+        grid, inst = _first_str(doc.get("grid_label")), _first_str(doc.get("institution_id"))
+        raw_acts, raw_realms = doc.get("activity_id"), doc.get("realm")
+        acts = (
+            [str(x) for x in raw_acts if x]
+            if isinstance(raw_acts, list)
+            else ([str(raw_acts)] if raw_acts else [])
+        )
+        realms = (
+            [str(x) for x in raw_realms if x]
+            if isinstance(raw_realms, list)
+            else ([str(raw_realms)] if raw_realms else [])
+        )
+        if not ds_id:
+            parts = [
+                p
+                for p in (
+                    "CMIP6",
+                    acts[0] if acts else None,
+                    inst,
+                    src,
+                    exp,
+                    rlzn,
+                    tbl,
+                    var,
+                    grid,
+                    ver,
+                )
+                if p
+            ]
+            ds_id = ".".join(parts) if len(parts) > 1 else f"CMIP6.solr.{fn}"
+
+        sha = _solr_sha256(doc)
+        sz_val = doc.get("size")
+        sz_raw = sz_val[0] if isinstance(sz_val, list) and sz_val else sz_val
+        size_b = None
+        if isinstance(sz_raw, int) and not isinstance(sz_raw, bool) and sz_raw >= 0:
+            size_b = sz_raw
+        elif isinstance(sz_raw, float) and sz_raw.is_integer() and sz_raw >= 0:
+            size_b = int(sz_raw)
+        tid = _first_str(doc.get("tracking_id"))
+        lp = (
+            _safe_rel_local_path(f"{ds_id.replace('.', '/')}/{fn}")
+            if ds_id.startswith("CMIP6.")
+            else None
+        )
+        yr = parse_filename_years(fn)
+
+        if ds_id not in datasets_by_id:
+            datasets_by_id[ds_id] = DatasetRecord(
+                id=ds_id,
+                project="cmip6",
+                source_id=src,
+                experiment_id=exp,
+                variable_id=var,
+                table_id=tbl,
+                frequency=freq,
+                realm=realms,
+                variant_label=rlzn,
+                grid_label=grid,
+                activity_id=acts,
+                institution_id=inst,
+                version=ver,
+                discovery_node="solr",
+            )
+            files_by_ds[ds_id] = {}
+        fmap = files_by_ds[ds_id]
+        if fn in fmap:
+            ex = fmap[fn]
+            if ex.sha256 and sha and ex.sha256.lower() != sha:
+                continue
+            merged, _ = sanitize_download_urls(
+                [ex.href, *ex.alternate_urls, *clean_urls], filename=fn, allow_private=False
+            )
+            if merged:
+                ex.href, ex.alternate_urls = merged[0], merged[1:]
+            ex.sha256 = ex.sha256 or sha
+            ex.size_bytes = ex.size_bytes if ex.size_bytes is not None else size_b
+            ex.tracking_id = ex.tracking_id or tid
+            ex.local_path = ex.local_path or lp
+        else:
+            fmap[fn] = FileAsset(
+                filename=fn,
+                href=clean_urls[0],
+                alternate_urls=clean_urls[1:],
+                size_bytes=size_b,
+                sha256=sha,
+                local_path=lp,
+                tracking_id=tid,
+                node=_first_str(doc.get("data_node")),
+                start_year=yr[0] if yr else None,
+                end_year=yr[1] if yr else None,
+                source="solr",
+            )
+
+    out: list[DatasetRecord] = []
+    for ds_id, ds in datasets_by_id.items():
+        flist = list(files_by_ds[ds_id].values())
+        if flist:
+            szs = [f.size_bytes for f in flist if f.size_bytes is not None]
+            ds.files = flist
+            ds.total_size_bytes = sum(szs) if szs else None
+            out.append(ds)
+    return out, []
+
+
 class MirrorRule(BaseModel):
     """Configurable mirror URL rewrite or base prefix rule."""
 
@@ -643,9 +973,7 @@ def expand_mirror_urls(
                 if _prefix_matches(u, rule.match_prefix):
                     rest = u[len(rule.match_prefix) :].lstrip("/")
                     cand = (
-                        f"{rule.replace_prefix.rstrip('/')}/{rest}"
-                        if rest
-                        else rule.replace_prefix
+                        f"{rule.replace_prefix.rstrip('/')}/{rest}" if rest else rule.replace_prefix
                     )
                     if is_safe_http_url(cand, allow_private=True):
                         target.append(cand)

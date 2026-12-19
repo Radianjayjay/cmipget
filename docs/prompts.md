@@ -75,9 +75,9 @@ Copy any block below, replace the `[bracketed]` fields, and send it to Claude Co
 ### 4. CMIP6 高频大批量后台下载
 
 ```text
-用 cmipget 下载 CMIP6 日平均数据到 `[./data/cmip6_daily]`（`-p cmip6 [-t Oday -v tos] -e [historical,ssp585] -m [CESM2,CanESM5] -yr [2000-2014]`）。
+用 cmipget 下载 CMIP6 日平均数据到 `[./data/cmip6_daily]`（`-p cmip6 [-t Oday -v tos] -e [historical,ssp585] -m [CESM2,CanESM5] -yr [2000-2030]`）。
 
-先带上 `--complete --one-member` 跑一次 `plan --json` 告诉我文件数、总体积和剩余空间。我确认后，改用后台模式启动（CLI 加 `--background --segmented --yes`，或 MCP 调 `start_download_job(..., segmented=true, confirm_large=true)`），把 `job_id` 发我。然后隔 30 秒左右帮我查一次 `jobs status` / `get_download_status`，下完后跑 `verify --json` 和 `audit --json`。
+请用 `plan create --complete --one-member --json` 冻结计划，告诉我每个试验的覆盖年份、文件数、总字节、磁盘空间和计划 ID。先停在审批前。我同意后，用同一计划 ID 审批并启动后台任务，给我任务 ID。跟踪至结束，再做 SHA-256 校验与在线版本审计。
 ```
 
 <a id="zh-5"></a>
@@ -177,9 +177,9 @@ Turn on `--complete` (drop models missing any experiment or variable), `--one-me
 ### 4. Large CMIP6 high-frequency batch in the background
 
 ```text
-Download CMIP6 high-frequency files into `[./data/cmip6_daily]` using `-p cmip6 [-t Oday -v tos] -e [historical,ssp585] -m [CESM2,CanESM5] -yr [2000-2014]`.
+Download CMIP6 high-frequency files into `[./data/cmip6_daily]` using `-p cmip6 [-t Oday -v tos] -e [historical,ssp585] -m [CESM2,CanESM5] -yr [2000-2030]`.
 
-Run `plan --complete --one-member --json` first and show me the file count, total GB, and free space. Once I confirm, start a background job (`cmipget download ... --segmented --yes --background --json` or MCP `start_download_job(..., segmented=true, confirm_large=true)`), give me the `job_id`, check `jobs status` / `get_download_status` roughly every 30s until done, then run `verify --json` and `audit --json`.
+Use `plan create --complete --one-member --json`. Report years per experiment, file count, bytes, free space and the plan ID. Stop before approval. Once I agree, approve and run the same ID in the background, return the job ID and monitor to completion. Verify SHA-256 and audit online versions.
 ```
 
 <a id="en-5"></a>

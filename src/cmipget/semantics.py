@@ -637,9 +637,7 @@ def filter_complete_series(
         covered = {
             (ds.experiment_id if exps else None, ds.variable_id if vars_ else None) for ds in grp
         }
-        missing = sorted(
-            f"{e or '*'} / {v or '*'}" for e, v in required if (e, v) not in covered
-        )
+        missing = sorted(f"{e or '*'} / {v or '*'}" for e, v in required if (e, v) not in covered)
         if not missing:
             kept.extend(grp)
         else:

@@ -327,9 +327,7 @@ class CloudCatalogClient:
         provider: CloudProvider = "all",
         refresh: bool = False,
     ) -> CloudSearchResult:
-        providers: list[SingleCloudProvider] = (
-            ["gcs", "aws"] if provider == "all" else [provider]
-        )
+        providers: list[SingleCloudProvider] = ["gcs", "aws"] if provider == "all" else [provider]
         notices = [
             "Cloud Zarr stores (Pangeo GCS / AWS) are third-party CMIP6 mirrors without "
             "original ESGF NetCDF SHA-256 digests."
@@ -398,7 +396,7 @@ class CloudCatalogClient:
         if query.one_member:
             member_map: dict[tuple[object, ...], CloudStoreRecord] = {}
             for st in all_stores:
-                key = (
+                member_key = (
                     st.provider,
                     st.source_id,
                     st.experiment_id,
@@ -406,11 +404,11 @@ class CloudCatalogClient:
                     st.variable_id,
                     st.grid_label,
                 )
-                prev = member_map.get(key)
+                prev = member_map.get(member_key)
                 if prev is None or (
                     _variant_sort_key(st.member_id) < _variant_sort_key(prev.member_id)
                 ):
-                    member_map[key] = st
+                    member_map[member_key] = st
             all_stores = list(member_map.values())
 
         total_matched = len(all_stores)
@@ -487,9 +485,7 @@ def materialize_cloud_store(
                 mask = (years_coord >= year_range[0]) & (years_coord <= year_range[1])
                 out_ds = orig_ds.sel(time=mask)
                 if out_ds.sizes.get("time", 0) == 0:
-                    raise ValueError(
-                        f"No timesteps matched years={years!r} in {store.zstore}"
-                    )
+                    raise ValueError(f"No timesteps matched years={years!r} in {store.zstore}")
             for var in out_ds.variables.values():
                 for key in list(var.encoding):
                     if key not in _NETCDF_SAFE_ENCODING_KEYS:

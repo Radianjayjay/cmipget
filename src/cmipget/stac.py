@@ -4,6 +4,7 @@ import asyncio
 import json
 import math
 import re
+import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -35,7 +36,12 @@ from cmipget.semantics import (
     parse_filename_years,
     select_one_member,
 )
-from cmipget.sources import has_control_chars, is_safe_http_url, same_origin
+from cmipget.sources import (
+    has_control_chars,
+    is_safe_http_url,
+    same_origin,
+    search_solr_datasets,
+)
 
 NODES: dict[str, tuple[str, dict[SingleProject, str]]] = {
     "west": ("https://discovery.west.esgf.io", {"cmip7": "cmip7", "cmip6": "cmip6"}),
@@ -339,6 +345,62 @@ def _apply_years_filter(
     return filtered
 
 
+def _merge_dataset_records(
+    stac_records: list[DatasetRecord], solr_records: list[DatasetRecord]
+) -> tuple[list[DatasetRecord], int, int]:
+    """Merge Solr CMIP6 records into STAC records by ID or facet key without duplicating."""
+
+    def _fkey(d: DatasetRecord) -> tuple[str, ...] | None:
+        vals = (
+            d.source_id,
+            d.experiment_id,
+            d.variant_label,
+            d.table_id,
+            d.variable_id,
+            d.grid_label,
+            d.version,
+        )
+        return tuple(str(v) for v in vals) if all(vals) else None
+
+    merged = list(stac_records)
+    by_id = {d.id: d for d in merged if d.id}
+    by_key = {k: d for d in merged if (k := _fkey(d)) is not None}
+    added_ds = merged_rep = 0
+
+    for s_ds in solr_records:
+        target = by_id.get(s_ds.id) or (by_key.get(k) if (k := _fkey(s_ds)) else None)
+        if target is None:
+            merged.append(s_ds)
+            if s_ds.id:
+                by_id[s_ds.id] = s_ds
+            if (k := _fkey(s_ds)) is not None:
+                by_key[k] = s_ds
+            added_ds += 1
+            continue
+        fmap = {f.filename: f for f in target.files}
+        for sf in s_ds.files:
+            tf = fmap.get(sf.filename)
+            if tf is None:
+                target.files.append(sf)
+                fmap[sf.filename] = sf
+                continue
+            if tf.sha256 and sf.sha256 and tf.sha256.lower() != sf.sha256.lower():
+                continue
+            if tf.size_bytes and sf.size_bytes and tf.size_bytes != sf.size_bytes:
+                continue
+            seen = {tf.href, *tf.alternate_urls}
+            for u in (sf.href, *sf.alternate_urls):
+                if u not in seen:
+                    tf.alternate_urls.append(u)
+                    seen.add(u)
+                    merged_rep += 1
+            tf.sha256 = tf.sha256 or sf.sha256
+            tf.size_bytes = tf.size_bytes if tf.size_bytes is not None else sf.size_bytes
+            tf.tracking_id = tf.tracking_id or sf.tracking_id
+            tf.local_path = tf.local_path or sf.local_path
+    return merged, added_ds, merged_rep
+
+
 class ESGFStacClient:
     """Async ESGF-NG STAC client with West/East discovery failover."""
 
@@ -354,8 +416,11 @@ class ESGFStacClient:
         self.proxy = proxy
         self.timeout = timeout
         self._owns_client = http_client is None
+        self.discovery_health: dict[str, dict[str, int]] = {}
         self._client = http_client
         self._summaries_cache: dict[SingleProject, dict[str, list[str]]] = {}
+        self._replicas: dict[str, tuple[float, DatasetRecord]] = {}
+        self._replica_locks: dict[str, asyncio.Lock] = {}
         self._summaries_node: dict[SingleProject, str] = {}
         self._summaries_locks: dict[SingleProject, asyncio.Lock] = {}
 
@@ -386,6 +451,20 @@ class ESGFStacClient:
         return ["east", "west"] if prefer_east else ["west", "east"]
 
     async def _request_json(
+        self, method: str, url: str, json_body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        stats = self.discovery_health.setdefault(
+            "stac:" + str(httpx.URL(url).host), {"ok": 0, "failed": 0}
+        )
+        try:
+            data = await self._fetch_json(method, url, json_body)
+        except Exception:
+            stats["failed"] += 1
+            raise
+        stats["ok"] += 1
+        return data
+
+    async def _fetch_json(
         self,
         method: str,
         url: str,
@@ -603,6 +682,7 @@ class ESGFStacClient:
         cql_filter = build_cql2_filter(query, project)
         last_err: Exception | None = None
         max_pages = max(20, (max_items // 10) + 10)
+        empty_node = None
         for node_name in self._node_order():
             base_url, cols = NODES[node_name]
             col_id = cols[project]
@@ -648,9 +728,9 @@ class ESGFStacClient:
                         parsed_matched = _valid_nonneg_int(raw_matched)
                         if parsed_matched is not None:
                             server_matched = parsed_matched
-                    batch = page.get("features") or []
+                    batch = page.get("features")
                     if not isinstance(batch, list):
-                        break
+                        raise ValueError("Invalid STAC features")
                     valid_batch = [b for b in batch if isinstance(b, dict)]
                     features.extend(valid_batch)
                     if not valid_batch or len(features) >= max_items:
@@ -674,18 +754,21 @@ class ESGFStacClient:
                     if l_method == "POST":
                         link_body = next_link.get("body") or {}
                         l_body = (
-                            {**current_body, **link_body}
-                            if next_link.get("merge")
-                            else link_body
+                            {**current_body, **link_body} if next_link.get("merge") else link_body
                         )
                         current_body = l_body
                     else:
                         l_body = None
                     next_req = (l_method, l_href, l_body)
                 matched = server_matched if server_matched is not None else len(features)
+                if not features and not matched:
+                    empty_node = node_name
+                    continue
                 return features[:max_items], matched, node_name
             except Exception as exc:
                 last_err = exc
+        if empty_node:
+            return [], 0, empty_node
         raise RuntimeError(
             f"STAC search failed on all nodes for {project}: {last_err}"
         ) from last_err
@@ -798,9 +881,7 @@ class ESGFStacClient:
                 f"{', '.join(sorted(seen_vars))} (--with-cell-measures)."
             )
         if failed_vars:
-            notices.append(
-                f"Some cell-measure lookups failed ({', '.join(failed_vars[:4])})."
-            )
+            notices.append(f"Some cell-measure lookups failed ({', '.join(failed_vars[:4])}).")
         return extra_datasets, notices
 
     async def _fetch_complete_candidates(
@@ -888,16 +969,60 @@ class ESGFStacClient:
             else query.limit
         )
         notices: list[str] = []
-        if query.require_complete:
-            features, total_matched, node_name, c_fetch_notices = (
-                await self._fetch_complete_candidates(project, query, raw_limit)
+        if project == "cmip7" and query.solr_search and query.project == "cmip7":
+            notices.append("--solr-search applies to CMIP6 only; ignored for CMIP7.")
+
+        features: list[dict[str, Any]] = []
+        failures = sum(s["failed"] for s in self.discovery_health.values())
+        targeted = bool(query.source_id and query.variable_id)
+        total_matched, node_name, stac_exc = 0, None, None
+        try:
+            if query.require_complete:
+                (
+                    features,
+                    total_matched,
+                    node_name,
+                    c_fetch_notices,
+                ) = await self._fetch_complete_candidates(project, query, raw_limit)
+                notices.extend(c_fetch_notices)
+            else:
+                features, total_matched, node_name = await self._fetch_raw_features(
+                    project, query, max_items=raw_limit
+                )
+        except Exception as exc:
+            if project != "cmip6" or not (query.solr_search or targeted):
+                raise
+            stac_exc = exc
+            notices.append(f"STAC search failed ({exc}); falling back to CMIP6 Solr discovery.")
+
+        if not features and sum(s["failed"] for s in self.discovery_health.values()) > failures:
+            notices.append("Some discovery requests failed. Empty results are inconclusive.")
+        node_fallback = node_name or self._node_order()[0]
+        records = [parse_stac_feature(f, project, node_fallback) for f in features]
+        if project == "cmip6" and (query.solr_search or (targeted and not records)):
+            solr_recs, solr_notes = await search_solr_datasets(
+                query,
+                proxy=self.proxy,
+                timeout=max(self.timeout, 15.0),
+                max_files=max(raw_limit * 10, 2000),
+                health=self.discovery_health,
+                http_client=self._get_client(),
             )
-            notices.extend(c_fetch_notices)
-        else:
-            features, total_matched, node_name = await self._fetch_raw_features(
-                project, query, max_items=raw_limit
-            )
-        records = [parse_stac_feature(f, project, node_name) for f in features]
+            notices.extend(solr_notes)
+            if solr_recs:
+                records, added_ds, merged_rep = _merge_dataset_records(records, solr_recs)
+                total_matched = (
+                    len(records) if stac_exc else max(total_matched + added_ds, len(records))
+                )
+                notices.append(
+                    f"CMIP6 Solr joint discovery added {added_ds} dataset(s) and merged "
+                    f"{merged_rep} replica(s)."
+                )
+                node_name = node_name or "solr"
+            elif stac_exc is not None:
+                raise stac_exc
+            else:
+                notices.append("CMIP6 Solr joint discovery returned no usable datasets.")
         year_range = parse_year_range(query.years)
 
         if year_range is None:
@@ -966,6 +1091,12 @@ class ESGFStacClient:
             notices.extend(p_notices)
             if node_name and node_name not in nodes_used:
                 nodes_used.append(node_name)
+            if (
+                proj == "cmip6"
+                and "solr" not in nodes_used
+                and any("CMIP6 Solr joint discovery" in n for n in p_notices)
+            ):
+                nodes_used.append("solr")
 
             has_cross_gen = (proj == "cmip7" and bool(query.table_id)) or (
                 proj == "cmip6" and bool(query.branding_suffix or query.region)
@@ -979,9 +1110,7 @@ class ESGFStacClient:
 
         if query.project == "all" and len(primary_datasets) > query.limit:
             if query.require_complete:
-                primary_datasets, lim_notices = limit_complete_groups(
-                    primary_datasets, query.limit
-                )
+                primary_datasets, lim_notices = limit_complete_groups(primary_datasets, query.limit)
                 notices.extend(lim_notices)
             else:
                 primary_datasets = primary_datasets[: query.limit]
@@ -995,9 +1124,7 @@ class ESGFStacClient:
         total_cat_added = sum(
             1 for r in all_datasets for f in r.files if f.source == "catalog_probe"
         )
-        total_guessed_added = sum(
-            1 for r in all_datasets for f in r.files if f.source == "guessed"
-        )
+        total_guessed_added = sum(1 for r in all_datasets for f in r.files if f.source == "guessed")
         if total_cat_added > 0:
             notices.append(
                 f"Probed {total_cat_added} unindexed file(s) via THREDDS catalog.xml "
@@ -1028,8 +1155,22 @@ class ESGFStacClient:
         exclude_urls: set[str] | None = None,
         *,
         pid: str | None = None,
+        expected_sha256: str | None = None,
+        expected_size: int | None = None,
     ) -> list[str]:
         """Look up alternate download URLs across West/East STAC nodes (and PID fallback)."""
+
+        def matches(f: FileAsset):
+            return (
+                f.filename == filename
+                and (not expected_size or not f.size_bytes or expected_size == f.size_bytes)
+                and (
+                    not expected_sha256
+                    or not f.sha256
+                    or expected_sha256.lower() == f.sha256.lower()
+                )
+            )
+
         seen = set(exclude_urls or set())
         urls: list[str] = []
         if _is_valid_stac_item_id(item_id):
@@ -1038,17 +1179,24 @@ class ESGFStacClient:
                 base_url, cols = NODES[node_name]
                 col_id = cols[project]
                 try:
-                    feat = await self._request_json(
-                        "GET", f"{base_url}/collections/{col_id}/items/{encoded_id}"
-                    )
-                    props = feat.get("properties")
-                    if isinstance(props, dict) and props.get("retracted") is True:
-                        continue
-                    rec = parse_stac_feature(feat, project, node_name)
+                    url = f"{base_url}/collections/{col_id}/items/{encoded_id}"
+                    async with self._replica_locks.setdefault(url, asyncio.Lock()):
+                        cached = self._replicas.get(url)
+                        if cached and cached[0] > time.monotonic():
+                            rec = cached[1]
+                        else:
+                            feat = await self._request_json("GET", url)
+                            props = feat.get("properties")
+                            if isinstance(props, dict) and props.get("retracted") is True:
+                                continue
+                            rec = parse_stac_feature(feat, project, node_name)
+                            if len(self._replicas) >= 64:
+                                self._replicas.pop(next(iter(self._replicas)))
+                            self._replicas[url] = (time.monotonic() + 60, rec)
                 except Exception:
                     continue
                 for f in rec.files:
-                    if f.filename == filename:
+                    if matches(f):
                         for u in [f.href, *f.alternate_urls]:
                             if u not in seen:
                                 seen.add(u)
@@ -1084,7 +1232,7 @@ class ESGFStacClient:
                     continue
                 for rec in recs:
                     for f in rec.files:
-                        if f.filename == filename:
+                        if matches(f):
                             for u in [f.href, *f.alternate_urls]:
                                 if u not in seen:
                                     seen.add(u)
@@ -1122,7 +1270,7 @@ class ESGFStacClient:
 
         if found_feat is None:
             if saw_not_found and last_err is None:
-                return ("not_found", None, None, "Dataset ID no longer present on STAC nodes.")
+                return ("not_found", None, None, "Dataset ID not found on queried STAC nodes.")
             return ("error", None, None, last_err or "Failed to query STAC item.")
 
         props = found_feat.get("properties") or {}
@@ -1132,6 +1280,9 @@ class ESGFStacClient:
             return ("retracted", None, None, "Dataset was retracted.")
         if props.get("latest") is True:
             return ("current", dataset_id, _as_str(props.get("version")), None)
+
+        if props.get("latest") is not False:
+            return ("error", None, None, "STAC did not confirm whether this version is current.")
 
         rec = parse_stac_feature(found_feat, project, self._node_order()[0])
         latest_q = Query(
@@ -1170,8 +1321,50 @@ class ESGFStacClient:
             "Dataset is marked latest=false; replacement lookup inconclusive.",
         )
 
+    async def _solr_latest(self, dataset_id: str) -> tuple[DatasetRecord | None, str | None]:
+        """Look up the exact CMIP6 series, including institution, member and grid."""
+        series, _, version = dataset_id.rpartition(".")
+        if not re.fullmatch(r"CMIP6(?:\.[A-Za-z0-9_-]+){8}", series) or not re.fullmatch(
+            r"v[0-9]{1,16}", version
+        ):
+            return None, None
+        _, activity, institution, model, experiment, member, table, variable, grid = series.split(
+            "."
+        )
+        query = Query(
+            project="cmip6",
+            activity_id=[activity],
+            institution_id=[institution],
+            source_id=[model],
+            experiment_id=[experiment],
+            variant_label=[member],
+            table_id=[table],
+            variable_id=[variable],
+            grid_label=[grid],
+        )
+        records, notes = await search_solr_datasets(
+            query,
+            http_client=self._get_client(),
+            timeout=self.timeout,
+            health=self.discovery_health,
+        )
+        matches = [
+            r
+            for r in records
+            if r.id.rpartition(".")[0] == series
+            and re.fullmatch(r"v[0-9]{1,16}", r.id.rpartition(".")[2])
+        ]
+        if len(matches) > 1:
+            return None, "Solr reports conflicting latest versions."
+        if not matches:
+            return None, " ".join(notes) or None
+        latest = matches[0]
+        if latest.id != dataset_id and int(latest.id.rsplit(".v", 1)[1]) <= int(version[1:]):
+            return None, "Solr cannot confirm this version or a newer one."
+        return latest, None
+
     async def audit_manifest(self, target: str | Any) -> AuditReport:
-        """Audit manifest.json entries against live ESGF-NG STAC for retractions & updates."""
+        """Audit manifest.json entries against STAC with CMIP6 Solr fallback."""
         p = Path(target).expanduser().resolve()
         manifest_path = p / "manifest.json" if p.is_dir() else p
         if not manifest_path.is_file():
@@ -1202,11 +1395,25 @@ class ESGFStacClient:
 
         sem = asyncio.Semaphore(8)
 
+        solr_files: dict[str, dict[str, FileAsset]] = {}
+
         async def _check_one(
             proj: SingleProject, ds_id: str
         ) -> tuple[tuple[SingleProject, str], tuple[str, str | None, str | None, str | None]]:
             async with sem:
-                return (proj, ds_id), await self._check_dataset_status(proj, ds_id)
+                status = await self._check_dataset_status(proj, ds_id)
+                if proj == "cmip6" and status[0] in ("not_found", "error"):
+                    latest, error = await self._solr_latest(ds_id)
+                    if error:
+                        status = ("error", None, None, error)
+                    elif latest:
+                        state = "current" if latest.id == ds_id else "superseded"
+                        status = (state, latest.id, latest.version, "Latest version from Solr.")
+                        if state == "current":
+                            solr_files[ds_id] = {f.filename: f for f in latest.files}
+                    elif status[0] == "not_found":
+                        status = ("not_found", None, None, "No matching version confirmed.")
+                return (proj, ds_id), status
 
         cache: dict[tuple[str, str], tuple[str, str | None, str | None, str | None]] = {}
         if unique_keys:
@@ -1216,6 +1423,7 @@ class ESGFStacClient:
 
         results: list[AuditFileResult] = []
         counts: Counter[str] = Counter()
+        msg: str | None
 
         for dest_str, meta in files_items:
             fname = str(meta.get("filename") or Path(dest_str).name)
@@ -1239,6 +1447,13 @@ class ESGFStacClient:
                 )
             elif proj in ("cmip7", "cmip6") and ds_id:
                 st, latest_id, latest_ver, msg = cache[(proj, ds_id)]
+                if proj == "cmip6" and ds_id in solr_files:
+                    asset = solr_files[ds_id].get(fname)
+                    sha = _as_str(meta.get("sha256"))
+                    if not asset:
+                        st, msg = "error", "Solr did not confirm this file."
+                    elif sha and (not asset.sha256 or asset.sha256.lower() != sha.lower()):
+                        st, msg = "error", "Solr could not confirm the manifest SHA-256."
             else:
                 st, latest_id, latest_ver, msg = (
                     "error",

@@ -38,7 +38,7 @@ def test_cli_skill_mcp_config_and_json_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     res_ver = runner.invoke(app, ["--version"])
-    assert res_ver.exit_code == 0 and "0.1.0" in res_ver.stdout
+    assert res_ver.exit_code == 0 and "0.1.2" in res_ver.stdout
 
     res_skill = runner.invoke(app, ["skill", "show"])
     assert res_skill.exit_code == 0 and "cmipget-agent" in res_skill.stdout
@@ -258,6 +258,52 @@ def test_cli_download_safety_guard_notices_and_flag_propagation(
     assert res_exp.exit_code == 0
     assert "/thredds/dodsC/cmip7/a.nc" in json.loads(res_exp.stdout)["content"]
 
+    assert (
+        runner.invoke(
+            app, ["search", "-p", "cmip6", "-v", "tos", "--solr-search", "--json"]
+        ).exit_code
+        == 0
+    )
+    assert captured["search_q"].solr_search is True
+
+    monkeypatch.setattr("cmipget.client.CMIPClient.plan_sync", fake_plan_sync)
+    res_dl = runner.invoke(
+        app,
+        [
+            "download",
+            "-o",
+            str(tmp_path),
+            "-p",
+            "cmip6",
+            "--solr-search",
+            "--check-netcdf",
+            "--validate-cmd",
+            "python -c pass",
+            "--json",
+        ],
+    )
+    assert res_dl.exit_code == 0 and captured["plan_q"].solr_search is True
+    assert captured["cfg"].validate_netcdf is True
+    assert captured["cfg"].validate_cmd == "python -c pass"
+
+    adopt_dir = tmp_path / "cli_adopt"
+    adopt_dir.mkdir()
+    (adopt_dir / "tos_Oday_M1_historical_r1i1p1f1_gn_2000.nc").write_bytes(b"abc")
+    res_adopt = runner.invoke(app, ["adopt", str(adopt_dir), "--checksums", "--json"])
+    assert res_adopt.exit_code == 0 and json.loads(res_adopt.stdout)["files_skipped"] == 1
+    res_ver = runner.invoke(
+        app,
+        [
+            "verify",
+            str(adopt_dir),
+            "--check-netcdf",
+            "--validate-cmd",
+            f'"{sys.executable}" -c "import sys; sys.exit(0)"',
+            "--json",
+        ],
+    )
+    assert res_ver.exit_code == 0 and json.loads(res_ver.stdout)["ok"] == 1
+
 
 def test_cli_cloud_search_and_download_edge_cases(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -353,10 +399,25 @@ async def test_mcp_direct_tools_guards_and_isolated_stdio(
 
     manifest_file = tmp_path / "manifest.json"
     manifest_file.write_text(json.dumps({"version": 1, "files": {}}), encoding="utf-8")
-    ver = await verify_local_files(str(tmp_path))
+    ver = await verify_local_files(str(tmp_path), validate_netcdf=True)
     assert ver["total"] == 0 and ver["failed"] == 0
+    import inspect
 
-    from cmipget.mcp_server import _normalize_str_list, export_download_list
+    assert "validate_cmd" not in inspect.signature(verify_local_files).parameters
+    assert "validate_cmd" not in inspect.signature(download_datasets).parameters
+
+    from cmipget.mcp_server import _normalize_str_list, export_download_list, search_datasets
+
+    seen_q: list[Query] = []
+    monkeypatch.setattr(
+        "cmipget.client.CMIPClient.search",
+        lambda _s, q: (
+            seen_q.append(q)
+            or _async_val(SearchResult(query=q, total_matched=0, returned=0, datasets=[]))
+        ),
+    )
+    await search_datasets(project="cmip6", variable_id=["tos"], solr_search=True)
+    assert seen_q[-1].solr_search is True
 
     assert _normalize_str_list([]) is None
     assert _normalize_str_list(f"/a{os.pathsep}/b", split_pathsep=True) == ["/a", "/b"]
@@ -391,7 +452,9 @@ async def test_mcp_direct_tools_guards_and_isolated_stdio(
     dl_guard = await download_datasets(output_dir=str(tmp_path), variable_id=["tas"])
     assert dl_guard["status"] == "insufficient_disk_space"
 
-    p_out = await plan_download(output_dir=str(tmp_path), variable_id=["tas"], mirrors="https://m.org")
+    p_out = await plan_download(
+        output_dir=str(tmp_path), variable_id=["tas"], mirrors="https://m.org"
+    )
     assert p_out["total_files"] == 1
 
     monkeypatch.setattr(
@@ -455,7 +518,14 @@ async def test_mcp_direct_tools_guards_and_isolated_stdio(
     )
     async with stdio_client(server_params) as (read, write):
         async with ClientSession(read, write) as session:
-            await session.initialize()
+            init = await session.initialize()
+            assert init.instructions
+            prompt = await session.get_prompt(
+                "download_cmip_data", {"request": "只检查本地文件", "output_dir": str(iso_dir)}
+            )
+            message = prompt.messages[0].content.text
+            assert init.instructions in message and "只检查本地文件" in message
+            assert str(iso_dir) in message
             tools_res = await session.list_tools()
             names = {t.name for t in tools_res.tools}
             assert {
@@ -471,7 +541,18 @@ async def test_mcp_direct_tools_guards_and_isolated_stdio(
                 "audit_local_files",
                 "export_download_list",
                 "search_cloud_mirrors",
-            } <= names
+                "check_environment",
+                "run_approved_plan",
+                "control_download_job",
+                "diagnose_download",
+                "repair_download",
+                "audit_scientific_data",
+                "acquisition_report",
+            } == names
+            schemas = {t.name: t.model_dump(by_alias=True)["inputSchema"] for t in tools_res.tools}
+            assert schemas["plan_download"]["properties"]["freeze_plan"]["default"] is False
+            assert schemas["repair_download"]["properties"]["dry_run"]["default"] is True
+            assert "plan_sha256" in schemas["control_download_job"]["required"]
 
             cloud_call = await session.call_tool(
                 "search_cloud_mirrors",

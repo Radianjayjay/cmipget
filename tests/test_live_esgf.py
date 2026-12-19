@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cmipget import CMIPClient, DownloadConfig, Query
+from cmipget import CMIPClient, DownloadConfig, Query, build_plan
 
 pytestmark = pytest.mark.live
 
@@ -22,6 +22,7 @@ async def test_live_cmip7_and_cmip6_search_and_download(tmp_path: Path) -> None:
             experiment_id=["historical"],
             variable_id=["tas"],
             frequency=["mon"],
+            branding_suffix=["tavg-h2m-hxy-u"],
             one_member=True,
             limit=5,
         )
@@ -33,6 +34,7 @@ async def test_live_cmip7_and_cmip6_search_and_download(tmp_path: Path) -> None:
                 experiment_id=["historical"],
                 variable_id=["tas"],
                 frequency=["mon"],
+                branding_suffix=["tavg-h2m-hxy-u"],
                 one_member=True,
                 limit=5,
             )
@@ -59,11 +61,18 @@ async def test_live_cmip7_and_cmip6_search_and_download(tmp_path: Path) -> None:
         )
         assert sr6.total_matched >= 1 and sr6.datasets
 
-        from cmipget.planner import build_plan
+        def checked_plan(output, layout):
+            plan = build_plan(q7, sr_one, output, layout=layout, max_total_gb=0.1)
+            info = plan.model_dump(mode="json", exclude={"files"})
+            print(info)
+            assert plan.disk_ok and not plan.exceeds_limit and not plan.warnings, info
+            assert plan.files_to_download == 1 and plan.bytes_to_download > 0, info
+            assert plan.files[0].sha256, info
+            return plan
 
         # 1. Standard download + SHA-256 verification
         out_std = tmp_path / "live_std"
-        plan_std = build_plan(q7, sr_one, out_std, layout="compact")
+        plan_std = checked_plan(out_std, "compact")
         rep_std = await client.download(plan_std, DownloadConfig(concurrency=2))
         assert rep_std.downloaded == 1 and rep_std.failed == 0
         vr_std = client.verify(out_std)
@@ -71,7 +80,7 @@ async def test_live_cmip7_and_cmip6_search_and_download(tmp_path: Path) -> None:
 
         # 2. Segmented multi-range parallel download + SHA-256 verification
         out_seg = tmp_path / "live_seg"
-        plan_seg = build_plan(q7, sr_one, out_seg, layout="flat")
+        plan_seg = checked_plan(out_seg, "flat")
         rep_seg = await client.download(
             plan_seg,
             DownloadConfig(segmented=True, segment_min_bytes=1_000_000, segment_count=4),

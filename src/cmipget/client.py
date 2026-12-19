@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from cmipget.cloud import CloudCatalogClient, materialize_cloud_store
-from cmipget.downloader import ProgressCallback, download_plan
+from cmipget.downloader import FileCompleteCallback, ProgressCallback, download_plan
 from cmipget.exporter import export_plan
 from cmipget.jobs import cancel_job, get_job, list_jobs, read_job_report, start_job
 from cmipget.models import (
@@ -27,10 +27,16 @@ from cmipget.models import (
     SingleProject,
     VerifyReport,
 )
-from cmipget.planner import build_plan, verify_manifest
-from cmipget.postprocess import PostProcessor
+from cmipget.planner import adopt_directory, build_plan, verify_manifest
+from cmipget.postprocess import FileValidator, PostProcessor
+from cmipget.requirements import matrix, search_rows
 from cmipget.semantics import collect_semantic_hints, resolve_natural_terms
-from cmipget.sources import load_local_roots, load_mirror_rules
+from cmipget.sources import (
+    HostHealthTracker,
+    default_host_stats_path,
+    load_local_roots,
+    load_mirror_rules,
+)
 from cmipget.stac import ESGFStacClient
 
 
@@ -91,6 +97,9 @@ class CMIPClient:
         return resolve_natural_terms(terms, project=project, summaries=summaries)
 
     async def search(self, query: Query) -> SearchResult:
+        if query.requirements:
+            result, _ = await search_rows(query, self._stac.search)
+            return result
         return await self._stac.search(query)
 
     async def check(self, query: Query) -> SearchResult:
@@ -133,8 +142,17 @@ class CMIPClient:
             return load_mirror_rules(self.mirrors), load_local_roots(self.local_roots)
 
         rules, roots = await asyncio.to_thread(_load_opts)
-        search_res = await self.search(query)
-        return await asyncio.to_thread(
+        self._stac.discovery_health.clear()
+        coverage = []
+        if query.requirements:
+            search_res, coverage = await search_rows(query, self.search)
+            projects = {r.get("project", query.project).lower() for r in query.requirements}
+            query = query.model_copy(
+                update={"project": next(iter(projects)) if len(projects) == 1 else "all"}
+            )
+        else:
+            search_res = await self.search(query)
+        plan = await asyncio.to_thread(
             build_plan,
             query,
             search_res,
@@ -145,6 +163,26 @@ class CMIPClient:
             mirrors=rules,
             local_roots=roots,
         )
+        plan.coverage = coverage or matrix(query, plan.files)
+        if not coverage and (not plan.files or any(c["status"] == "zero" for c in plan.coverage)):
+            plan.notices.append("Zero hits. Review limits, filters and discovery health.")
+        if coverage and (
+            any(f.status == "download" and not f.urls for f in plan.files)
+            or any(n.startswith("Skipped conflicting duplicate") for n in plan.notices)
+        ):
+            raise ValueError("Unusable URL or conflicting target in requirements")
+        plan.discovery_health = {
+            host: stats.copy() for host, stats in self._stac.discovery_health.items()
+        }
+        tracker = HostHealthTracker(persist_path=default_host_stats_path())
+        await asyncio.to_thread(tracker.load)
+        plan.download_health = {
+            tracker._host(u): tracker.status(u) for f in plan.files for u in f.urls
+        }
+        plan.routes = {
+            f.dest_path: tracker.evaluate(f.urls) for f in plan.files if f.status == "download"
+        }
+        return plan
 
     async def download(
         self,
@@ -153,6 +191,8 @@ class CMIPClient:
         *,
         post_processor: PostProcessor | None = None,
         on_progress: ProgressCallback | None = None,
+        on_file_complete: FileCompleteCallback | None = None,
+        validator: FileValidator | None = None,
     ) -> DownloadReport:
         cfg = self._resolve_config(config)
         return await download_plan(
@@ -161,6 +201,8 @@ class CMIPClient:
             stac_client=self._stac,
             post_processor=post_processor,
             on_progress=on_progress,
+            on_file_complete=on_file_complete,
+            validator=validator,
         )
 
     async def search_cloud(
@@ -212,9 +254,39 @@ class CMIPClient:
         path: str | Path,
         *,
         local_roots: list[str] | None = None,
+        validator: FileValidator | None = None,
+        validate_netcdf: bool = False,
+        validate_cmd: str | None = None,
+        size_only: bool = False,
     ) -> VerifyReport:
         roots = local_roots if local_roots is not None else self.local_roots
-        return verify_manifest(path, local_roots=roots)
+        return verify_manifest(
+            path,
+            local_roots=roots,
+            validator=validator,
+            validate_netcdf=validate_netcdf,
+            validate_cmd=validate_cmd,
+            size_only=size_only,
+        )
+
+    def adopt(
+        self,
+        output_dir: str | Path,
+        *,
+        urls_file: str | Path | None = None,
+        project: SingleProject = "cmip6",
+        layout: Layout = "compact",
+        compute_checksums: bool = False,
+    ) -> DownloadPlan:
+        return adopt_directory(
+            output_dir,
+            urls_file=urls_file,
+            project=project,
+            layout=layout,
+            local_roots=self.local_roots,
+            mirror_rules=load_mirror_rules(self.mirrors),
+            compute_checksums=compute_checksums,
+        )
 
     async def audit(self, path: str | Path) -> AuditReport:
         return await self._stac.audit_manifest(path)
@@ -227,8 +299,9 @@ class CMIPClient:
         plan: DownloadPlan,
         fmt: ExportFormat = "urls",
         output_path: str | Path | None = None,
+        batch_size: int | None = None,
     ) -> str:
-        return export_plan(plan, fmt, output_path)
+        return export_plan(plan, fmt, output_path, batch_size=batch_size)
 
     def start_job(
         self,
@@ -312,6 +385,8 @@ class CMIPClient:
         *,
         post_processor: PostProcessor | None = None,
         on_progress: ProgressCallback | None = None,
+        on_file_complete: FileCompleteCallback | None = None,
+        validator: FileValidator | None = None,
     ) -> DownloadReport:
         return self._run_sync(
             lambda c: c.download(
@@ -319,6 +394,8 @@ class CMIPClient:
                 config,
                 post_processor=post_processor,
                 on_progress=on_progress,
+                on_file_complete=on_file_complete,
+                validator=validator,
             )
         )
 

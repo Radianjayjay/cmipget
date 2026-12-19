@@ -16,9 +16,6 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.24618867"
     description: "Zenodo Concept DOI (always resolves to the latest version)"
-  - type: doi
-    value: "10.5281/zenodo.24618868"
-    description: "Zenodo DOI for v0.1.0"
 abstract: >-
   Agent-ready CMIP7 and CMIP6 climate model data downloader built directly on
   the ESGF-NG STAC API. Provides a unified Python SDK, JSON-capable CLI,
@@ -36,8 +33,8 @@ keywords:
   - mcp
   - python
 license: MIT
-version: "0.1.0"
-date-released: "2026-11-28"
+version: "0.1.2"
+date-released: "2026-12-19"
 contact:
   - family-names: "Ren"
     given-names: "Jie"

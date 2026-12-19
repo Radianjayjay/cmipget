@@ -3,17 +3,18 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, computed_field, field_validator
 
-__version__ = "0.1.0"
+__version__ = "0.1.2"
 USER_AGENT = f"cmipget/{__version__}"
 
 Project = Literal["cmip7", "cmip6", "all"]
 SingleProject = Literal["cmip7", "cmip6"]
 NodeName = Literal["auto", "west", "east"]
 Layout = Literal["compact", "drs", "flat"]
-ExportFormat = Literal["urls", "aria2c", "wget", "globus", "opendap", "kerchunk"]
-AssetSource = Literal["stac", "catalog_probe", "guessed", "local_pool"]
+ExportFormat = Literal["urls", "aria2c", "wget", "globus", "opendap", "kerchunk", "csv", "idm"]
+AssetSource = Literal["stac", "solr", "catalog_probe", "guessed", "local_pool"]
+ValidationOutcome = Literal["ok", "corrupt", "unavailable"]
 CloudProvider = Literal["all", "gcs", "aws"]
 SingleCloudProvider = Literal["gcs", "aws"]
 
@@ -36,6 +37,7 @@ def parse_year_range(years: str | None) -> tuple[int, int] | None:
 
 class Query(BaseModel):
     project: Project = "cmip7"
+    requirements: list[dict[str, str]] = Field(default_factory=list)
     source_id: list[str] = Field(default_factory=list)
     experiment_id: list[str] = Field(default_factory=list)
     variable_id: list[str] = Field(default_factory=list)
@@ -55,6 +57,7 @@ class Query(BaseModel):
     probe_missing: bool = False
     require_complete: bool = False
     with_cell_measures: bool = False
+    solr_search: bool = False
     limit: int = Field(default=50, ge=1, le=5000)
 
     @field_validator("project", mode="before")
@@ -193,6 +196,10 @@ class SearchResult(BaseModel):
 
 class PlannedFile(BaseModel):
     dataset_id: str
+    dataset_version: str | None = None
+    member: str | None = None
+    grid: str | None = None
+    discovery_node: str | None = None
     project: SingleProject
     source_id: str | None = None
     experiment_id: str | None = None
@@ -206,10 +213,23 @@ class PlannedFile(BaseModel):
     pid: str | None = None
     source: AssetSource = "stac"
     local_source_path: str | None = None
+    processed_path: str | None = None
+    pending_check: Literal["external", "netcdf"] | None = None
+    _verified: tuple | None = PrivateAttr(default=None)
     status: Literal["download", "skip_verified", "skip_local"] = "download"
+
+    @computed_field
+    def replica_count(self) -> int:
+        return len(set(self.urls))
 
 
 class DownloadPlan(BaseModel):
+    coverage: list[dict] = Field(default_factory=list)
+    discovery_health: dict[str, dict[str, int]] = Field(default_factory=dict)
+    download_health: dict[str, str] = Field(default_factory=dict)
+    routes: dict[str, list[dict]] = Field(default_factory=dict)
+    deferred_repair: bool = False
+
     query: Query
     output_dir: str
     layout: Layout
@@ -230,6 +250,21 @@ class DownloadPlan(BaseModel):
     globus_urls: list[str] = Field(default_factory=list)
     kerchunk_urls: list[str] = Field(default_factory=list)
 
+    def check_coverage(self) -> None:
+        if self.query.requirements and (
+            len(self.coverage) != len(self.query.requirements)
+            or any(c["status"] != "ok" for c in self.coverage)
+        ):
+            raise ValueError("Incomplete requirements. Review plan.coverage before continuing.")
+
+    def confirmation_reason(self) -> str:
+        if any(f.status == "download" and f.size_bytes is None for f in self.files):
+            return "At least one file has no published size. The total is unknown."
+        return (
+            f"Planned size {self.bytes_to_download / 1024**3:.2f} GiB exceeds "
+            f"the limit of {self.max_total_gb} GiB."
+        )
+
 
 class DownloadConfig(BaseModel):
     node: NodeName = "auto"
@@ -240,6 +275,7 @@ class DownloadConfig(BaseModel):
     min_speed_bps: int = Field(default=20_000, ge=0)
     stall_seconds: float = Field(default=30.0, gt=0)
     max_retries: int = Field(default=3, ge=0, le=10)
+    recovery_rounds: int = Field(default=0, ge=0, le=12)
     verify_checksum: bool = True
     segmented: bool = False
     segment_min_bytes: int = Field(default=32 * 1024 * 1024, ge=1)
@@ -247,6 +283,21 @@ class DownloadConfig(BaseModel):
     fallback_node_lookup: bool = True
     solr_fallback: bool = True
     persist_host_stats: bool = True
+    keep_awake: bool = True
+    validate_netcdf: bool = False
+    validate_cmd: str | None = None
+
+    @field_validator("validate_cmd", mode="before")
+    @classmethod
+    def _validate_cmd_str(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        s = str(v).strip()
+        if not s:
+            return None
+        if any(ord(c) < 32 or ord(c) == 127 for c in s):
+            raise ValueError(f"Invalid control characters in validate_cmd: {v!r}")
+        return s
 
     @field_validator("proxy", mode="before")
     @classmethod
@@ -266,6 +317,10 @@ class DownloadConfig(BaseModel):
 
 
 class FileDownloadResult(BaseModel):
+    reused_bytes: int = 0
+    wasted_bytes: int = 0
+    error_type: str | None = None
+    retry_after: float = 0
     filename: str
     dest_path: str
     planned_dest_path: str | None = None
@@ -274,9 +329,10 @@ class FileDownloadResult(BaseModel):
     size_bytes: int | None = None
     sha256: str | None = None
     sha256_verified: bool = False
-    source: AssetSource = "stac"
+    source: AssetSource | Literal["local_reuse"] = "stac"
     url_used: str | None = None
     error: str | None = None
+    readability: ValidationOutcome | None = None
 
 
 class DownloadReport(BaseModel):
@@ -296,13 +352,20 @@ class DownloadReport(BaseModel):
 class VerifyFileResult(BaseModel):
     filename: str
     dest_path: str
-    status: Literal["ok", "missing", "size_mismatch", "checksum_mismatch", "no_checksum"]
+    status: Literal[
+        "ok", "missing", "size_mismatch", "checksum_mismatch", "no_checksum", "size_ok", "corrupt"
+    ]
     expected_sha256: str | None = None
     actual_sha256: str | None = None
     source: str | None = None
+    readability: ValidationOutcome | None = None
+    detail: str | None = None
 
 
 class VerifyReport(BaseModel):
+    no_checksum: int = 0
+    size_ok: int = 0
+    checks_pending: int = 0
     manifest_path: str
     total: int
     ok: int
@@ -314,6 +377,7 @@ class JobRecord(BaseModel):
     job_id: str
     status: Literal[
         "queued",
+        "paused",
         "running",
         "completed",
         "completed_with_errors",
@@ -334,6 +398,12 @@ class JobRecord(BaseModel):
     error: str | None = None
     plan_path: str
     report_path: str | None = None
+    runtime: dict[str, str] = Field(default_factory=dict)
+    authorization: dict = Field(default_factory=dict)
+    handoff: dict[str, str] = Field(default_factory=dict)
+    priority: Literal["low", "normal", "high"] = "normal"
+    session_bytes: int = 0
+    session_bps: float = 0
 
 
 class CloudStoreRecord(BaseModel):

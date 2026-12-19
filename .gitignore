@@ -27,3 +27,7 @@ htmlcov/
 # OS and editor noise
 .DS_Store
 Thumbs.db
+
+# Private operational notes and transfer artifacts
+/docs/cmipget-download-log.md
+*.part.*.seg

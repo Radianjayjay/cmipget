@@ -2,6 +2,34 @@
 
 All notable changes to `cmipget` will be documented in this file.
 
+## [0.1.2] - 2026-12-19
+
+- Prevent concurrent transfers to the same output across job stores. Recheck shared files during repair.
+- Count only matching SHA-256 checks in `ok`. Show missing digests, size-only checks and pending readability checks separately.
+- Check CMIP7 scenario transitions, handle uncertain version metadata and preserve acquisition records on local reuse.
+
+- Reworked bilingual quick starts and agent workflows. MCP clients receive the same workflow during initialization and through the download prompt.
+
+- Integrated search, plan approval, transfers, verification, scientific audits, HTML reports and transfer settings in a bilingual local workspace.
+
+- Fall back to Solr for empty or failed targeted CMIP6 searches and verify CMIP6 versions missing from STAC against the exact Solr series, file and recorded checksum.
+
+- Freeze, inspect and approve plans before starting them by digest. Added portable settings for frozen runs.
+- Added a loopback download center with job controls, throughput history, event replay and scientific checks.
+- Added endpoint diagnostics, ranked replica evidence, quarantine for invalid temporary data, best-effort sleep inhibition and acquisition reports.
+- Added MCP tools for diagnostics, running approved plans, job controls and provenance.
+
+- Recheck completed files on worker restart, resume saved ranges and time out stalled responses.
+- Reconcile multiple manifests with frozen plans and emit a single JSON result on audit or repair failure.
+- Plan independent CSV rows, review empty results, track discovery and transfer health separately and export numbered CSV or IDM batches.
+- Record runtime, plan scope, session traffic and handoff commands. MCP cancellation now checks the reviewed plan digest.
+
+- Added a private SQLite transfer queue, JSONL events, delayed recovery, repair and loopback monitoring.
+- Scheduled blocks across mirrors with per-host concurrency limits and resume after segment count changes. Transfer byte counts now include payload received on failed attempts and exclude inherited bytes.
+- Added optional CMIP6 Solr discovery, URL cleanup, directory adoption and per-file callbacks.
+- Added optional NetCDF verification, local scientific audits and HTML reports.
+- Added MCP tools for diagnosis, background repair and scientific audits. Background transfers default to segmented downloads with five delayed recovery rounds.
+
 ## [0.1.0] - 2026-11-28
 
 ### Added

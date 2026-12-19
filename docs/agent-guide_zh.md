@@ -7,7 +7,7 @@
 - [1. 三种接入方式对比](#1-三种接入方式对比)
 - [2. 客户端安装与配置（Skill / MCP）](#2-客户端安装与配置skill--mcp)
 - [3. Agent 推荐调用顺序（5 步）](#3-agent-推荐调用顺序5-步)
-- [4. 12 个 MCP 工具参考](#4-12-个-mcp-工具参考)
+- [4. 19 个 MCP 工具参考](#4-19-个-mcp-工具参考)
 - [5. CLI `--json` 状态字段说明](#5-cli---json-状态字段说明)
 - [6. 大批量任务防超时与常用组合](#6-大批量任务防超时与常用组合)
 - [7. 内置保护与网络限制](#7-内置保护与网络限制)
@@ -36,6 +36,16 @@ cmipget skill install --target custom --dir /path/to/skills
 ```
 
 ### 2.2 MCP 客户端配置
+
+**cmipget 0.1.2** · 在虚拟环境中执行以下命令，将生成的 JSON 放入 MCP 客户端配置。
+
+```bash
+python -m pip install "cmipget[science]==0.1.2"
+cmipget mcp config --command python --json
+```
+
+连接后可列出 19 个工具，或调用内置提示 `download_cmip_data`，传入 `request` 和可选的 `output_dir`。仅获取提示不会执行下载。
+
 
 使用 `uvx`（可通过 `cmipget mcp config` 直接生成）：
 
@@ -85,7 +95,24 @@ claude mcp add cmipget -- uvx cmipget mcp
 
 给用户的最终回复至少应写明：输出目录和 `manifest.json` 路径、下载/跳过/失败数、SHA-256 校验统计（区分 `ok` 和 `no_checksum`）、非 STAC 来源提醒（`catalog_probe`、`guessed`、`cloud_zarr_*`），以及本地文件路径。
 
-## 4. 12 个 MCP 工具参考
+### 冻结计划与审批
+
+查询进度时直接使用 `get_download_status`。已有清单可直接校验。只有新下载需要走完整流程。以下示例是 `plan_download` 的参数，路径按 MCP 所在机器解释。
+
+```json
+{
+  "project": "cmip6", "source_id": ["ACCESS-CM2"], "experiment_id": ["historical"],
+  "table_id": ["Amon"], "variable_id": ["tas"], "one_member": true,
+  "output_dir": "./cmip_data", "freeze_plan": true
+}
+```
+
+1. MCP 返回扁平计划和 `plan_id`。CLI `plan create` 的计划内容位于 `plan`。检查覆盖、磁盘、实际大小和歧义。
+2. 经用户授权后，在同一机器、同一账户和同一 `CMIPGET_JOBS_DIR` 下执行 `cmipget plan approve PLAN_ID --json`。MCP 没有审批工具。仅在用户同意超限或未知大小时添加 `--yes`。
+3. 传入 `plan_id` 调用 `run_approved_plan`，读取顶层 `job_id`。直接调用 `start_download_job` 会重新检索，成功后读取 `job.job_id`。
+4. 暂停或取消前从 `get_download_status` 获取 `job.authorization.plan_sha256`。不要用 `plan_id` 代替。重试后跟踪新的任务 ID。
+
+## 4. 19 个 MCP 工具参考
 
 实现位于 [src/cmipget/mcp_server.py](../src/cmipget/mcp_server.py)。所有 `list[str]` 参数既收 JSON 数组（`["tas", "pr"]`），也收逗号分隔字符串（`"tas,pr"`）。
 
@@ -95,14 +122,21 @@ claude mcp add cmipget -- uvx cmipget mcp
 | `list_facets` | `project='cmip7'`, `fields=None`, `source_id`, `experiment_id`, `variable_id`, `frequency`, `realm`, `table_id`, `proxy=None`, `node='auto'` | 调用 ESGF-NG `/aggregate` 统计可用模式和变量 |
 | `search_datasets` | `project='cmip7'`, 查询条件, `years=None`, `one_member=False`, `probe_missing=False`, `require_complete=False`, `with_cell_measures=False`, `limit=50`, `node='auto'` | 搜索数据集，并返回 `warnings`、`hints`、`notices` |
 | `search_cloud_mirrors` | `provider='all'`, `project='cmip6'`, 过滤字段, `one_member=False`, `limit=50`, `refresh=False`, `proxy=None` | 搜索 Pangeo GCS / AWS CMIP6 云端 Zarr 索引（把 Zarr 切片导出为 NetCDF4 需走 CLI `cmipget cloud download` 或 Python SDK） |
-| `plan_download` | `output_dir='./cmip_data'`, 查询条件, `layout='compact'`, `max_total_gb=10.0`, `mirrors=None`, `local_roots=None`, `proxy=None`, `node='auto'` | 计算 `DownloadPlan`、本地池复用数和磁盘检查 |
-| `download_datasets` | 同 `plan_download` + `confirm_large=False`, `concurrency=4`, `segmented=False`, `segment_count=4`, `verify_checksum=True`, `solr_fallback=True` | 前台下载并上报 MCP 进度；超限且未传 `confirm_large=True` 时返回 `confirmation_required` 和 `plan` |
-| `start_download_job` | 同 `download_datasets` | 启动独立后台下载进程，立即返回 `status="started"` 与 `job_id` |
+| `plan_download` | `requirements=None`, `freeze_plan=False`, `output_dir='./cmip_data'`, 查询条件, `layout='compact'`, `max_total_gb=10.0`, `mirrors=None`, `local_roots=None`, `proxy=None`, `node='auto'` | 计算 `DownloadPlan`、本地池复用数和磁盘检查 |
+| `download_datasets` | 计划筛选条件（不含 `freeze_plan`） + `confirm_large=False`, `concurrency=4`, `segmented=False`, `segment_count=4`, `verify_checksum=True`, `solr_fallback=True` | 前台下载并上报 MCP 进度；超限且未传 `confirm_large=True` 时返回 `confirmation_required` 和 `plan` |
+| `start_download_job` | 同上，默认 `segmented=True`，额外恢复五轮 | 启动独立后台下载进程，立即返回 `status="started"` 与 `job_id` |
 | `get_download_status` | `job_id=None` | 传 `job_id` 返回单任务详情和完成后的 `report`，不传则列出所有任务 |
-| `cancel_download_job` | `job_id`（必填） | 请求取消后台任务，保留 `.part` 文件便于后续续传 |
-| `verify_local_files` | `path`, `local_roots=None` | 离线校验 `manifest.json` 里的文件大小与 SHA-256 |
+| `cancel_download_job` | `job_id`, `plan_sha256=None` | 有授权摘要时必须提供当前值，否则返回 `review_authorization`，任务保持不变。 |
+| `verify_local_files` | `path`, `local_roots=None`, `validate_netcdf=False`, `plans=None`, `additional_paths=None`, `scientific=False` | 离线校验 `manifest.json` 里的文件大小与 SHA-256 |
+| `diagnose_download` | `path` | 查看队列、活跃分块、等待时间和吞吐量 |
+| `repair_download` | `path`, `dry_run=True`, `confirm_large=False`, `validate_netcdf=False` | 核对磁盘和队列。检查计划并取得必要确认后传 `dry_run=False` 启动后台修复 |
+| `audit_scientific_data` | `path` | 在本地检查坐标、日历、时间连续性及模式覆盖情况，需要 `cmipget[science]` |
 | `audit_local_files` | `path`, `proxy=None`, `node='auto'` | 联网比对 ESGF-NG STAC 排查撤回和更新版本 |
-| `export_download_list` | `output_dir='./cmip_data'`, `fmt='urls'`, `output_file=None`, 规划字段 | 生成 `urls`、`aria2c`、`wget`、`globus`、`opendap` 或 `kerchunk` 列表 |
+| `check_environment` | `path='.'`, `plan_id=None`, `offline=False` | 环境和节点诊断 |
+| `run_approved_plan` | `plan_id` | 仅执行已通过 CLI 审批的计划 |
+| `control_download_job` | `job_id`, `plan_sha256`, `action` | 暂停、继续、重试或设置优先级 |
+| `acquisition_report` | `path`, `plan_id=None` | 内容校验、科学审计和溯源 |
+| `export_download_list` | `output_dir='./cmip_data'`, `fmt='urls'`, `output_file=None`, `batch_size`, `requirements`, 规划字段 | 生成 `csv`、`idm`、`urls`、`aria2c`、`wget`、`globus`、`opendap` 或 `kerchunk` 列表 |
 
 ## 5. CLI `--json` 状态字段说明
 
@@ -114,7 +148,7 @@ claude mcp add cmipget -- uvx cmipget mcp
 | `partial` | `download` / `cloud download` | 部分成功、部分失败（`failed > 0`），列出失败文件名和 `error`，提示重试 |
 | `failed` | `download` / `cloud download` | 全部失败，报出具体报错与 `notices`（如代理或节点故障），不能汇报下载成功 |
 | `confirmation_required` | `download` / `cloud download` | 体积超过 `max_total_gb`（默认 10.0 GB）或超过 `--max-stores`（默认 5），暂停并把数字发给用户确认，再传 `--yes` / `confirm_large=true` |
-| `insufficient_disk_space` | `download` | 剩余磁盘空间不足（含 100 MB 预留缓冲），报出所需和剩余空间并请求更换 `--output` |
+| `insufficient_disk_space` | `download` | 剩余磁盘空间不足（含 100 MiB 预留缓冲），报出所需和剩余空间并请求更换 `--output` |
 | `started` | `download --background` / `start_download_job` | 后台进程已启动，记下 `job.job_id` 并通过 `jobs status` / `get_download_status` 跟进 |
 | `dry_run` | `download --dry-run` | 只生成了预览 `plan`，展示给用户看即可 |
 | `no_matches` | `cloud download` | 云端没匹配到 Zarr Store，建议放宽筛选条件或改查 ESGF STAC |
@@ -128,13 +162,17 @@ claude mcp add cmipget -- uvx cmipget mcp
 ## 6. 大批量任务防超时与常用组合
 
 - 预估总大小超过 ~2 GB 或包含较多文件时，优先调用 `start_download_job`（CLI 加 `--background`），避免前端工具调用超时。
-- 单个 `.nc` 文件 >= 32 MB 时加上 `--segmented` / `segmented=True`，对限速节点通常提速明显。
+- 单个 `.nc` 文件 >= 32 MiB 时加上 `--segmented` / `segmented=True`，对限速节点通常提速明显。
 - 需要严格对齐多个试验或变量（如 `historical` + `scen7-m`）时，用 `--complete --one-member`；后续需要面积加权时补 `--with-cell-measures`。
 - 若用户机器配置了 `CMIPGET_LOCAL_ROOTS` 或说明了已有公共目录，记得在规划与下载时传入 `--local-root` / `local_roots`。
 
 ## 7. 内置保护与网络限制
 
-- 默认体积门槛：ESGF 下载默认 `10 GB` 需二次确认，云端 Zarr 导出默认最多 `5 stores`。
+- 默认体积门槛：ESGF 下载默认 `10 GiB` 需二次确认，云端 Zarr 导出默认最多 `5 stores`。
 - 远端发现链接的 SSRF 检查：来自远端 STAC、Solr、THREDDS 或云端目录的 URL 会校验 `http/https` 并阻止私网、回环、链路本地和云元数据地址，只允许同源重定向，并限制响应体积。只有用户自己通过 `--mirror`、`mirrors.toml` 或 `export` 传入的地址才允许内网规则。
 - 路径与软链接检查：落盘目标与本地池访问都会逐级检查软链接，禁止逃逸出指定目录，`manifest.json` 对输出目录内文件写相对路径。
 - 代理凭据隔离：含账号密码的 `--proxy` 不会写进后台任务的 `config.json`，而是经 `CMIPGET_WORKER_PROXY` 环境变量传给子进程。
+
+## 0.1.2 任务交接
+
+用 `requirements` 指定 CSV，检查 `coverage` 每行的实际成员和状态。遇到 `incomplete_requirements` 时先修正缺项。通过 `get_download_status` 读取共享的 `authorization`、`runtime` 和 `handoff`。只取消用户指定的任务。MCP 取消时传入当前 `authorization.plan_sha256`。若返回 `review_authorization`，任务仍在运行。使用 `verify_local_files(path, plans=[...], additional_paths=[...], scientific=True)` 跨目录核验。

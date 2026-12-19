@@ -2,6 +2,13 @@
 
 > CMIP7 and CMIP6 climate model data downloader over ESGF-NG STAC APIs, exposing a Python SDK, `--json` CLI, MCP stdio server, and Agent Skill (`cmipget-agent`).
 
+## Route by intent
+
+- Search only with `search_datasets`. For an estimate call `plan_download`. Stop at the requested stage.
+- For exact replay use `freeze_plan=True`, obtain approval via CLI on the same host, then call `run_approved_plan`. Its top-level `job_id` identifies a submitted job.
+- For progress read `get_download_status`. Inspect `diagnose_download` before repair. Use `verify_local_files` for integrity and `audit_local_files` for online version checks.
+- Open `cmipget dashboard ./cmip_data` for the private local workspace. For MCP clients use `cmipget mcp config --command python --json` in the matching environment.
+
 ## Entrypoints
 
 - [README](README.md): Project overview, installation, quickstart commands, and copy-paste prompts.
@@ -9,7 +16,7 @@
 - [Prompt templates](docs/prompts.md): Eight bilingual copy-paste prompt templates for researchers.
 - [User guide (EN)](docs/user-guide.md): Full CLI, SDK, layouts, mirrors, local pools, cloud Zarr, and FAQ reference.
 - [User guide (ZH)](docs/user-guide_zh.md): Chinese user reference.
-- [Agent and MCP guide (EN)](docs/agent-guide.md): MCP client setup, 12-tool table, `--json` statuses, and safety checks.
+- [Agent and MCP guide (EN)](docs/agent-guide.md): MCP client setup, 19-tool table, `--json` statuses, and safety checks.
 - [Agent and MCP guide (ZH)](docs/agent-guide_zh.md): Chinese agent and MCP reference.
 - [Agent skill](skills/cmipget-agent/SKILL.md): 5-step workflow for translating queries, checking live availability, planning sizes, downloading, and verifying SHA-256 digests.
 - [CMIP7 vs CMIP6 reference](skills/cmipget-agent/references/cmip7-vs-cmip6.md): Scenario, branding suffix, and variable ID table.

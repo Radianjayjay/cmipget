@@ -12,9 +12,7 @@ from cmipget.models import DatasetRecord, FileAsset
 from cmipget.semantics import parse_filename_years
 from cmipget.sources import has_control_chars, is_safe_http_url, same_origin
 
-_THREDDS_FILESERVER_RE = re.compile(
-    r"^(https?://[^/]+)(.*?/thredds)/fileServer/(.+)/[^/]+\.nc$"
-)
+_THREDDS_FILESERVER_RE = re.compile(r"^(https?://[^/]+)(.*?/thredds)/fileServer/(.+)/[^/]+\.nc$")
 _GENERAL_PREFIX_RE = re.compile(
     r"^(?P<prefix>.+_)\d{4}(?:\d{2,10})?-\d{4}(?:\d{2,10})?(?:-clim)?\.nc$"
 )
@@ -143,9 +141,7 @@ async def _head_no_xorigin(client: httpx.AsyncClient, url: str) -> httpx.Respons
     return None
 
 
-async def _range_probe_no_xorigin(
-    client: httpx.AsyncClient, url: str
-) -> tuple[bool, int | None]:
+async def _range_probe_no_xorigin(client: httpx.AsyncClient, url: str) -> tuple[bool, int | None]:
     cur = url
     for _ in range(4):
         async with client.stream(
@@ -174,9 +170,7 @@ async def _range_probe_no_xorigin(
     return False, None
 
 
-async def _probe_head_size(
-    client: httpx.AsyncClient, url: str
-) -> tuple[bool, int | None]:
+async def _probe_head_size(client: httpx.AsyncClient, url: str) -> tuple[bool, int | None]:
     """Probe HEAD (or Range fallback on 405/501) without cross-origin redirects."""
     try:
         resp = await _head_no_xorigin(client, url)
@@ -220,9 +214,7 @@ def _is_safe_nc_filename(name: str) -> bool:
     )
 
 
-def _make_probed_asset(
-    fname: str, href: str, exact_size: int | None, source: str
-) -> FileAsset:
+def _make_probed_asset(fname: str, href: str, exact_size: int | None, source: str) -> FileAsset:
     yr_range = parse_filename_years(fname)
     return FileAsset(
         filename=fname,

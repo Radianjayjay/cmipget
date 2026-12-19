@@ -4,11 +4,17 @@ import asyncio
 import glob
 import hashlib
 import inspect
+import json
 import os
 import re
 import time
+import uuid
+from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable, Coroutine, Iterable
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -21,19 +27,48 @@ from cmipget.models import (
     DownloadReport,
     FileDownloadResult,
     PlannedFile,
+    ValidationOutcome,
 )
 from cmipget.planner import compute_sha256, write_manifest
-from cmipget.postprocess import PostProcessor
-from cmipget.sources import HostHealthTracker, default_host_stats_path, lookup_solr_replicas
+from cmipget.postprocess import (
+    FileValidator,
+    PostProcessor,
+    resolve_validator,
+    validate_netcdf_file,
+)
+from cmipget.recovery import Journal, fingerprint, repair_plan
+from cmipget.sources import (
+    HostHealthTracker,
+    default_host_stats_path,
+    lookup_solr_replicas,
+    sanitize_download_urls,
+)
 from cmipget.stac import ESGFStacClient
 
 T = TypeVar("T")
+
+
+async def _write_thread(func: Callable[..., T], *args: Any) -> T:
+    # A cancelled waiter must not release the directory lease before the writer stops.
+    task = asyncio.create_task(asyncio.to_thread(func, *args))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                continue
+        raise
+
 
 ProgressCallback = Callable[
     [int, int, int, int, str | None],
     None | Awaitable[None],
 ]
+FileCompleteCallback = Callable[[FileDownloadResult], None | Awaitable[None]]
 
+_BLOCK_SIZE = 64 * 1024**2
 _RANGE_PROBE_RE = re.compile(r"^bytes 0-0/(\d+|\*)$")
 _CONTENT_RANGE_FULL_RE = re.compile(r"^bytes\s+(\d+)-(\d+)/(\d+|\*)$", re.IGNORECASE)
 
@@ -60,6 +95,10 @@ class _RangeUnsupportedError(RuntimeError):
 
 class _SegmentFailedError(RuntimeError):
     """Raised when segmented downloads exhausted per-segment retries."""
+
+
+class _ReadabilityError(RuntimeError):
+    """Raised when optional readability validation rejects a file."""
 
 
 async def _gather_or_cancel(coros: Iterable[Coroutine[Any, Any, T]]) -> list[T]:
@@ -105,10 +144,150 @@ def _assert_not_symlink(path: Path) -> None:
 
 
 def _is_non_retryable_http(exc: Exception) -> bool:
+    if isinstance(exc, _Cooling):
+        return True
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
-        return 400 <= code < 500 and code not in (408, 429)
+        return (400 <= code < 500 and code != 408) or bool(_failure(exc)[1])
     return False
+
+
+def _failure(exc):
+    cause = exc.__cause__ if isinstance(exc, _SegmentFailedError) else exc
+    if isinstance(cause, _Cooling):
+        return cause.args
+    if isinstance(cause, httpx.ConnectError) and "certificate" in str(cause).lower():
+        return "TLS_CERTIFICATE", 0
+    if isinstance(cause, httpx.HTTPStatusError):
+        code = cause.response.status_code
+        value = cause.response.headers.get("Retry-After", "")
+        delay = 0.0
+        if value:
+            try:
+                delay = (
+                    int(value)
+                    if value.isdigit()
+                    else parsedate_to_datetime(value).timestamp() - time.time()
+                )
+            except (ValueError, TypeError, OverflowError):
+                pass
+        return f"HTTP_{code}", min(86400, max(0, delay))
+    return type(cause).__name__ if cause else "NoReplica", 0
+
+
+class _Budget:
+    def __init__(self):
+        self.condition = asyncio.Condition()
+        self.limit = 4
+        self.active = 0
+        self.success = 0
+        self.until = 0.0
+        self.reason = ""
+        self.failures = 0
+
+    @asynccontextmanager
+    async def slot(self):
+        async with self.condition:
+            await self.condition.wait_for(lambda: self.active < self.limit)
+            if self.until > time.monotonic():
+                raise _Cooling(self.reason, self.until - time.monotonic())
+            self.active += 1
+        try:
+            yield
+        except Exception as exc:
+            kind, delay = _failure(exc)
+            if kind not in ("HTTP_404", "HTTP_416") and isinstance(
+                exc, (httpx.HTTPError, _StallError)
+            ):
+                self.limit = max(1, self.limit // 2)
+                self.success = 0
+                self.failures += 1
+                if (
+                    kind == "HTTP_429"
+                    or delay
+                    or (
+                        self.failures >= 3
+                        and kind
+                        in (
+                            "HTTP_502",
+                            "HTTP_503",
+                            "HTTP_504",
+                            "ConnectTimeout",
+                            "ConnectError",
+                            "TLS_CERTIFICATE",
+                        )
+                    )
+                ):
+                    self.reason = kind
+                    self.until = max(self.until, time.monotonic() + (delay or 60))
+            raise
+        else:
+            self.failures = 0
+            self.success += 1
+            if self.success >= self.limit:
+                self.limit = min(16, self.limit + 1)
+                self.success = 0
+        finally:
+            async with self.condition:
+                self.active -= 1
+                self.condition.notify_all()
+
+
+class _Cooling(RuntimeError):
+    pass
+
+
+_transfer: ContextVar = ContextVar("transfer", default=None)
+
+
+@asynccontextmanager
+async def _connection(url, headers):
+    ctx = _transfer.get()
+    if ctx is None:
+        yield
+        return
+    budgets, journal, item = ctx
+    host = HostHealthTracker._host(url)
+    budget = budgets[host]
+    span = headers.get("Range", "full")
+    key = (item.dest_path, host, span)
+    try:
+        async with budget.slot():
+            with journal.db:
+                journal.db.execute("INSERT OR REPLACE INTO streams VALUES(?,?,?)", key)
+            try:
+                yield
+            finally:
+                with journal.db:
+                    journal.db.execute(
+                        "DELETE FROM streams WHERE dest=? AND host=? AND span=?", key
+                    )
+    except Exception as exc:
+        kind, delay = _failure(exc)
+        journal.event(
+            item,
+            "request_failed",
+            host=host,
+            byte_range=headers.get("Range"),
+            error_type=kind,
+            retry_after=delay,
+            limit=budget.limit,
+        )
+        raise
+
+
+@asynccontextmanager
+async def _response(client, url, headers, timeout):
+    # A peer can drip headers forever without triggering the socket read timeout.
+    request = client.build_request("GET", url, headers=headers)
+    try:
+        response = await asyncio.wait_for(client.send(request, stream=True), timeout)
+    except asyncio.TimeoutError as exc:
+        raise _StallError(f"No complete response headers in {timeout}s") from exc
+    try:
+        yield response
+    finally:
+        await response.aclose()
 
 
 async def _stream_to_file(
@@ -124,6 +303,7 @@ async def _stream_to_file(
     cancel_event: asyncio.Event | None,
     require_206: bool = False,
     expected_end: int | None = None,
+    expected_total: int | None = None,
     max_bytes: int | None = None,
     fallback_max_bytes: int | None = None,
     on_reset: Callable[[], None] | None = None,
@@ -134,7 +314,7 @@ async def _stream_to_file(
     _assert_not_symlink(target_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
     written = 0
-    async with client.stream("GET", url, headers=headers) as resp:
+    async with _connection(url, headers), _response(client, url, headers, stall_seconds) as resp:
         if resp.status_code == 416:
             if require_206:
                 raise _RangeUnsupportedError("HTTP 416 on segmented range request")
@@ -151,6 +331,7 @@ async def _stream_to_file(
             bad_range = (
                 m is None
                 or cr_start != expected_start
+                or (expected_total is not None and m.group(3) not in ("*", str(expected_total)))
                 or (expected_end is not None and cr_end != expected_end)
             )
             if bad_range:
@@ -174,15 +355,12 @@ async def _stream_to_file(
         win_start = time.monotonic()
         win_bytes = 0
         fh = target_path.open(mode)
-        write_task: asyncio.Task[int] | None = None
         try:
-            chunk_iter = resp.aiter_bytes(chunk_size=256 * 1024)
+            # Don't mistake a partially filled buffer for an idle connection.
+            chunk_iter = resp.aiter_bytes()
             while True:
                 try:
-                    if min_speed_bps > 0:
-                        chunk = await asyncio.wait_for(anext(chunk_iter), timeout=stall_seconds)
-                    else:
-                        chunk = await anext(chunk_iter)
+                    chunk = await asyncio.wait_for(anext(chunk_iter), timeout=stall_seconds)
                 except StopAsyncIteration:
                     break
                 except asyncio.TimeoutError as exc:
@@ -198,9 +376,7 @@ async def _stream_to_file(
                     msg = f"Response exceeded expected {byte_cap} bytes for {target_path.name}"
                     raise _RangeUnsupportedError(msg) if require_206 else RuntimeError(msg)
 
-                write_task = asyncio.create_task(asyncio.to_thread(fh.write, chunk))
-                await write_task
-                write_task = None
+                await _write_thread(fh.write, chunk)
                 written += n
                 win_bytes += n
                 if on_bytes is not None:
@@ -217,10 +393,28 @@ async def _stream_to_file(
                     win_start = now
                     win_bytes = 0
         finally:
-            if write_task is not None:
-                await asyncio.gather(write_task, return_exceptions=True)
             fh.close()
         return resp.status_code, written
+
+
+def _quarantine(part: Path, reason: str) -> None:
+    ctx = _transfer.get()
+    root = ctx[1].root if ctx else part.parent
+    directory = root / ".cmipget" / "quarantine"
+    for folder in (directory.parent, directory):
+        _assert_not_symlink(folder)
+        folder.mkdir(mode=0o700, exist_ok=True)
+    _assert_not_symlink(part)
+    target = directory / uuid.uuid4().hex
+    target.mkdir(mode=0o700)
+    info = dict(filename=part.name, reason=reason, size=part.stat().st_size, time=time.time())
+    if ctx:
+        _, journal, item = ctx
+        info.update(dataset_id=item.dataset_id, expected_sha256=item.sha256)
+    (target / "reason.json").write_text(json.dumps(info), encoding="utf8")
+    part.rename(target / "payload.bad")
+    if ctx:
+        journal.event(item, "QUARANTINED", reason=reason, evidence=target.name)
 
 
 async def _download_single(
@@ -240,10 +434,14 @@ async def _download_single(
     expected_sha = item.sha256.lower() if item.sha256 else None
     bkey = item.dest_path
 
+    if not (config.verify_checksum and expected_sha):
+        # A byte offset alone cannot identify the remote version after a restart.
+        part.unlink(missing_ok=True)
+        _cleanup_segments(dest)
     if part.is_file():
         existing = part.stat().st_size
         if expected_size is not None and existing > expected_size:
-            part.unlink()
+            _quarantine(part, "Oversized partial file")
             existing = 0
         elif expected_size is not None and existing == expected_size:
             if (
@@ -255,7 +453,7 @@ async def _download_single(
                     set_bucket(bkey, existing)
                 _cleanup_segments(dest)
                 return part, 0
-            part.unlink()
+            _quarantine(part, "Complete partial failed SHA-256")
             existing = 0
     else:
         existing = 0
@@ -283,9 +481,7 @@ async def _download_single(
 
     resp_hdrs: dict[str, str] = {}
     byte_limit = (
-        expected_size - existing
-        if (expected_size is not None and existing > 0)
-        else expected_size
+        expected_size - existing if (expected_size is not None and existing > 0) else expected_size
     )
     status, _ = await _stream_to_file(
         client,
@@ -294,6 +490,7 @@ async def _download_single(
         headers=headers,
         append=existing > 0,
         expected_start=existing if existing > 0 else None,
+        expected_total=expected_size,
         min_speed_bps=config.min_speed_bps,
         stall_seconds=config.stall_seconds,
         cancel_event=cancel_event,
@@ -329,30 +526,64 @@ async def _download_single(
 
     actual_size = part.stat().st_size
     if expected_size is not None and actual_size != expected_size:
-        part.unlink(missing_ok=True)
+        if actual_size > expected_size:
+            _quarantine(part, "Size mismatch")
         raise RuntimeError(f"Size mismatch: got {actual_size} bytes, expected {expected_size}")
 
     if config.verify_checksum and expected_sha:
         actual_sha = await asyncio.to_thread(compute_sha256, part)
         if actual_sha != expected_sha:
-            part.unlink(missing_ok=True)
+            _quarantine(part, f"SHA-256 mismatch: {actual_sha}")
             raise _ChecksumError(f"SHA-256 mismatch: got {actual_sha}, expected {expected_sha}")
     _cleanup_segments(dest)
     return part, transferred
 
 
-async def _probe_range(client: httpx.AsyncClient, url: str, expected_size: int) -> bool:
+async def _probe_range(
+    client: httpx.AsyncClient,
+    url: str,
+    expected_size: int,
+    *,
+    require_exact_size: bool = False,
+    timeout: float = 30,
+) -> bool:
     try:
-        async with client.stream("GET", url, headers={"Range": "bytes=0-0"}) as resp:
+        return await asyncio.wait_for(
+            _range_response(client, url, expected_size, require_exact_size=require_exact_size),
+            timeout,
+        )
+    except asyncio.TimeoutError:
+        return False
+
+
+async def _range_response(
+    client: httpx.AsyncClient,
+    url: str,
+    expected_size: int,
+    *,
+    require_exact_size: bool = False,
+) -> bool:
+    try:
+        headers = {"Range": "bytes=0-0"}
+        async with _connection(url, headers), client.stream("GET", url, headers=headers) as resp:
+            resp.raise_for_status()
             if resp.status_code != 206:
                 return False
             cr = resp.headers.get("Content-Range", "").strip()
             m = _RANGE_PROBE_RE.match(cr)
             if not m:
                 return False
-            await resp.aread()
+            count = 0
+            async for chunk in resp.aiter_bytes(chunk_size=2):
+                count += len(chunk)
+                if count > 1:
+                    return False
+            if count != 1:
+                return False
             total_str = m.group(1)
-            return True if total_str == "*" else int(total_str) == expected_size
+            if total_str == "*":
+                return not require_exact_size
+            return int(total_str) == expected_size
     except Exception:
         return False
 
@@ -379,7 +610,7 @@ def _merge_and_hash_segments(seg_paths: list[Path], part: Path) -> tuple[int, st
 
 async def _download_segmented(
     client: httpx.AsyncClient,
-    url: str,
+    urls: str | list[str],
     item: PlannedFile,
     dest: Path,
     config: DownloadConfig,
@@ -388,39 +619,100 @@ async def _download_segmented(
     add_bucket: Callable[[str, int], None] | None = None,
     clear_segments_buckets: Callable[[str], None] | None = None,
     if_range_cache: dict[str, str] | None = None,
-) -> tuple[Path, int]:
+    *,
+    already_probed: bool = False,
+    health: HostHealthTracker | None = None,
+) -> tuple[Path, int, list[str]]:
+    url_list = [urls] if isinstance(urls, str) else list(urls)
+    primary_url = url_list[0]
     expected_size = item.size_bytes
     n = config.segment_count
-    if expected_size is None or expected_size < max(n, 2):
-        return await _download_single(
-            client, url, item, dest, config, cancel_event, set_bucket, add_bucket, if_range_cache
+    resuming = any(dest.parent.glob(f"{glob.escape(dest.name)}.part.*.seg"))
+    if (
+        expected_size is None
+        or expected_size < max(n, 2)
+        or (
+            not resuming
+            and not already_probed
+            and not await _probe_range(
+                client, primary_url, expected_size, timeout=config.stall_seconds
+            )
         )
-    if not await _probe_range(client, url, expected_size):
-        return await _download_single(
-            client, url, item, dest, config, cancel_event, set_bucket, add_bucket, if_range_cache
+    ):
+        part, net_b = await _download_single(
+            client,
+            primary_url,
+            item,
+            dest,
+            config,
+            cancel_event,
+            set_bucket,
+            add_bucket,
+            if_range_cache,
         )
+        return part, net_b, [primary_url]
 
+    n = max(n, min(65536, (expected_size + _BLOCK_SIZE - 1) // _BLOCK_SIZE))
     seg_size = expected_size // n
     ranges = [
         (i * seg_size, expected_size - 1 if i == n - 1 else (i + 1) * seg_size - 1)
         for i in range(n)
     ]
     per_seg_min = (
-        min(config.min_speed_bps, max(1024, config.min_speed_bps // n))
+        min(config.min_speed_bps, max(1024, config.min_speed_bps // config.segment_count))
         if config.min_speed_bps > 0
         else 0
     )
     expected_sha = item.sha256.lower() if item.sha256 else None
+    is_multi = len(url_list) > 1
     transferred = 0
+    used_mirrors: list[str] = []
 
-    async def fetch_segment(idx: int, start: int, end: int) -> Path:
+    # Reuse on-disk segment boundaries when segment_count changed between runs;
+    # a crashed run may leave only some .seg files, so rebuild the old tiling.
+    saved = sorted(
+        (int(m.group(1)), int(m.group(2)))
+        for p in dest.parent.glob(f"{glob.escape(dest.name)}.part.*.seg")
+        if (m := re.fullmatch(rf"{re.escape(dest.name)}\.part\.(\d+)-(\d+)\.seg", p.name))
+    )
+    if saved and not set(saved) <= set(ranges):
+        # Old layouts had 2..16 segments. Never allocate from an untrusted filename.
+        for count in range(2, min(16, expected_size) + 1):
+            width = expected_size // count
+            old = [
+                (i * width, expected_size - 1 if i == count - 1 else (i + 1) * width - 1)
+                for i in range(count)
+            ]
+            if set(saved) <= set(old):
+                ranges = old
+                break
+        else:
+            _cleanup_segments(dest)
+
+    async def fetch_segment(idx: int, start: int, end: int, mirror_pos: int) -> Path:
         seg_path = dest.with_name(f"{dest.name}.part.{start}-{end}.seg")
         _assert_not_symlink(seg_path)
         bkey = f"{item.dest_path}#seg{idx}"
         target_len = end - start + 1
         last_err: Exception | None = None
-        for attempt in range(config.max_retries + 1):
+        total_attempts = config.max_retries + len(url_list) if is_multi else config.max_retries + 1
+        prev_url: str | None = None
+        tried: set[str] = set()
+        seg_headers: dict[str, str] = {}
+        seg_resp_hdrs: dict[str, str] = {}
+
+        for attempt in range(total_attempts):
             _check_cancel(cancel_event)
+            seg_url = url_list[mirror_pos % len(url_list)]
+            tried.add(seg_url)
+            if prev_url is not None and seg_url != prev_url:
+                if not (config.verify_checksum and expected_sha):
+                    seg_path.unlink(missing_ok=True)
+                seg_headers.pop("If-Range", None)
+                if set_bucket is not None:
+                    set_bucket(bkey, 0)
+            prev_url = seg_url
+
             cur = seg_path.stat().st_size if seg_path.is_file() else 0
             if cur == target_len:
                 if set_bucket is not None:
@@ -431,67 +723,117 @@ async def _download_segmented(
                 cur = 0
             if set_bucket is not None:
                 set_bucket(bkey, cur)
+            if cur > 0 and if_range_cache is not None and seg_url in if_range_cache:
+                seg_headers["If-Range"] = if_range_cache[seg_url]
+
+            seg_bytes = 0
+            t0 = time.monotonic()
 
             def _on_seg_bytes(nb: int, k: str = bkey) -> None:
-                nonlocal transferred
+                nonlocal transferred, seg_bytes
                 transferred += nb
+                seg_bytes += nb
                 if add_bucket is not None:
                     add_bucket(k, nb)
 
             try:
+                seg_resp_hdrs.clear()
                 await _stream_to_file(
                     client,
-                    url,
+                    seg_url,
                     seg_path,
-                    headers={"Range": f"bytes={start + cur}-{end}"},
+                    headers={**seg_headers, "Range": f"bytes={start + cur}-{end}"},
                     append=cur > 0,
                     expected_start=start + cur,
                     expected_end=end,
+                    expected_total=expected_size,
                     max_bytes=target_len - cur,
                     min_speed_bps=per_seg_min,
                     stall_seconds=config.stall_seconds,
                     cancel_event=cancel_event,
                     require_206=True,
                     on_bytes=_on_seg_bytes,
+                    response_headers_out=seg_resp_hdrs,
                 )
+                if if_range_cache is not None:
+                    validator = seg_resp_hdrs.get("etag") or seg_resp_hdrs.get("last-modified")
+                    if validator:
+                        if_range_cache[seg_url] = validator
                 if seg_path.stat().st_size == target_len:
+                    if health is not None and seg_bytes > 0:
+                        health.record_success(seg_url, seg_bytes, max(time.monotonic() - t0, 1e-6))
+                    if seg_url not in used_mirrors:
+                        used_mirrors.append(seg_url)
                     return seg_path
                 raise RuntimeError(
                     f"Segment {idx} incomplete: {seg_path.stat().st_size}/{target_len}"
                 )
-            except (_CancelledError, _RangeUnsupportedError, asyncio.CancelledError):
+            except (_CancelledError, asyncio.CancelledError):
                 raise
+            except _RangeUnsupportedError as exc:
+                if not is_multi:
+                    raise
+                last_err = exc
+                if health is not None:
+                    health.record_failure(seg_url, hard=False)
+                mirror_pos += 1
             except Exception as exc:
                 last_err = exc
-                if _is_non_retryable_http(exc):
+                if if_range_cache is not None:
+                    validator = seg_resp_hdrs.get("etag") or seg_resp_hdrs.get("last-modified")
+                    if validator:
+                        if_range_cache[seg_url] = validator
+                if health is not None and _failure(exc)[0] != "HTTP_404":
+                    health.record_failure(seg_url, hard=_is_hard_host_error(exc))
+                if _is_non_retryable_http(exc) and (not is_multi or len(tried) >= len(url_list)):
                     raise
-                if attempt < config.max_retries:
-                    await asyncio.sleep(min(0.5 * (2**attempt), 4.0))
-        raise _SegmentFailedError(f"Segment {idx} failed: {last_err}") from last_err
+                mirror_pos += 1
+                if not is_multi or url_list[mirror_pos % len(url_list)] in tried:
+                    if attempt + 1 < total_attempts:
+                        await asyncio.sleep(min(0.5 * (2**attempt), 4.0))
+        raise _SegmentFailedError(
+            f"Segment {idx} failed: {type(last_err).__name__}: {last_err}"
+        ) from last_err
 
     try:
-        seg_paths = await _gather_or_cancel(
-            fetch_segment(i, s, e) for i, (s, e) in enumerate(ranges)
-        )
+        queue = iter(enumerate(ranges))
+        seg_paths = [dest.with_name(f"{dest.name}.part.{a}-{b}.seg") for a, b in ranges]
+
+        async def worker(mirror):
+            for i, (a, b) in queue:
+                await fetch_segment(i, a, b, mirror)
+
+        await _gather_or_cancel(worker(i) for i in range(min(config.segment_count, len(ranges))))
     except _RangeUnsupportedError:
+        if resuming:
+            raise
         _cleanup_segments(dest)
         if clear_segments_buckets is not None:
             clear_segments_buckets(item.dest_path)
-        return await _download_single(
-            client, url, item, dest, config, cancel_event, set_bucket, add_bucket, if_range_cache
+        part, net_b = await _download_single(
+            client,
+            primary_url,
+            item,
+            dest,
+            config,
+            cancel_event,
+            set_bucket,
+            add_bucket,
+            if_range_cache,
         )
+        return part, net_b, [primary_url]
 
     part = dest.with_name(dest.name + ".part")
-    total_written, actual_sha = await asyncio.to_thread(_merge_and_hash_segments, seg_paths, part)
+    total_written, actual_sha = await _write_thread(_merge_and_hash_segments, seg_paths, part)
     _cleanup_segments(dest)
     if total_written != expected_size:
-        part.unlink(missing_ok=True)
+        _quarantine(part, "Merged size mismatch")
         raise RuntimeError(f"Merged size mismatch: got {total_written}, expected {expected_size}")
 
     if config.verify_checksum and expected_sha and actual_sha != expected_sha:
-        part.unlink(missing_ok=True)
+        _quarantine(part, f"SHA-256 mismatch: {actual_sha}")
         raise _ChecksumError(f"SHA-256 mismatch: got {actual_sha}, expected {expected_sha}")
-    return part, transferred
+    return part, transferred, used_mirrors or [primary_url]
 
 
 def _is_hard_host_error(exc: Exception) -> bool:
@@ -516,47 +858,76 @@ async def _download_item(
     add_bucket: Callable[[str, int], None] | None,
     clear_segments_buckets: Callable[[str], None] | None,
     health: HostHealthTracker | None = None,
+    validator: FileValidator | None = None,
 ) -> FileDownloadResult:
     dest = Path(item.dest_path)
     if not dest.resolve().is_relative_to(out_dir.resolve()):
         raise ValueError(f"Planned destination escapes output_dir: {item.dest_path}")
     _assert_not_symlink(dest)
 
-    if item.status == "skip_verified":
+    if (
+        item.status == "download"
+        and config.verify_checksum
+        and item.sha256
+        and not post_processor
+        and not item.processed_path
+        and dest.is_file()
+        and (item.size_bytes is None or dest.stat().st_size == item.size_bytes)
+    ):
+        before = fingerprint(dest, item.sha256)
+        if await asyncio.to_thread(compute_sha256, dest) == item.sha256.lower():
+            item = item.model_copy(update={"status": "skip_verified"})
+            item._verified = before
+    if item.status in ("skip_verified", "skip_local"):
+        pooled = item.status == "skip_local"
+        path = Path(item.local_source_path) if pooled and item.local_source_path else dest
+        if item.processed_path:
+            path = Path(item.processed_path)
+            if not path.resolve().is_relative_to(out_dir.resolve()):
+                raise ValueError("Processed output escapes output directory")
+        check = None
+        error = None
+        if path.is_symlink() or not path.is_file():
+            error = "Previously matched file is missing or symlinked"
+        elif item.size_bytes is not None and path.stat().st_size != item.size_bytes:
+            error = "Previously matched file changed size"
+        elif (
+            config.verify_checksum
+            and item.sha256
+            and item._verified != fingerprint(path, item.sha256)
+        ):
+            if await asyncio.to_thread(compute_sha256, path) != item.sha256.lower():
+                error = "Previously matched file changed checksum"
+        if not error and validator:
+            v = await asyncio.to_thread(validator, path, item.variable_id)
+            if inspect.isawaitable(v):
+                v = await v
+            check = v.status
+            if check == "corrupt":
+                error = v.detail or "Existing file failed validation"
         return FileDownloadResult(
-            filename=item.filename,
-            dest_path=item.dest_path,
+            filename=path.name,
+            dest_path=str(path),
             planned_dest_path=item.dest_path,
-            status="skipped",
-            bytes_downloaded=0,
+            status="failed" if error else "skipped",
+            readability=check,
+            error=error,
+            error_type=("_ReadabilityError" if check == "corrupt" else "LocalFileChanged")
+            if error
+            else None,
             size_bytes=item.size_bytes,
             sha256=item.sha256,
-            sha256_verified=bool(config.verify_checksum and item.sha256),
-            source=item.source,
-            url_used=item.urls[0] if item.urls else None,
+            sha256_verified=bool(not error and config.verify_checksum and item.sha256),
+            source="local_pool" if pooled else "local_reuse",
+            url_used=path.resolve().as_uri() if pooled else None,
         )
 
-    if item.status == "skip_local":
-        local_src = item.local_source_path or item.dest_path
-        local_p = Path(local_src)
-        if local_p.is_symlink() or not local_p.is_file():
-            raise FileNotFoundError(f"Local pool file missing or symlinked: {local_src}")
-        return FileDownloadResult(
-            filename=item.filename,
-            dest_path=local_src,
-            planned_dest_path=item.dest_path,
-            status="skipped",
-            bytes_downloaded=0,
-            size_bytes=item.size_bytes,
-            sha256=item.sha256,
-            sha256_verified=bool(config.verify_checksum and item.sha256),
-            source="local_pool",
-            url_used=local_p.resolve().as_uri(),
-        )
-
-    urls = list(item.urls)
+    urls, _ = sanitize_download_urls(list(item.urls), filename=item.filename, allow_private=True)
     use_segmented = (
         config.segmented
+        and config.verify_checksum
+        and bool(item.sha256)
+        and not dest.with_name(dest.name + ".part").is_file()
         and item.size_bytes is not None
         and item.size_bytes >= max(config.segment_min_bytes, config.segment_count)
         and config.segment_count >= 2
@@ -571,8 +942,32 @@ async def _download_item(
         if set_bucket is not None:
             set_bucket(item.dest_path, 0)
 
+    async def _validate_and_commit(part: Path) -> ValidationOutcome | None:
+        outcome: ValidationOutcome | None = None
+        if ctx := _transfer.get():
+            _, journal, current = ctx
+            journal.mark(current, "VERIFYING")
+        if validator is not None:
+            if inspect.iscoroutinefunction(validator):
+                vres = await validator(part, item.variable_id)
+            else:
+                raw_res = await asyncio.to_thread(validator, part, item.variable_id)
+                vres = await raw_res if inspect.isawaitable(raw_res) else raw_res
+            outcome = vres.status
+            if outcome == "corrupt":
+                _quarantine(part, "Readability check failed")
+                raise _ReadabilityError(
+                    f"Readability validation failed: {vres.detail or 'corrupt'}"
+                )
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(part, dest)
+        return outcome
+
     async def lookup_more_replicas(seen: set[str]) -> list[str]:
         extra: list[str] = []
+        if ctx := _transfer.get():
+            _, journal, current = ctx
+            journal.mark(current, "REFRESHING")
         if config.fallback_node_lookup and stac_client is not None:
             try:
                 stac_urls = await stac_client.lookup_replica_urls(
@@ -581,8 +976,13 @@ async def _download_item(
                     item.filename,
                     exclude_urls=seen,
                     pid=item.pid,
+                    expected_sha256=item.sha256,
+                    expected_size=item.size_bytes,
                 )
-                for u in stac_urls:
+                clean_s, _ = sanitize_download_urls(
+                    stac_urls, filename=item.filename, allow_private=True
+                )
+                for u in clean_s:
                     if u not in seen:
                         seen.add(u)
                         extra.append(u)
@@ -601,7 +1001,10 @@ async def _download_item(
                     proxy=config.proxy,
                     http_client=client,
                 )
-                for u in solr_urls:
+                clean_r, _ = sanitize_download_urls(
+                    solr_urls, filename=item.filename, allow_private=True
+                )
+                for u in clean_r:
                     if u not in seen:
                         seen.add(u)
                         extra.append(u)
@@ -609,15 +1012,92 @@ async def _download_item(
                 raise
             except Exception as exc:
                 last_err = exc
+        item.urls = list(dict.fromkeys([*item.urls, *extra]))
         return extra
 
-    async def try_urls(candidates: list[str]) -> str | None:
+    async def try_urls(candidates: list[str]) -> tuple[str | None, ValidationOutcome | None]:
         nonlocal last_err, last_url_tried
         ordered = health.rank_urls(candidates) if health is not None else candidates
+        if health and ordered and (ctx := _transfer.get()):
+            ctx[1].event(
+                item,
+                "ROUTE",
+                selected=health._host(ordered[0]),
+                ranking=health.evaluate(ordered),
+                policy="health, throughput, original order",
+            )
+
+        if (
+            use_segmented
+            and config.verify_checksum
+            and item.sha256
+            and item.size_bytes is not None
+            and len(ordered) >= 2
+        ):
+            distinct: list[str] = []
+            seen_hosts: set[str] = set()
+            for cu in ordered:
+                if health is not None and health.is_penalized(cu):
+                    continue
+                hk = HostHealthTracker._host(cu)
+                if hk and hk not in seen_hosts:
+                    seen_hosts.add(hk)
+                    distinct.append(cu)
+                if len(distinct) >= min(config.segment_count, 4):
+                    break
+            if len(distinct) >= 2 and not any(
+                dest.parent.glob(f"{glob.escape(dest.name)}.part.*.seg")
+            ):
+                flags = await asyncio.gather(
+                    *(
+                        _probe_range(
+                            client,
+                            u,
+                            item.size_bytes,
+                            require_exact_size=True,
+                            timeout=config.stall_seconds,
+                        )
+                        for u in distinct
+                    )
+                )
+                range_ok = [u for u, ok in zip(distinct, flags, strict=True) if ok]
+                if len(range_ok) >= 2:
+                    _check_cancel(cancel_event)
+                    last_url_tried = range_ok[0]
+                    dest.with_name(dest.name + ".part").unlink(missing_ok=True)
+                    try:
+                        part, _nb, used = await _download_segmented(
+                            client,
+                            range_ok,
+                            item,
+                            dest,
+                            config,
+                            cancel_event,
+                            set_bucket,
+                            add_bucket,
+                            clear_segments_buckets,
+                            if_range_cache,
+                            already_probed=True,
+                            health=health,
+                        )
+                        return used[0], await _validate_and_commit(part)
+                    except (_CancelledError, asyncio.CancelledError):
+                        raise
+                    except Exception as exc:
+                        last_err = exc
+                        dest.with_name(dest.name + ".part").unlink(missing_ok=True)
+                        if isinstance(exc, (_ChecksumError, _ReadabilityError)):
+                            _cleanup_segments(dest)
+                        _reset_item_buckets()
+
         prev_url: str | None = None
         for url in ordered:
             # Clean stale .part / .seg bytes before switching replicas to avoid corrupt stitches
-            if prev_url is not None and url != prev_url:
+            if (
+                prev_url is not None
+                and url != prev_url
+                and not (config.verify_checksum and item.sha256)
+            ):
                 dest.with_name(dest.name + ".part").unlink(missing_ok=True)
                 _cleanup_segments(dest)
                 _reset_item_buckets()
@@ -629,7 +1109,7 @@ async def _download_item(
                 t0 = time.monotonic()
                 try:
                     if use_segmented:
-                        part, net_bytes = await _download_segmented(
+                        part, net_bytes, _ = await _download_segmented(
                             client,
                             url,
                             item,
@@ -640,6 +1120,7 @@ async def _download_item(
                             add_bucket,
                             clear_segments_buckets,
                             if_range_cache,
+                            health=health,
                         )
                     else:
                         part, net_bytes = await _download_single(
@@ -653,45 +1134,39 @@ async def _download_item(
                             add_bucket,
                             if_range_cache,
                         )
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(part, dest)
+                    readability = await _validate_and_commit(part)
                     if health is not None and net_bytes > 0:
-                        elapsed = max(time.monotonic() - t0, 1e-6)
-                        health.record_success(url, net_bytes, elapsed)
-                    return url
+                        health.record_success(url, net_bytes, max(time.monotonic() - t0, 1e-6))
+                    return url, readability
                 except (_CancelledError, asyncio.CancelledError):
                     raise
                 except Exception as exc:
                     last_err = exc
-                    if health is not None:
+                    if health is not None and _failure(exc)[0] != "HTTP_404":
                         health.record_failure(url, hard=_is_hard_host_error(exc))
-                    if _is_non_retryable_http(exc):
-                        break
-                    if isinstance(exc, _SegmentFailedError):
+                    if _is_non_retryable_http(exc) or isinstance(exc, _SegmentFailedError):
                         break
                     if attempt < config.max_retries:
                         await asyncio.sleep(min(0.5 * (2**attempt), 5.0))
-        return None
+        return None, None
 
     seen_urls = set(urls)
-    pre_penalized = (not urls) or (
-        health is not None and all(health.is_penalized(u) for u in urls)
-    )
+    pre_penalized = (not urls) or (health is not None and all(health.is_penalized(u) for u in urls))
     can_lookup = config.fallback_node_lookup or (item.project == "cmip6" and config.solr_fallback)
     extra_checked = False
     if can_lookup and pre_penalized:
         extra_checked = True
-        extra_urls = await lookup_more_replicas(seen_urls)
-        urls.extend(extra_urls)
+        urls.extend(await lookup_more_replicas(seen_urls))
 
-    used_url = await try_urls(urls)
+    used_url, readability = await try_urls(urls)
     if used_url is None and can_lookup and not extra_checked:
         extra_urls = await lookup_more_replicas(seen_urls)
         if extra_urls:
-            dest.with_name(dest.name + ".part").unlink(missing_ok=True)
-            _cleanup_segments(dest)
+            if not (config.verify_checksum and item.sha256):
+                dest.with_name(dest.name + ".part").unlink(missing_ok=True)
+                _cleanup_segments(dest)
             _reset_item_buckets()
-            used_url = await try_urls(extra_urls)
+            used_url, readability = await try_urls(extra_urls)
 
     if used_url is not None:
         try:
@@ -699,6 +1174,13 @@ async def _download_item(
             final_sha = item.sha256.lower() if item.sha256 else None
             if post_processor is not None:
                 try:
+                    if ctx := _transfer.get():
+                        _, journal, _ = ctx
+                        # A crash during processing leaves an artifact of unknown identity.
+                        journal.mark(
+                            item.model_copy(update={"processed_path": str(dest), "sha256": None}),
+                            "VERIFYING",
+                        )
                     final_path = await post_processor.process(dest, item)
                     if not final_path.resolve().is_relative_to(out_dir.resolve()):
                         raise ValueError(f"PostProcessor output escapes output_dir: {final_path}")
@@ -722,6 +1204,7 @@ async def _download_item(
                 sha256_verified=bool(config.verify_checksum and final_sha is not None),
                 source=item.source,
                 url_used=used_url,
+                readability=readability,
             )
         except (_CancelledError, asyncio.CancelledError):
             raise
@@ -740,7 +1223,11 @@ async def _download_item(
         sha256_verified=False,
         source=item.source,
         url_used=last_url_tried or (urls[0] if urls else None),
-        error=str(last_err) if last_err else "All download attempts failed",
+        error_type=_failure(last_err)[0],
+        retry_after=_failure(last_err)[1],
+        error=f"{type(last_err).__name__}: {last_err}"
+        if last_err
+        else "All download attempts failed",
     )
 
 
@@ -754,7 +1241,7 @@ def _build_report(
     downloaded = sum(1 for r in results if r.status == "downloaded")
     skipped = sum(1 for r in results if r.status == "skipped")
     failed = sum(1 for r in results if r.status == "failed")
-    total_downloaded = sum(r.bytes_downloaded for r in results if r.status == "downloaded")
+    total_downloaded = sum(r.bytes_downloaded for r in results)
     return DownloadReport(
         output_dir=str(out_dir),
         layout=plan.layout,
@@ -777,11 +1264,28 @@ async def download_plan(
     stac_client: ESGFStacClient | None = None,
     post_processor: PostProcessor | None = None,
     on_progress: ProgressCallback | None = None,
+    on_file_complete: FileCompleteCallback | None = None,
+    validator: FileValidator | None = None,
     cancel_event: asyncio.Event | None = None,
     http_client: httpx.AsyncClient | None = None,
+    on_bytes: Callable[[int], None] | None = None,
+    admission: asyncio.Event | None = None,
 ) -> DownloadReport:
     """Execute a DownloadPlan concurrently with resume, checksums, and manifest output."""
     cfg = config or DownloadConfig()
+    plan.check_coverage()
+    if plan.deferred_repair:
+        checked = await asyncio.to_thread(repair_plan, plan.output_dir, plan.max_total_gb)
+        if [(f.dest_path, f.sha256) for f in checked.files] != [
+            (f.dest_path, f.sha256) for f in plan.files
+        ]:
+            raise ValueError("Repair queue changed. Inspect a new dry run.")
+        plan = checked
+        if plan.exceeds_limit:
+            raise ValueError("confirmation_required: " + plan.confirmation_reason())
+    active_val = resolve_validator(
+        validator=validator, validate_netcdf=cfg.validate_netcdf, validate_cmd=cfg.validate_cmd
+    )
     if plan.files_to_download > 0 and not plan.disk_ok:
         raise InsufficientDiskSpaceError(
             f"Insufficient free disk space in {plan.output_dir}: "
@@ -858,7 +1362,7 @@ async def download_plan(
         follow_redirects=True,
         timeout=httpx.Timeout(
             connect=cfg.connect_timeout,
-            read=cfg.read_timeout,
+            read=min(cfg.read_timeout, cfg.stall_seconds),
             write=30.0,
             pool=30.0,
         ),
@@ -866,68 +1370,228 @@ async def download_plan(
         headers={"User-Agent": USER_AGENT},
     )
 
-    completed_results: list[FileDownloadResult] = []
+    manifest_lock = asyncio.Lock()
+    plan_index = {f.dest_path: f for f in plan.files}
+    pending: list[FileDownloadResult] = []
+    next_snapshot = 1
+    last_snapshot = 0.0
+
+    async def flush():
+        nonlocal next_snapshot, last_snapshot
+        if pending:
+            batch = pending[:]
+            await _write_thread(write_manifest, out_dir, plan, batch, plan_index)
+            del pending[: len(batch)]
+            next_snapshot = min(next_snapshot * 2, total_files)
+            last_snapshot = time.monotonic()
+
+    last_health_save = time.monotonic()
     stats_path = default_host_stats_path() if cfg.persist_host_stats else None
     health = HostHealthTracker(persist_path=stats_path)
     await asyncio.to_thread(health.load)
+    check_kind = "external" if validator or cfg.validate_cmd else "netcdf"
+    if active_val:
+        plan = plan.model_copy(
+            update={
+                "files": [
+                    f.model_copy(update={"pending_check": f.pending_check or check_kind})
+                    for f in plan.files
+                ]
+            }
+        )
     try:
-        async def run_one(item: PlannedFile) -> FileDownloadResult:
-            nonlocal completed_files, last_emit, active_file
-            async with sem:
-                _check_cancel(cancel_event)
-                async with lock:
-                    active_file = item.filename
-                    last_emit = time.monotonic()
-                    await _emit_progress(
-                        on_progress,
-                        completed_files,
-                        total_files,
-                        _current_bytes(),
-                        total_bytes,
-                        item.filename,
-                    )
-                res = await _download_item(
-                    client,
-                    out_dir,
-                    item,
-                    cfg,
-                    stac_client,
-                    post_processor,
-                    cancel_event,
-                    _set_bucket,
-                    _add_bucket,
-                    _clear_seg_buckets,
-                    health=health,
-                )
-                async with lock:
-                    completed_files += 1
-                    completed_results.append(res)
-                    last_emit = time.monotonic()
-                    await _emit_progress(
-                        on_progress,
-                        completed_files,
-                        total_files,
-                        _current_bytes(),
-                        total_bytes,
-                        item.filename,
-                    )
-                return res
-
-        results = await _gather_or_cancel(run_one(item) for item in plan.files)
+        journal = Journal(out_dir, plan)
     except BaseException:
-        if completed_results:
-            partial = _build_report(out_dir, plan, started_at, completed_results)
-            await asyncio.to_thread(write_manifest, out_dir, plan, partial)
+        if owns_client:
+            await client.aclose()
         raise
+    budgets: defaultdict[str, _Budget] = defaultdict(_Budget)
+    try:
+
+        async def run_one(item: PlannedFile) -> FileDownloadResult:
+            _transfer.set((budgets, journal, item))
+            received = 0
+            last_update = 0.0
+
+            def record(key, n):
+                nonlocal received, last_update
+                received += n
+                if on_bytes:
+                    on_bytes(n)
+                _add_bucket(key, n)
+                if time.monotonic() - last_update >= 3:
+                    last_update = time.monotonic()
+                    with journal.db:
+                        journal.db.execute(
+                            "UPDATE files SET active=?,updated=? WHERE dest=?",
+                            (received, time.time(), item.dest_path),
+                        )
+                journal.sample(n)
+
+            attempt = 0
+            while True:
+                async with sem:
+                    if admission is not None:
+                        await admission.wait()
+                    _check_cancel(cancel_event)
+                    journal.mark(item, "DOWNLOADING", active=received)
+                    res = await attempt_one(item, record)
+                    if (
+                        res.status != "failed"
+                        or attempt == cfg.recovery_rounds
+                        or item.status != "download"
+                    ):
+                        return await complete(item, res, received)
+                delay = max(res.retry_after, min(21600, 60 * 5**attempt))
+                attempt += 1
+                journal.mark(
+                    item,
+                    "RETRY_WAIT",
+                    retry=time.time() + delay,
+                    error=res.error_type,
+                    active=received,
+                )
+                if cancel_event is None:
+                    await asyncio.sleep(delay)
+                else:
+                    try:
+                        await asyncio.wait_for(cancel_event.wait(), delay)
+                    except asyncio.TimeoutError:
+                        pass
+                    _check_cancel(cancel_event)
+
+        async def complete(item, res, received):
+            if res.status != "failed":
+                if item.pending_check == "external" and not (validator or cfg.validate_cmd):
+                    res.readability = "unavailable"
+                elif res.readability == "ok":
+                    item.pending_check = None
+                if post_processor and res.status == "downloaded":
+                    item.processed_path = res.dest_path
+                    item.size_bytes, item.sha256 = res.size_bytes, res.sha256
+            res.bytes_downloaded = received
+            size = item.size_bytes or res.size_bytes or 0
+            if res.status == "skipped":
+                _set_bucket(item.dest_path, size)
+            if res.status == "downloaded":
+                res.reused_bytes = max(0, size - received)
+                res.wasted_bytes = max(0, received - size)
+                if res.url_used and res.url_used in item.urls:
+                    item.urls = [res.url_used] + [u for u in item.urls if u != res.url_used]
+            state = "VERIFIED" if res.sha256_verified else "COMPLETE"
+            if res.readability == "unavailable":
+                state = "CHECK_PENDING"
+            if res.status == "failed":
+                state = (
+                    "CORRUPT"
+                    if res.error_type in ("_ChecksumError", "_ReadabilityError")
+                    else "BLOCKED"
+                )
+            journal.mark(
+                item,
+                state,
+                error=res.error_type,
+                received=received,
+                reused=res.reused_bytes,
+                wasted=res.wasted_bytes,
+                host=HostHealthTracker._host(res.url_used or ""),
+            )
+            journal.sample(
+                completed=min(size, received) if res.status == "downloaded" else 0, force=True
+            )
+            return await finish(item, res)
+
+        async def attempt_one(item, record):
+            nonlocal last_emit, active_file
+            _check_cancel(cancel_event)
+            async with lock:
+                active_file = item.filename
+                last_emit = time.monotonic()
+                await _emit_progress(
+                    on_progress,
+                    completed_files,
+                    total_files,
+                    _current_bytes(),
+                    total_bytes,
+                    item.filename,
+                )
+            return await _download_item(
+                client,
+                out_dir,
+                item,
+                cfg,
+                stac_client,
+                post_processor,
+                cancel_event,
+                _set_bucket,
+                record,
+                _clear_seg_buckets,
+                health=health,
+                validator=(
+                    None
+                    if item.pending_check == "external" and check_kind != "external"
+                    else active_val
+                    or (validate_netcdf_file if item.pending_check == "netcdf" else None)
+                ),
+            )
+
+        async def finish(item, res):
+            nonlocal completed_files, last_emit, last_health_save
+            if res.status in ("downloaded", "skipped"):
+                pending.append(res)
+            async with manifest_lock:
+                if (
+                    on_file_complete
+                    or len(pending) >= next_snapshot
+                    or time.monotonic() - last_snapshot >= 15
+                ):
+                    await flush()
+                if (
+                    health.persist_path is not None
+                    and res.status in ("downloaded", "failed")
+                    and (time.monotonic() - last_health_save) >= 15.0
+                ):
+                    last_health_save = time.monotonic()
+                    await asyncio.to_thread(health.save)
+            async with lock:
+                completed_files += 1
+                last_emit = time.monotonic()
+                await _emit_progress(
+                    on_progress,
+                    completed_files,
+                    total_files,
+                    _current_bytes(),
+                    total_bytes,
+                    item.filename,
+                )
+            if on_file_complete is not None:
+                maybe = on_file_complete(res)
+                if inspect.isawaitable(maybe):
+                    await maybe
+            return res
+
+        by_host: defaultdict[str, deque[int]] = defaultdict(deque)
+        for i, item in enumerate(plan.files):
+            by_host[HostHealthTracker._host(item.urls[0]) if item.urls else ""].append(i)
+        groups = deque(by_host.values())
+        order = []
+        while groups:
+            group = groups.popleft()
+            order.append(group.popleft())
+            if group:
+                groups.append(group)
+        done = await _gather_or_cancel(run_one(plan.files[i].model_copy()) for i in order)
+        results = [r for _, r in sorted(zip(order, done, strict=True))]
+        return _build_report(out_dir, plan, started_at, results)
     finally:
         for t in list(progress_tasks):
             t.cancel()
         if progress_tasks:
             await asyncio.gather(*progress_tasks, return_exceptions=True)
-        await asyncio.to_thread(health.save)
-        if owns_client:
-            await client.aclose()
-
-    report = _build_report(out_dir, plan, started_at, results)
-    await asyncio.to_thread(write_manifest, out_dir, plan, report)
-    return report
+        try:
+            await flush()
+            await asyncio.to_thread(health.save)
+            if owns_client:
+                await client.aclose()
+        finally:
+            journal.close()

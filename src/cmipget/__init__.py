@@ -31,15 +31,31 @@ from cmipget.models import (
     SemanticHint,
     SingleCloudProvider,
     SingleProject,
+    ValidationOutcome,
     VerifyFileResult,
     VerifyReport,
     __version__,
 )
-from cmipget.planner import build_plan, verify_manifest
-from cmipget.postprocess import PostProcessor, SubsetUnavailableError
+from cmipget.planner import adopt_directory, build_plan, reconcile, verify_manifest
+from cmipget.postprocess import (
+    FileValidator,
+    PostProcessor,
+    SubsetUnavailableError,
+    ValidationResult,
+    make_command_validator,
+    validate_netcdf_file,
+)
+from cmipget.recovery import diagnose, repair_plan
+from cmipget.requirements import read_requirements
+from cmipget.science import scientific_audit
 from cmipget.sources import MirrorRule, load_local_roots, load_mirror_rules
 
 __all__ = [
+    "diagnose",
+    "reconcile",
+    "read_requirements",
+    "repair_plan",
+    "scientific_audit",
     "__version__",
     "AmbiguityWarning",
     "AssetSource",
@@ -59,6 +75,7 @@ __all__ = [
     "FacetResult",
     "FileAsset",
     "FileDownloadResult",
+    "FileValidator",
     "InsufficientDiskSpaceError",
     "JobRecord",
     "Layout",
@@ -73,12 +90,17 @@ __all__ = [
     "SingleCloudProvider",
     "SingleProject",
     "SubsetUnavailableError",
+    "ValidationOutcome",
+    "ValidationResult",
     "VerifyFileResult",
     "VerifyReport",
+    "adopt_directory",
     "build_plan",
     "download_plan",
     "export_plan",
     "load_local_roots",
     "load_mirror_rules",
+    "make_command_validator",
+    "validate_netcdf_file",
     "verify_manifest",
 ]

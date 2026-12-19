@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import sqlite3
 import sys
 from pathlib import Path
-from typing import Annotated, Any, NoReturn
+from typing import Annotated, Any, Literal, NoReturn
 
 import httpx
 import typer
@@ -18,9 +20,12 @@ from rich.progress import (
 )
 from rich.table import Table
 
-from cmipget import __version__
+from cmipget import __version__, operations
 from cmipget.client import CMIPClient
 from cmipget.cloud import CloudUnavailableError
+from cmipget.dashboard import render, serve
+from cmipget.diagnostics import doctor as diagnose_environment
+from cmipget.jobs import control
 from cmipget.models import (
     CloudProvider,
     DownloadConfig,
@@ -31,6 +36,12 @@ from cmipget.models import (
     Query,
     SingleProject,
 )
+from cmipget.planner import reconcile
+from cmipget.recovery import diagnose, repair_plan
+from cmipget.report import render_report
+from cmipget.report import report as acquisition_report
+from cmipget.requirements import read_requirements
+from cmipget.science import scientific_audit
 from cmipget.skill_helper import SkillTarget, install_skill, render_mcp_config, show_skill
 
 app = typer.Typer(
@@ -101,6 +112,7 @@ def _build_query(
     probe_missing: bool = False,
     require_complete: bool = False,
     with_cell_measures: bool = False,
+    solr_search: bool = False,
     json_out: bool = False,
 ) -> Query:
     try:
@@ -123,6 +135,7 @@ def _build_query(
             probe_missing=probe_missing,
             require_complete=require_complete,
             with_cell_measures=with_cell_measures,
+            solr_search=solr_search,
             limit=limit,
         )
     except ValueError as exc:
@@ -174,14 +187,29 @@ def facets(
 ) -> None:
     """List available CMIP7/CMIP6 models, experiments, variables, and frequencies."""
     q = _build_query(
-        project, model, experiment, variable, frequency, realm, None, None, table, None, None,
-        None, None, None, False, 50, json_out=json_out,
+        project,
+        model,
+        experiment,
+        variable,
+        frequency,
+        realm,
+        None,
+        None,
+        table,
+        None,
+        None,
+        None,
+        None,
+        None,
+        False,
+        50,
+        json_out=json_out,
     )
     try:
         res = CMIPClient(node=node, proxy=proxy).facets_sync(
             project=project, fields=fields, query=q
         )
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
     if json_out:
         _emit_json(res)
@@ -220,8 +248,23 @@ def check(
     has_query = any([model, experiment, variable, frequency, realm, branding, region, table])
     q = (
         _build_query(
-            project, model, experiment, variable, frequency, realm, branding, region, table,
-            None, None, None, None, None, False, 5, json_out=json_out,
+            project,
+            model,
+            experiment,
+            variable,
+            frequency,
+            realm,
+            branding,
+            region,
+            table,
+            None,
+            None,
+            None,
+            None,
+            None,
+            False,
+            5,
+            json_out=json_out,
         )
         if has_query
         else None
@@ -229,7 +272,7 @@ def check(
     try:
         resolved = client.resolve_terms_sync(terms or [], project=target_proj) if terms else []
         check_res = client.check_sync(q) if q is not None else None
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
 
     if json_out:
@@ -277,6 +320,7 @@ def search(
     probe_missing: Annotated[bool, typer.Option("--probe-missing")] = False,
     complete: Annotated[bool, typer.Option("--complete")] = False,
     with_cell_measures: Annotated[bool, typer.Option("--with-cell-measures")] = False,
+    solr_search: Annotated[bool, typer.Option("--solr-search")] = False,
     limit: Annotated[int, typer.Option("--limit")] = 50,
     node: Annotated[NodeName, typer.Option("--node")] = "auto",
     proxy: Annotated[str | None, typer.Option("--proxy")] = None,
@@ -284,14 +328,31 @@ def search(
 ) -> None:
     """Search ESGF-NG STAC for CMIP7/CMIP6 datasets."""
     q = _build_query(
-        project, model, experiment, variable, frequency, realm, branding, region, table,
-        variant, grid, activity, institution, years, one_member, limit,
-        probe_missing=probe_missing, require_complete=complete,
-        with_cell_measures=with_cell_measures, json_out=json_out,
+        project,
+        model,
+        experiment,
+        variable,
+        frequency,
+        realm,
+        branding,
+        region,
+        table,
+        variant,
+        grid,
+        activity,
+        institution,
+        years,
+        one_member,
+        limit,
+        probe_missing=probe_missing,
+        require_complete=complete,
+        with_cell_measures=with_cell_measures,
+        solr_search=solr_search,
+        json_out=json_out,
     )
     try:
         res = CMIPClient(node=node, proxy=proxy).search_sync(q)
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
     if json_out:
         _emit_json(res)
@@ -325,6 +386,9 @@ def search(
 
 @app.command()
 def plan(
+    action: Annotated[Literal["create", "inspect", "approve"] | None, typer.Argument()] = None,
+    plan_id: Annotated[str | None, typer.Argument()] = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
     output: Annotated[Path, typer.Option("-o", "--output")] = Path("./cmip_data"),
     project: Annotated[Project, typer.Option("-p", "--project")] = "cmip7",
     model: Annotated[list[str] | None, typer.Option("-m", "--model")] = None,
@@ -344,6 +408,7 @@ def plan(
     probe_missing: Annotated[bool, typer.Option("--probe-missing")] = False,
     complete: Annotated[bool, typer.Option("--complete")] = False,
     with_cell_measures: Annotated[bool, typer.Option("--with-cell-measures")] = False,
+    solr_search: Annotated[bool, typer.Option("--solr-search")] = False,
     mirror: Annotated[list[str] | None, typer.Option("--mirror")] = None,
     local_root: Annotated[list[str] | None, typer.Option("--local-root")] = None,
     limit: Annotated[int, typer.Option("--limit")] = 50,
@@ -352,20 +417,61 @@ def plan(
     node: Annotated[NodeName, typer.Option("--node")] = "auto",
     proxy: Annotated[str | None, typer.Option("--proxy")] = None,
     json_out: Annotated[bool, typer.Option("--json")] = False,
+    requirements: Annotated[Path | None, typer.Option("--requirements")] = None,
 ) -> None:
-    """Preview files, sizes, disk availability, and warnings before downloading."""
+    """Preview a query, create a frozen plan, or inspect and approve its ID."""
+    if action in ("inspect", "approve"):
+        try:
+            p, approved = operations.saved(plan_id or "", approve=action == "approve", yes=yes)
+        except (ValueError, OSError) as exc:
+            _emit_error(str(exc), json_out=json_out)
+        _emit_json(dict(plan_id=plan_id, approved=approved, plan=p.model_dump(mode="json")))
+        return
+    if plan_id or yes:
+        _emit_error("Only plan approve accepts --yes. Check plan arguments.", json_out=json_out)
+
     q = _build_query(
-        project, model, experiment, variable, frequency, realm, branding, region, table,
-        variant, grid, activity, institution, years, one_member, limit,
-        probe_missing=probe_missing, require_complete=complete,
-        with_cell_measures=with_cell_measures, json_out=json_out,
+        project,
+        model,
+        experiment,
+        variable,
+        frequency,
+        realm,
+        branding,
+        region,
+        table,
+        variant,
+        grid,
+        activity,
+        institution,
+        years,
+        one_member,
+        limit,
+        probe_missing=probe_missing,
+        require_complete=complete,
+        with_cell_measures=with_cell_measures,
+        solr_search=solr_search,
+        json_out=json_out,
     )
+    if requirements:
+        try:
+            q.requirements = read_requirements(requirements)
+        except (ValueError, OSError) as exc:
+            _emit_error(str(exc), json_out=json_out)
     try:
-        p = CMIPClient(
-            node=node, proxy=proxy, mirrors=mirror, local_roots=local_root
-        ).plan_sync(q, output_dir=output, layout=layout, max_total_gb=max_gb)
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+        p = CMIPClient(node=node, proxy=proxy, mirrors=mirror, local_roots=local_root).plan_sync(
+            q, output_dir=output, layout=layout, max_total_gb=max_gb
+        )
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
+    if action == "create":
+        try:
+            key = operations.freeze(p)
+            approved = operations.saved(key)[1]
+        except (ValueError, OSError) as exc:
+            _emit_error(str(exc), json_out=json_out)
+        _emit_json(dict(plan_id=key, approved=approved, plan=p.model_dump(mode="json")))
+        return
     if json_out:
         _emit_json(p)
         return
@@ -376,8 +482,10 @@ def plan(
         f"({p.files_reused_local} local pool), "
         f"free disk {_fmt_size(p.free_disk_bytes)} (disk_ok={p.disk_ok})"
     )
+    for cell in p.coverage:
+        console.print(str(cell), markup=False)
     if p.exceeds_limit:
-        console.print(f"[red]Exceeds --max-gb={p.max_total_gb} safety limit.[/red]")
+        console.print(f"[red]{p.confirmation_reason()}[/red]")
     _print_hints_and_warnings(p.hints, p.warnings, p.notices)
 
 
@@ -402,43 +510,76 @@ def download(
     probe_missing: Annotated[bool, typer.Option("--probe-missing")] = False,
     complete: Annotated[bool, typer.Option("--complete")] = False,
     with_cell_measures: Annotated[bool, typer.Option("--with-cell-measures")] = False,
+    solr_search: Annotated[bool, typer.Option("--solr-search")] = False,
     mirror: Annotated[list[str] | None, typer.Option("--mirror")] = None,
     local_root: Annotated[list[str] | None, typer.Option("--local-root")] = None,
     limit: Annotated[int, typer.Option("--limit")] = 50,
     layout: Annotated[Layout, typer.Option("--layout")] = "compact",
     concurrency: Annotated[int, typer.Option("--concurrency")] = 4,
     segmented: Annotated[
-        bool, typer.Option("--segmented/--no-segmented", help="Multi-segment Range download.")
-    ] = False,
+        bool | None,
+        typer.Option("--segmented/--no-segmented", help="Defaults on for background jobs."),
+    ] = None,
     segments: Annotated[int, typer.Option("--segments")] = 4,
     segment_min_mb: Annotated[int, typer.Option("--segment-min-mb", min=1)] = 32,
     solr_fallback: Annotated[bool, typer.Option("--solr-fallback/--no-solr-fallback")] = True,
+    check_netcdf: Annotated[bool, typer.Option("--check-netcdf")] = False,
+    validate_cmd: Annotated[str | None, typer.Option("--validate-cmd")] = None,
     max_gb: Annotated[float | None, typer.Option("--max-gb", min=0.0)] = 10.0,
     yes: Annotated[bool, typer.Option("-y", "--yes", help="Bypass --max-gb limit.")] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
     background: Annotated[bool, typer.Option("--background")] = False,
+    recovery_rounds: Annotated[int | None, typer.Option("--recovery-rounds", min=0, max=12)] = None,
     verify: Annotated[bool, typer.Option("--verify/--no-verify")] = True,
     node: Annotated[NodeName, typer.Option("--node")] = "auto",
     proxy: Annotated[str | None, typer.Option("--proxy")] = None,
     json_out: Annotated[bool, typer.Option("--json")] = False,
+    requirements: Annotated[Path | None, typer.Option("--requirements")] = None,
 ) -> None:
     """Download CMIP7/CMIP6 files with resume, optional multi-segment Range, and SHA-256."""
     q = _build_query(
-        project, model, experiment, variable, frequency, realm, branding, region, table,
-        variant, grid, activity, institution, years, one_member, limit,
-        probe_missing=probe_missing, require_complete=complete,
-        with_cell_measures=with_cell_measures, json_out=json_out,
+        project,
+        model,
+        experiment,
+        variable,
+        frequency,
+        realm,
+        branding,
+        region,
+        table,
+        variant,
+        grid,
+        activity,
+        institution,
+        years,
+        one_member,
+        limit,
+        probe_missing=probe_missing,
+        require_complete=complete,
+        with_cell_measures=with_cell_measures,
+        solr_search=solr_search,
+        json_out=json_out,
     )
+    if requirements:
+        try:
+            q.requirements = read_requirements(requirements)
+        except (ValueError, OSError) as exc:
+            _emit_error(str(exc), json_out=json_out)
     try:
         cfg = DownloadConfig(
             node=node,
             concurrency=concurrency,
             proxy=proxy,
             verify_checksum=verify,
-            segmented=segmented,
+            recovery_rounds=(5 if background else 0)
+            if recovery_rounds is None
+            else recovery_rounds,
+            segmented=background if segmented is None else segmented,
             segment_count=segments,
             segment_min_bytes=segment_min_mb * 1024 * 1024,
             solr_fallback=solr_fallback,
+            validate_netcdf=check_netcdf,
+            validate_cmd=validate_cmd,
         )
     except ValueError as exc:
         _emit_error(f"Invalid download config: {exc}", json_out=json_out, code=2)
@@ -452,7 +593,7 @@ def download(
             max_total_gb=None if yes else max_gb,
             verify_existing=verify,
         )
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
 
     if dry_run:
@@ -465,6 +606,10 @@ def download(
             _print_hints_and_warnings(p.hints, p.warnings, p.notices)
         return
 
+    try:
+        p.check_coverage()
+    except ValueError as exc:
+        _emit_error(str(exc), json_out=json_out, code=2)
     if p.files_to_download > 0 and not p.disk_ok:
         if json_out:
             _emit_json({"status": "insufficient_disk_space", "plan": p.model_dump(mode="json")})
@@ -477,8 +622,7 @@ def download(
             _emit_json({"status": "confirmation_required", "plan": p.model_dump(mode="json")})
         else:
             err_console.print(
-                f"[red]Planned size {_fmt_size(p.bytes_to_download)} exceeds "
-                f"--max-gb={max_gb}. Re-run with --yes or raise --max-gb.[/red]"
+                f"[red]{p.confirmation_reason()} Confirm before re-running with --yes.[/red]"
             )
         raise typer.Exit(2)
 
@@ -537,7 +681,7 @@ def download(
             report = client.download_sync(p, cfg, on_progress=_cb)
     except typer.Exit:
         raise
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
 
     console.print(
@@ -549,38 +693,120 @@ def download(
         raise typer.Exit(1)
 
 
+@app.command("reconcile")
+def reconcile_cmd(
+    paths: Annotated[list[Path], typer.Argument()],
+    plans: Annotated[list[Path], typer.Option("--plan")],
+    scientific: Annotated[bool, typer.Option("--scientific")] = False,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Match manifests from multiple directories against one or more frozen plans."""
+    try:
+        result = reconcile(paths, plans, scientific)
+    except (ValueError, OSError) as exc:
+        _emit_error(str(exc), json_out=json_out)
+    _emit_json(result)
+    if result["status"] != "ok":
+        raise typer.Exit(1)
+
+
 @app.command()
 def verify(
     path: Annotated[Path, typer.Argument(help="Output directory or manifest.json path.")],
+    level: Annotated[
+        Literal["size", "checksum", "readable", "scientific"], typer.Option("--level")
+    ] = "checksum",
     local_root: Annotated[list[str] | None, typer.Option("--local-root")] = None,
+    check_netcdf: Annotated[bool, typer.Option("--check-netcdf")] = False,
+    validate_cmd: Annotated[str | None, typer.Option("--validate-cmd")] = None,
     json_out: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
     """Verify downloaded files against manifest.json."""
     try:
-        report = CMIPClient(local_roots=local_root).verify(path)
+        report = CMIPClient(local_roots=local_root).verify(
+            path,
+            validate_netcdf=check_netcdf or level == "readable",
+            validate_cmd=validate_cmd,
+            size_only=level == "size",
+        )
     except (FileNotFoundError, json.JSONDecodeError, ValueError, OSError) as exc:
         _emit_error(str(exc), json_out=json_out)
 
+    if level == "scientific":
+        try:
+            audit_result = scientific_audit(path, local_roots=local_root)
+        except (ValueError, OSError) as exc:
+            _emit_error(str(exc), json_out=json_out)
+        _emit_json(dict(verification=report.model_dump(mode="json"), science=audit_result))
+        if report.failed or audit_result["status"] != "ok":
+            raise typer.Exit(1)
+        return
     if json_out:
         _emit_json(report)
     else:
-        no_chk = sum(1 for r in report.results if r.status == "no_checksum")
-        extra = f", {no_chk} without checksum" if no_chk else ""
-        console.print(f"Verified {report.ok}/{report.total} OK ({report.failed} failed{extra})")
-    if report.failed > 0:
+        passed = report.size_ok if level == "size" else report.ok
+        label = "Size" if level == "size" else "SHA-256"
+        console.print(
+            f"{label} verified {passed}/{report.total} "
+            f"({report.failed} failed, {report.no_checksum} unchecked)"
+        )
+    unavailable = report.checks_pending
+    if unavailable and not json_out:
+        err_console.print(f"Readability unavailable for {unavailable} files")
+    if report.failed > 0 or (level == "readable" and unavailable):
         raise typer.Exit(1)
+
+
+@app.command()
+def adopt(
+    output: Annotated[Path, typer.Argument()] = Path("./cmip_data"),
+    urls_file: Annotated[Path | None, typer.Option("--urls-file")] = None,
+    project: Annotated[SingleProject, typer.Option("-p", "--project")] = "cmip6",
+    layout: Annotated[Layout, typer.Option("--layout")] = "compact",
+    checksums: Annotated[bool, typer.Option("--checksums")] = False,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Adopt an existing CMIP directory and/or urls.txt/aria2c file into manifest.json."""
+    try:
+        p = CMIPClient().adopt(
+            output, urls_file=urls_file, project=project, layout=layout, compute_checksums=checksums
+        )
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        _emit_error(str(exc), json_out=json_out)
+    if json_out:
+        _emit_json(p)
+    else:
+        console.print(
+            f"Adopted {p.output_dir}: {p.files_skipped} existing, {p.files_to_download} remaining"
+        )
 
 
 @app.command()
 def audit(
     path: Annotated[Path, typer.Argument(help="Output directory or manifest.json path.")],
+    scientific: Annotated[bool, typer.Option("--scientific")] = False,
+    html_out: Annotated[Path | None, typer.Option("--html")] = None,
+    local_root: Annotated[list[str] | None, typer.Option("--local-root")] = None,
     node: Annotated[NodeName, typer.Option("--node")] = "auto",
     proxy: Annotated[str | None, typer.Option("--proxy")] = None,
     json_out: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Audit manifest.json against live ESGF-NG STAC for retractions or newer versions."""
+    """Audit manifest.json against STAC with CMIP6 Solr version fallback."""
     try:
+        if scientific:
+            result = scientific_audit(path, local_roots=local_root)
+            if html_out and "coverage" in result:
+                with html_out.open("x", encoding="utf8") as out:
+                    out.write(render(result))
+            _emit_json(result)
+            if result["status"] != "ok":
+                raise typer.Exit(1)
+            return
+        if html_out:
+            raise ValueError("--html requires --scientific")
         report = CMIPClient(node=node, proxy=proxy).audit_sync(path)
+    except typer.Exit:
+        raise
     except (
         FileNotFoundError,
         json.JSONDecodeError,
@@ -643,32 +869,60 @@ def export_cmd(
     node: Annotated[NodeName, typer.Option("--node")] = "auto",
     proxy: Annotated[str | None, typer.Option("--proxy")] = None,
     json_out: Annotated[bool, typer.Option("--json")] = False,
+    requirements: Annotated[Path | None, typer.Option("--requirements")] = None,
+    batch_size: Annotated[int | None, typer.Option("--batch-size", min=1)] = None,
 ) -> None:
-    """Export download URLs, aria2c, wget, Globus, OPeNDAP, or Kerchunk links."""
+    """Export CSV, IDM text batches, URLs, aria2c, wget, Globus, OPeNDAP or Kerchunk."""
     q = _build_query(
-        project, model, experiment, variable, frequency, realm, branding, region, table,
-        variant, grid, activity, institution, years, one_member, limit,
-        probe_missing=probe_missing, require_complete=complete,
-        with_cell_measures=with_cell_measures, json_out=json_out,
+        project,
+        model,
+        experiment,
+        variable,
+        frequency,
+        realm,
+        branding,
+        region,
+        table,
+        variant,
+        grid,
+        activity,
+        institution,
+        years,
+        one_member,
+        limit,
+        probe_missing=probe_missing,
+        require_complete=complete,
+        with_cell_measures=with_cell_measures,
+        json_out=json_out,
     )
+    if requirements:
+        try:
+            q.requirements = read_requirements(requirements)
+        except (ValueError, OSError) as exc:
+            _emit_error(str(exc), json_out=json_out)
     client = CMIPClient(node=node, proxy=proxy, mirrors=mirror, local_roots=local_root)
     try:
         p = client.plan_sync(q, output_dir=output, layout=layout)
-        content = client.export(p, fmt=fmt, output_path=out_file)
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+        content = client.export(p, fmt=fmt, output_path=out_file, batch_size=batch_size)
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
     if json_out:
         _emit_json(
             {
                 "format": fmt,
                 "out_file": str(out_file) if out_file else None,
+                "batch_files": content.splitlines()
+                if (batch_size or fmt == "idm" and out_file)
+                else [],
                 "content": content,
             }
         )
     elif out_file is None:
         sys.stdout.write(content)
     else:
-        console.print(f"Exported {fmt} to {out_file}")
+        console.print(
+            content if batch_size or fmt == "idm" else f"Exported {fmt} to {out_file}", markup=False
+        )
 
 
 @cloud_app.command("search")
@@ -691,12 +945,27 @@ def cloud_search(
 ) -> None:
     """Search Pangeo GCS / AWS CMIP6 cloud Zarr mirrors."""
     q = _build_query(
-        project, model, experiment, variable, None, None, None, None, table,
-        variant, grid, activity, institution, None, one_member, limit, json_out=json_out,
+        project,
+        model,
+        experiment,
+        variable,
+        None,
+        None,
+        None,
+        None,
+        table,
+        variant,
+        grid,
+        activity,
+        institution,
+        None,
+        one_member,
+        limit,
+        json_out=json_out,
     )
     try:
         res = CMIPClient(proxy=proxy).search_cloud_sync(q, provider=provider, refresh=refresh)
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
     if json_out:
         _emit_json(res)
@@ -713,8 +982,14 @@ def cloud_search(
     tbl.add_column("Zarr URI")
     for s in res.stores:
         tbl.add_row(
-            s.provider, s.source_id, s.experiment_id, s.table_id,
-            s.variable_id, s.member_id, s.grid_label, s.zstore,
+            s.provider,
+            s.source_id,
+            s.experiment_id,
+            s.table_id,
+            s.variable_id,
+            s.member_id,
+            s.grid_label,
+            s.zstore,
         )
     console.print(tbl)
     _print_hints_and_warnings([], [], res.notices)
@@ -745,13 +1020,28 @@ def cloud_download(
 ) -> None:
     """Materialize Pangeo CMIP6 cloud Zarr stores to local NetCDF4 (needs cmipget\\[cloud])."""
     q = _build_query(
-        project, model, experiment, variable, None, None, None, None, table,
-        variant, grid, activity, institution, years, one_member, limit, json_out=json_out,
+        project,
+        model,
+        experiment,
+        variable,
+        None,
+        None,
+        None,
+        None,
+        table,
+        variant,
+        grid,
+        activity,
+        institution,
+        years,
+        one_member,
+        limit,
+        json_out=json_out,
     )
     client = CMIPClient(proxy=proxy)
     try:
         res = client.search_cloud_sync(q, provider=provider, refresh=refresh)
-    except (ValueError, RuntimeError, OSError, httpx.HTTPError, ImportError) as exc:
+    except (ValueError, RuntimeError, OSError, sqlite3.Error, httpx.HTTPError, ImportError) as exc:
         _emit_error(str(exc), json_out=json_out)
 
     if not res.stores:
@@ -799,11 +1089,7 @@ def cloud_download(
         except Exception as exc:
             failed.append({"zstore": st.zstore, "provider": st.provider, "error": str(exc)})
 
-    status = (
-        "completed"
-        if not failed
-        else ("failed" if not exported else "completed_with_errors")
-    )
+    status = "completed" if not failed else ("failed" if not exported else "completed_with_errors")
     if json_out:
         _emit_json(
             {
@@ -922,3 +1208,153 @@ def skill_install(
         _emit_json({"target": target, "installed_path": str(installed)})
     else:
         console.print(f"Installed cmipget-agent skill to {installed}")
+
+
+@app.command()
+def repair(
+    path: Path,
+    validate_cmd: Annotated[str | None, typer.Option("--validate-cmd")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y")] = False,
+    background: Annotated[bool, typer.Option("--background")] = False,
+    check_netcdf: Annotated[bool, typer.Option("--check-netcdf")] = False,
+    recovery_rounds: Annotated[int, typer.Option("--recovery-rounds", min=0, max=12)] = 5,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+):
+    """Reconcile a saved queue with disk and resume missing or damaged files."""
+    try:
+        plan = repair_plan(path, None if yes else 10, defer_checks=background or dry_run)
+        if dry_run or not plan.disk_ok or plan.exceeds_limit:
+            status = (
+                "dry_run"
+                if dry_run
+                else ("insufficient_disk_space" if not plan.disk_ok else "confirmation_required")
+            )
+            _emit_json(dict(status=status, plan=plan.model_dump(mode="json")))
+            if not dry_run:
+                raise typer.Exit(2)
+            return
+        cfg = DownloadConfig(
+            segmented=True,
+            recovery_rounds=recovery_rounds,
+            validate_netcdf=check_netcdf,
+            validate_cmd=validate_cmd,
+        )
+        client = CMIPClient()
+        if background:
+            _emit_json(
+                dict(status="started", job=client.start_job(plan, cfg).model_dump(mode="json"))
+            )
+        else:
+            report = client.download_sync(plan, cfg)
+            _emit_json(report)
+            if report.failed:
+                raise typer.Exit(1)
+    except typer.Exit:
+        raise
+    except (ValueError, OSError, RuntimeError, sqlite3.Error, httpx.HTTPError) as exc:
+        _emit_error(str(exc), json_out=json_out)
+
+
+@app.command()
+def dashboard(
+    path: Annotated[Path | None, typer.Argument()] = None,
+    port: Annotated[int, typer.Option("--port", min=1, max=65535)] = 8765,
+    html_out: Annotated[Path | None, typer.Option("--html")] = None,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+):
+    """Monitor transfers on loopback, or export a snapshot without starting a server."""
+    try:
+        if not html_out and not json_out:
+            serve(path, port)
+            return
+        data = diagnose(path or Path("./cmip_data"))
+        if html_out:
+            with html_out.open("x", encoding="utf8") as out:
+                out.write(render(data))
+        if json_out:
+            _emit_json(data)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        _emit_error(str(exc), json_out=json_out)
+
+
+@app.command()
+def run(
+    plan_id: str,
+    config: Annotated[Path | None, typer.Option("--config")] = None,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+):
+    """Start the approved plan in the background without new discovery."""
+    try:
+        job = operations.run_saved(plan_id, operations.settings(config))
+    except (ValueError, OSError) as exc:
+        _emit_error(str(exc), json_out=json_out)
+    _emit_json(dict(status="started", job=job.model_dump(mode="json")))
+
+
+@app.command("config")
+def config_cmd(
+    action: Literal["export", "import"],
+    path: Path,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+):
+    """Import or export portable defaults for cmipget run."""
+    try:
+        _emit_json(operations.transfer_settings(action, path))
+    except (ValueError, OSError) as exc:
+        _emit_error(str(exc), json_out=json_out)
+
+
+@app.command()
+def doctor(
+    path: Annotated[Path, typer.Argument()] = Path("."),
+    plan_id: Annotated[str | None, typer.Option("--plan-id")] = None,
+    offline: Annotated[bool, typer.Option("--offline")] = False,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+):
+    """Check storage, Python, catalogue connectivity and optional plan replicas."""
+    try:
+        _emit_json(asyncio.run(diagnose_environment(path, plan_id, offline)))
+    except (ValueError, OSError, httpx.HTTPError) as exc:
+        _emit_error(str(exc), json_out=json_out)
+
+
+@app.command()
+def report(
+    path: Path,
+    plan_id: Annotated[str | None, typer.Option("--plan-id")] = None,
+    fmt: Annotated[Literal["markdown", "html"], typer.Option("--format")] = "markdown",
+    out: Annotated[Path | None, typer.Option("-o", "--output")] = None,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+):
+    """Recheck file contents and generate a provenance report."""
+    try:
+        data = acquisition_report(path, plan_id)
+        if out:
+            with out.open("x", encoding="utf8") as fh:
+                fh.write(render_report(data, fmt))
+        if json_out:
+            _emit_json(data)
+        elif not out:
+            typer.echo(render_report(data, fmt))
+    except (ValueError, OSError) as exc:
+        _emit_error(str(exc), json_out=json_out)
+
+
+@jobs_app.command("pause")
+@jobs_app.command("resume")
+@jobs_app.command("retry")
+@jobs_app.command("priority")
+def manage(
+    ctx: typer.Context,
+    job_id: str,
+    level: Annotated[Literal["low", "normal", "high"] | None, typer.Argument()] = None,
+    json_out: Annotated[bool, typer.Option("--json")] = False,
+):
+    """Request pause, resume, retry, or change the priority of a job."""
+    try:
+        if (ctx.info_name == "priority") != bool(level):
+            raise ValueError("Only priority takes a level (low, normal or high)")
+        _emit_json(control(job_id, level or str(ctx.info_name)))
+    except (ValueError, OSError) as exc:
+        _emit_error(str(exc), json_out=json_out)

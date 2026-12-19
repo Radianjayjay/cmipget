@@ -3,19 +3,29 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 import httpx
+
+from cmipget import operations
+from cmipget.diagnostics import doctor
+from cmipget.jobs import control
+from cmipget.planner import reconcile
+from cmipget.recovery import diagnose, repair_plan
+from cmipget.report import report
+from cmipget.science import scientific_audit
 
 try:
     from mcp.server import MCPServer
     from mcp.server.mcpserver import Context
     from mcp.server.mcpserver.exceptions import ToolError
 except ImportError:  # mcp 1.x fallback
-    from mcp.server.fastmcp import Context  # type: ignore[no-redef]
-    from mcp.server.fastmcp import FastMCP as MCPServer  # type: ignore[assignment]
+    from mcp.server.fastmcp import Context  # type: ignore[attr-defined,no-redef]
+    from mcp.server.fastmcp import FastMCP as MCPServer  # type: ignore[attr-defined,no-redef]
     from mcp.server.fastmcp.exceptions import ToolError  # type: ignore[no-redef]
 
 from cmipget.client import CMIPClient
@@ -30,8 +40,29 @@ from cmipget.models import (
     Query,
     SingleProject,
 )
+from cmipget.requirements import read_requirements
 
-mcp = MCPServer("cmipget")
+_WORKFLOW = """Respond in the user's language. Work on the MCP server's filesystem.
+For status, call get_download_status. For existing files, use verify_local_files,
+audit_scientific_data (local) or audit_local_files (online). For a stalled job,
+read authorization and handoff, then diagnose_download. Preview repair_download
+with dry_run=True. Never start another writer for the same directory.
+For new data, use resolve_terms, list_facets and search_datasets as needed.
+Stop after the requested search, plan or export. Never silently switch projects,
+experiments, members, grids or branding. For cloud discovery use search_cloud_mirrors.
+Before any new transfer, call plan_download. Check coverage, bytes_to_download,
+disk_ok, exceeds_limit, warnings, notices and hints. Resolve ambiguities first.
+Stop on insufficient_disk_space. Obtain explicit approval for unknown sizes,
+confirmation_required, or transfers above 10 GB. Never bypass a lower user limit.
+For exact replay use freeze_plan=True. Show plan_id and the reviewed scope.
+After user approval, use cmipget plan approve ID on the same host and job store,
+then run_approved_plan(plan_id). MCP cannot approve a plan. Direct download_datasets
+and start_download_job repeat discovery. Prefer background jobs for multi-GB runs.
+Track job_id with get_download_status until terminal. Verify with verify_local_files.
+Report paths, downloaded/skipped/failed counts, missing checksums and provenance.
+Distinguish a submitted job from verified files."""
+
+mcp = MCPServer("cmipget", instructions=_WORKFLOW)
 
 
 @contextmanager
@@ -42,6 +73,7 @@ def _tool_errors() -> Iterator[None]:
     except ToolError:
         raise
     except (
+        sqlite3.Error,
         ValueError,
         FileNotFoundError,
         RuntimeError,
@@ -89,28 +121,32 @@ def _make_query(
     probe_missing: bool = False,
     require_complete: bool = False,
     with_cell_measures: bool = False,
+    solr_search: bool = False,
     limit: int = 50,
 ) -> Query:
-    return Query(
-        project=project,
-        source_id=source_id or [],
-        experiment_id=experiment_id or [],
-        variable_id=variable_id or [],
-        frequency=frequency or [],
-        realm=realm or [],
-        branding_suffix=branding_suffix or [],
-        region=region or [],
-        table_id=table_id or [],
-        variant_label=variant_label or [],
-        grid_label=grid_label or [],
-        activity_id=activity_id or [],
-        institution_id=institution_id or [],
-        years=years,
-        one_member=one_member,
-        probe_missing=probe_missing,
-        require_complete=require_complete,
-        with_cell_measures=with_cell_measures,
-        limit=limit,
+    return Query.model_validate(
+        dict(
+            project=project,
+            source_id=source_id or [],
+            experiment_id=experiment_id or [],
+            variable_id=variable_id or [],
+            frequency=frequency or [],
+            realm=realm or [],
+            branding_suffix=branding_suffix or [],
+            region=region or [],
+            table_id=table_id or [],
+            variant_label=variant_label or [],
+            grid_label=grid_label or [],
+            activity_id=activity_id or [],
+            institution_id=institution_id or [],
+            years=years,
+            one_member=one_member,
+            probe_missing=probe_missing,
+            require_complete=require_complete,
+            with_cell_measures=with_cell_measures,
+            solr_search=solr_search,
+            limit=limit,
+        )
     )
 
 
@@ -148,6 +184,14 @@ async def _plan_and_guard(
         max_total_gb=None if confirm_large else max_total_gb,
         verify_existing=verify_checksum,
     )
+    try:
+        plan.check_coverage()
+    except ValueError:
+        return (
+            cfg,
+            plan,
+            {"status": "incomplete_requirements", "plan": plan.model_dump(mode="json")},
+        )
     if plan.files_to_download > 0 and not plan.disk_ok:
         return (
             cfg,
@@ -158,17 +202,13 @@ async def _plan_and_guard(
             },
         )
     if plan.exceeds_limit:
-        gb = plan.bytes_to_download / (1024**3)
         return (
             cfg,
             plan,
             {
                 "status": "confirmation_required",
-                "reason": (
-                    f"Planned download is {gb:.2f} GB, exceeding max_total_gb={max_total_gb}. "
-                    "Confirm with the user, then retry with confirm_large=True or a higher "
-                    "max_total_gb, or use start_download_job."
-                ),
+                "reason": plan.confirmation_reason()
+                + " Confirm before setting confirm_large=True.",
                 "plan": plan.model_dump(mode="json"),
             },
         )
@@ -238,6 +278,7 @@ async def search_datasets(
     probe_missing: bool = False,
     require_complete: bool = False,
     with_cell_measures: bool = False,
+    solr_search: bool = False,
     limit: int = 50,
     proxy: str | None = None,
     node: NodeName = "auto",
@@ -263,6 +304,7 @@ async def search_datasets(
             probe_missing=probe_missing,
             require_complete=require_complete,
             with_cell_measures=with_cell_measures,
+            solr_search=solr_search,
             limit=limit,
         )
         async with CMIPClient(node=node, proxy=proxy) as client:
@@ -291,6 +333,7 @@ async def plan_download(
     probe_missing: bool = False,
     require_complete: bool = False,
     with_cell_measures: bool = False,
+    solr_search: bool = False,
     limit: int = 50,
     layout: Layout = "compact",
     max_total_gb: float = 10.0,
@@ -298,8 +341,14 @@ async def plan_download(
     local_roots: list[str] | str | None = None,
     proxy: str | None = None,
     node: NodeName = "auto",
+    requirements: str | None = None,
+    freeze_plan: bool = False,
 ) -> dict[str, Any]:
-    """Build a download plan showing file counts, sizes, disk check, and warnings."""
+    """Estimate files, bytes, disk and ambiguity without downloading data.
+
+    Pass requirements as a server-side CSV path. freeze_plan=True saves the exact
+    selection and adds plan_id to the flat result. Approval is a separate CLI step.
+    """
     with _tool_errors():
         q = _make_query(
             project=project,
@@ -320,8 +369,11 @@ async def plan_download(
             probe_missing=probe_missing,
             require_complete=require_complete,
             with_cell_measures=with_cell_measures,
+            solr_search=solr_search,
             limit=limit,
         )
+        if requirements:
+            q.requirements = read_requirements(requirements)
         async with CMIPClient(
             node=node,
             proxy=proxy,
@@ -334,7 +386,49 @@ async def plan_download(
                 layout=layout,
                 max_total_gb=max_total_gb,
             )
-        return plan.model_dump(mode="json")
+        result = plan.model_dump(mode="json")
+        if freeze_plan:
+            result["plan_id"] = await asyncio.to_thread(operations.freeze, plan)
+        return result
+
+
+@mcp.tool()
+async def run_approved_plan(plan_id: str) -> dict:
+    """Start an approved frozen plan without searching again. Returns job_id at top level."""
+    with _tool_errors():
+        job = await asyncio.to_thread(operations.run_saved, plan_id)
+        return job.model_dump(mode="json")
+
+
+@mcp.tool()
+async def control_download_job(
+    job_id: str,
+    plan_sha256: str,
+    action: Literal["pause", "resume", "retry", "low", "normal", "high"],
+) -> dict:
+    """Use job.authorization.plan_sha256 from get_download_status, not plan_id.
+
+    Pause/resume control a live worker. Retry creates a new job. Return the job record.
+    """
+    with _tool_errors():
+        job = await asyncio.to_thread(control, job_id, action, digest=plan_sha256)
+        return job.model_dump(mode="json")
+
+
+@mcp.tool()
+async def check_environment(
+    path: str = ".", plan_id: str | None = None, offline: bool = False
+) -> dict:
+    """Check storage and optional catalogue and replica connectivity."""
+    with _tool_errors():
+        return await doctor(Path(path), plan_id, offline)
+
+
+@mcp.tool()
+async def acquisition_report(path: str, plan_id: str | None = None) -> dict:
+    """Verify the manifest and collect provenance and scientific audit results."""
+    with _tool_errors():
+        return await asyncio.to_thread(report, Path(path), plan_id)
 
 
 @mcp.tool()
@@ -358,6 +452,7 @@ async def download_datasets(
     probe_missing: bool = False,
     require_complete: bool = False,
     with_cell_measures: bool = False,
+    solr_search: bool = False,
     limit: int = 50,
     layout: Layout = "compact",
     max_total_gb: float = 10.0,
@@ -367,13 +462,15 @@ async def download_datasets(
     segment_count: int = 4,
     verify_checksum: bool = True,
     solr_fallback: bool = True,
+    validate_netcdf: bool = False,
     mirrors: list[str] | str | None = None,
     local_roots: list[str] | str | None = None,
     proxy: str | None = None,
     node: NodeName = "auto",
     ctx: Context | None = None,
+    requirements: str | None = None,
 ) -> dict[str, Any]:
-    """Plan and download CMIP7/CMIP6 datasets with resume and SHA-256 verification."""
+    """Search again and transfer in the foreground. Use run_approved_plan for frozen IDs."""
     with _tool_errors():
         q = _make_query(
             project=project,
@@ -394,8 +491,11 @@ async def download_datasets(
             probe_missing=probe_missing,
             require_complete=require_complete,
             with_cell_measures=with_cell_measures,
+            solr_search=solr_search,
             limit=limit,
         )
+        if requirements:
+            q.requirements = read_requirements(requirements)
         async with CMIPClient(
             node=node,
             proxy=proxy,
@@ -430,6 +530,7 @@ async def download_datasets(
                 if ctx is not None:
                     await ctx.report_progress(progress=done_b, total=max(tot_b, 1))
 
+            cfg.validate_netcdf = validate_netcdf
             report = await client.download(plan, cfg, on_progress=_on_prog)
         dl_status = (
             "completed"
@@ -468,21 +569,24 @@ async def start_download_job(
     probe_missing: bool = False,
     require_complete: bool = False,
     with_cell_measures: bool = False,
+    solr_search: bool = False,
     limit: int = 50,
     layout: Layout = "compact",
     max_total_gb: float = 10.0,
     confirm_large: bool = False,
     concurrency: int = 4,
-    segmented: bool = False,
+    segmented: bool = True,
     segment_count: int = 4,
     verify_checksum: bool = True,
     solr_fallback: bool = True,
+    validate_netcdf: bool = False,
     mirrors: list[str] | str | None = None,
     local_roots: list[str] | str | None = None,
     proxy: str | None = None,
     node: NodeName = "auto",
+    requirements: str | None = None,
 ) -> dict[str, Any]:
-    """Start a non-blocking background download job for large multi-GB CMIP batches."""
+    """Search again and start a background transfer. On success track job.job_id."""
     with _tool_errors():
         q = _make_query(
             project=project,
@@ -503,8 +607,11 @@ async def start_download_job(
             probe_missing=probe_missing,
             require_complete=require_complete,
             with_cell_measures=with_cell_measures,
+            solr_search=solr_search,
             limit=limit,
         )
+        if requirements:
+            q.requirements = read_requirements(requirements)
         async with CMIPClient(
             node=node,
             proxy=proxy,
@@ -528,6 +635,8 @@ async def start_download_job(
             )
             if guard is not None:
                 return guard
+            cfg.validate_netcdf = validate_netcdf
+            cfg.recovery_rounds = 5
             job = await asyncio.to_thread(client.start_job, plan, cfg)
         return {
             "status": "started",
@@ -553,10 +662,15 @@ async def get_download_status(job_id: str | None = None) -> dict[str, Any]:
 
 
 @mcp.tool()
-async def cancel_download_job(job_id: str) -> dict[str, Any]:
-    """Cancel a running background download job (partial .part files remain resumable)."""
+async def cancel_download_job(job_id: str, plan_sha256: str | None = None) -> dict[str, Any]:
+    """Review current authorization, then pass its plan_sha256 to cancel the intended job."""
     with _tool_errors():
-        job = await asyncio.to_thread(CMIPClient().cancel_job, job_id)
+        client = CMIPClient()
+        current = await asyncio.to_thread(client.get_job, job_id)
+        digest = current.authorization.get("plan_sha256")
+        if digest and plan_sha256 != digest:
+            return {"status": "review_authorization", "job": current.model_dump(mode="json")}
+        job = await asyncio.to_thread(client.cancel_job, job_id)
         return {"job": job.model_dump(mode="json")}
 
 
@@ -564,12 +678,67 @@ async def cancel_download_job(job_id: str) -> dict[str, Any]:
 async def verify_local_files(
     path: str,
     local_roots: list[str] | str | None = None,
+    validate_netcdf: bool = False,
+    plans: list[str] | None = None,
+    additional_paths: list[str] | None = None,
+    scientific: bool = False,
 ) -> dict[str, Any]:
-    """Verify downloaded files against manifest.json (file size and SHA-256 checksum)."""
+    """Check local sizes and SHA-256 against manifest.json, optionally validate NetCDF.
+
+    For reconciliation pass plans as JSON file paths, additional_paths for other
+    manifests and scientific=True for a combined audit. Do not pass plan IDs.
+    """
     with _tool_errors():
+        if plans:
+            if validate_netcdf or local_roots:
+                raise ValueError("Use scientific and manifest paths for reconciliation")
+            return await asyncio.to_thread(
+                reconcile, [path, *(additional_paths or [])], plans, scientific
+            )
+        if additional_paths or scientific:
+            raise ValueError("Reconciliation requires plans")
         client = CMIPClient(local_roots=_normalize_str_list(local_roots, split_pathsep=True))
-        report = await asyncio.to_thread(client.verify, path)
+        report = await asyncio.to_thread(client.verify, path, validate_netcdf=validate_netcdf)
         return report.model_dump(mode="json")
+
+
+@mcp.tool()
+async def diagnose_download(path: str) -> dict[str, Any]:
+    """Inspect file states, retry times and throughput without downloading."""
+    with _tool_errors():
+        return await asyncio.to_thread(diagnose, path)
+
+
+@mcp.tool()
+async def repair_download(
+    path: str, dry_run: bool = True, confirm_large: bool = False, validate_netcdf: bool = False
+) -> dict[str, Any]:
+    """Reconcile the saved queue. Inspect dry run before starting background repair."""
+    with _tool_errors():
+        plan = await asyncio.to_thread(
+            repair_plan, path, None if confirm_large else 10, defer_checks=True
+        )
+        if dry_run or not plan.disk_ok or plan.exceeds_limit:
+            status = (
+                "dry_run"
+                if dry_run
+                else ("insufficient_disk_space" if not plan.disk_ok else "confirmation_required")
+            )
+            return dict(status=status, plan=plan.model_dump(mode="json"))
+        cfg = DownloadConfig(
+            segmented=True,
+            recovery_rounds=5,
+            validate_netcdf=validate_netcdf,
+        )
+        job = await asyncio.to_thread(CMIPClient().start_job, plan, cfg)
+        return dict(status="started", job=job.model_dump(mode="json"))
+
+
+@mcp.tool()
+async def audit_scientific_data(path: str) -> dict[str, Any]:
+    """Inspect local CF coordinates, calendar, coverage and gaps without downloading."""
+    with _tool_errors():
+        return await asyncio.to_thread(scientific_audit, path)
 
 
 @mcp.tool()
@@ -578,7 +747,7 @@ async def audit_local_files(
     proxy: str | None = None,
     node: NodeName = "auto",
 ) -> dict[str, Any]:
-    """Audit manifest.json against live ESGF-NG STAC for retractions or newer versions."""
+    """Audit manifest.json against STAC with CMIP6 Solr version fallback."""
     with _tool_errors():
         async with CMIPClient(node=node, proxy=proxy) as client:
             report = await client.audit(path)
@@ -614,8 +783,10 @@ async def export_download_list(
     local_roots: list[str] | str | None = None,
     proxy: str | None = None,
     node: NodeName = "auto",
+    requirements: str | None = None,
+    batch_size: int | None = None,
 ) -> dict[str, Any]:
-    """Export matching download plan as urls, aria2c, wget, Globus, OPeNDAP, or Kerchunk."""
+    """Export CSV, IDM text batches, URLs, aria2c, wget, Globus, OPeNDAP or Kerchunk."""
     with _tool_errors():
         q = _make_query(
             project=project,
@@ -638,6 +809,8 @@ async def export_download_list(
             with_cell_measures=with_cell_measures,
             limit=limit,
         )
+        if requirements:
+            q.requirements = read_requirements(requirements)
         async with CMIPClient(
             node=node,
             proxy=proxy,
@@ -646,16 +819,19 @@ async def export_download_list(
         ) as client:
             plan = await client.plan(q, output_dir=output_dir, layout=layout)
             content = await asyncio.to_thread(
-                client.export, plan, fmt=fmt, output_path=output_file
+                client.export, plan, fmt=fmt, output_path=output_file, batch_size=batch_size
             )
         exported_count = (
             len(content.splitlines())
-            if fmt in ("urls", "opendap", "kerchunk", "globus")
+            if not batch_size and fmt in ("urls", "opendap", "kerchunk", "globus")
             else plan.files_to_download
         )
         return {
             "format": fmt,
             "output_file": output_file,
+            "batch_files": content.splitlines()
+            if (batch_size or fmt == "idm" and output_file)
+            else [],
             "file_count": exported_count,
             "content": content,
         }
@@ -701,23 +877,7 @@ async def search_cloud_mirrors(
 @mcp.prompt()
 def download_cmip_data(request: str, output_dir: str = "./cmip_data") -> str:
     """Guide an AI agent through safe CMIP7/CMIP6 natural-language discovery and download."""
-    return (
-        f"User request: {request}\nTarget directory: {output_dir}\n\n"
-        "Follow these steps strictly:\n"
-        "1. Call resolve_terms to translate Chinese/English climate terms into CMIP7/CMIP6 IDs.\n"
-        "2. Call list_facets / search_datasets to verify ESGF-NG availability (pass "
-        "require_complete=True when comparing multiple models/experiments, or "
-        "with_cell_measures=True if area weights are needed). Alternatively, call "
-        "search_cloud_mirrors to inspect third-party CMIP6 Pangeo GCS/AWS Zarr URIs "
-        "(note: Zarr export is via CLI `cmipget cloud download`, not MCP `download_datasets`).\n"
-        "3. Call plan_download first; inspect bytes_to_download, warnings, notices (such as "
-        "unverified probed files), and hints. If multiple variants exist, ask or use "
-        "one_member=True. Confirm large transfers with the user.\n"
-        "4. Download via download_datasets (use segmented=True for large files) or "
-        "start_download_job for multi-GB transfers.\n"
-        "5. Run verify_local_files (and optionally audit_local_files) on the output directory "
-        "and report exact paths, SHA-256 verification, and file provenance source."
-    )
+    return f"{_WORKFLOW}\n\nUser request: {request}\nTarget directory: {output_dir}"
 
 
 def run_mcp_server() -> None:

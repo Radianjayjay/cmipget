@@ -151,7 +151,7 @@ Control flags:
 - `--concurrency`: parallel files (default `4`, range `1..32`)
 - `--segmented / --no-segmented`: parallel HTTP Range slices for files at or above `--segment-min-mb` (default `32` MB, `--segments 4`)
 - `--solr-fallback / --no-solr-fallback`: checksum or `tracking_id` verified legacy CMIP6 ESGF Solr fallback when primary URLs fail (default on)
-- `--max-gb` and `--yes`: blocks transfers larger than `--max-gb` (default `10.0` GB) unless `--yes` is passed, returning `status="confirmation_required"` in `--json`
+- `--max-gb` and `--yes`: blocks transfers of unknown size or larger than `--max-gb` (default `10.0` GiB) unless `--yes` is passed, returning `status="confirmation_required"` in `--json`
 - `--dry-run`, `--background`, `--verify / --no-verify`
 
 ### 3.6 `cmipget jobs`: background job control
@@ -174,6 +174,8 @@ cmipget audit ./cmip_data --json
 
 - `verify`: checks file sizes and SHA-256 digests offline against `manifest.json` (`ok`, `missing`, `size_mismatch`, `checksum_mismatch`, `no_checksum`). Reused local-pool files need the matching `--local-root` or `CMIPGET_LOCAL_ROOTS`.
 - `audit`: checks `manifest.json` online against ESGF-NG STAC for `current`, `superseded`, `retracted`, `unindexed`, `cloud_mirror`, and `error`.
+
+CMIP6 queries with both a model and a variable fall back to Solr on empty or failed STAC searches. Use `--solr-search` to include Solr even when STAC returns results. If STAC cannot establish a CMIP6 version, audit checks the full series ID in Solr. The same version requires a matching filename and any SHA-256 recorded in the manifest. Missing index entries do not imply retraction.
 
 ### 3.8 `cmipget export`: external transfer lists
 
@@ -403,3 +405,85 @@ if cloud_res.stores:
 
 6. `cmipget cloud download` fails with missing dependencies:
    Install `pip install "cmipget[cloud]"`. Pass `--proxy` if GCS or AWS requires an HTTP/SOCKS proxy in your environment.
+
+
+## Recovery and local verification
+
+Install the checkout with `pip install -e '.[science]'` for optional NetCDF support. Use a separate output directory per campaign. Each download records its queue under `CMIPGET_JOBS_DIR`, by default in `~/.cmipget/jobs/.transfers/<directory hash>/`. Keep `queue.sqlite` private because it can contain signed URLs. The event log is `events.jsonl`. Recovery requires the same account, jobs directory and output path. A copied manifest alone cannot restore the queue.
+
+CLI background transfers and MCP `start_download_job` enable segmentation and five delayed recovery rounds by default. Foreground and SDK calls default to zero extra rounds. Set `--recovery-rounds` or `DownloadConfig(recovery_rounds=5)` to change this. The delays are 1, 5, 25, 125 and 360 minutes, subject to longer Retry-After values. Waiting files release their slots. Use `--no-segmented` to disable segmentation. Workers claim blocks of roughly 64 MiB or smaller and reuse existing segment boundaries. Each plan shares a per-host limit starting at four connections, increasing on success and halving on network errors up to a ceiling of 16.
+
+```bash
+cmipget dashboard ./cmip_data --json
+cmipget dashboard ./cmip_data --html progress.html
+cmipget dashboard ./cmip_data --port 8765
+cmipget repair ./cmip_data --dry-run --json
+cmipget repair ./cmip_data --background --json
+cmipget verify ./cmip_data --level scientific --json
+cmipget audit ./cmip_data --scientific --html audit.html
+```
+
+The live page binds to 127.0.0.1 and refreshes every three seconds. Exports require a new file. Network rates count payload written to disk over full 5-minute, 1-hour and 24-hour windows. Completion rates exclude inherited bytes. Reuse and wasted bytes are estimates based on received bytes versus file size and can undercount when both occur together.
+
+After an interruption, `repair --dry-run` estimates transfers from file sizes. The `CHECKSUMS_DEFERRED` notice means the estimate can grow. The background worker checks available hashes and checks disk and volume limits again before transferring anything. If the job reports `confirmation_required`, review the new volume before approving it.
+
+Range resume and segmentation require a published SHA-256 and enabled checksum verification. Otherwise retries restart from byte zero. Processed outputs are checked against their final hash. Recover a damaged output manually with the original processor. For a pending external check, pass the trusted command again with `repair --validate-cmd` or supply a Python validator. A NetCDF check cannot clear it. Read-only local pools are excluded. Check disk space, candidates and volume first. Over 10 GiB or unknown sizes require confirmation and `--yes`. Repair never replays external commands. Restart repair manually after a reboot.
+
+Only a matching SHA-256 counts toward `ok`. Check `no_checksum`, `size_ok` (size-only checks), and `failed` separately. `checks_pending` counts unresolved readability checks and can overlap with successful checksum checks. Files reused in place without a matching prior record appear as `local_reuse` with unknown host and acquisition time.
+
+Before repairing jobs that reused shared files, set `CMIPGET_LOCAL_ROOTS` to the approved directories. If a shared file disappears or changes, make a new plan. Only one transfer can write to an output directory at a time, even across different job stores.
+
+`verify --level` accepts `size`, `checksum` (default), `readable` and `scientific`. Missing readers and validation timeouts leave files intact with `CHECK_PENDING`. Scientific audits compare observed models and experiments, sample variable endpoints, identify CF coordinates, and check daily, monthly and annual time axes including transitions from `historical` to `ssp*` or `scen7-*`, and from `esm-hist` to `esm-scen7-*`. Mixed grids and members require review. Unknown cadence, omitted models and expected outer dates require comparison with the original plan. Plain `audit` still checks online retractions and superseding versions.
+
+## 0.1.2 batch planning and reconciliation
+
+Use a UTF-8 CSV with one selection per row. Required columns are `model,experiment,variable,frequency`. Optional columns are `project,member,grid,years`. Project defaults to the CLI selection (CMIP7 by default). Years select overlapping files.
+
+```csv
+project,model,experiment,variable,frequency,member,grid,years
+cmip6,CanESM5,historical,sos,day,r1i1p1f1,gn,2011-2014
+cmip6,CanESM5,ssp245,sos,day,r1i1p1f1,gn,2015-2020
+```
+
+```bash
+cmipget plan --requirements needs.csv -o data --json > plan.json
+cmipget export --requirements needs.csv -o data --format idm --out-file links.txt --batch-size 100 --json
+cmipget download --requirements needs.csv -o data --background --json
+cmipget reconcile data samples --plan plan.json --scientific --json
+```
+
+Inspect the plan first, then choose export or download. Both repeat discovery. For separate sample and main manifests, reconcile all directories together. Repeat `--plan` for multiple frozen plans. Planned filenames must be unique and have SHA-256. Only listed entries are checked.
+
+Review `coverage` for selected members, grids, counts and known bytes. Overlapping rows count separately. Use plan totals for deduplicated sizes. Empty rows trigger another search including Solr for CMIP6. Resolve `zero`, `error` and `ambiguous` rows before downloading or exporting. Discovery statistics describe the current search. Download health reflects past transfers. Unknown hosts have no history.
+
+CSV exports contain URL, SHA-256, size and path. Import IDM batches as plain URL text with up to 100 links per numbered file. Keep the accompanying CSV for verification. Existing batch files are never overwritten.
+
+Job JSON includes runtime, authorization scope and handoff commands. Session bytes and average bytes per second count payload received since worker startup including retries. Accounted progress includes existing files. Inspect failed processes and filesystem hangs separately before repair.
+
+## Frozen plans and download center
+
+Run `cmipget dashboard ./cmip_data` and open the full private terminal link. A directory argument scopes both new downloads and visible jobs. Without one, plans use `./cmip_data` and the workspace lists all job directories.
+
+1. Search by model, experiment, variable and years. Searching prepares a plan only. Narrow broad queries to stay within the default 50-dataset limit.
+2. Review files, members, grids and disk space in Plan. Resolve ambiguity before approval. Transfers above 10 GiB or with unknown sizes require an extra confirmation. Approve, then start the job separately. Refreshing the same tab restores the last plan. Search again after restarting the server.
+3. Manage jobs, mirrors, events and snapshots in Transfers. Select a directory under Local data to verify checksums or check versions online. Audit and Reports export HTML.
+4. Settings checks endpoints and disk space. Saved transfer preferences also apply to future `cmipget run` invocations without an explicit config.
+
+```bash
+cmipget plan create --requirements needs.csv -o data --json
+cmipget plan inspect ID --json
+cmipget doctor --plan-id ID --json
+cmipget plan approve ID --json
+cmipget run ID --json
+cmipget dashboard
+cmipget report data --plan-id ID --format html -o acquisition.html
+```
+
+Use the returned 64-character digest for ID. Review scope, members, space, routes and warnings before approval. For approved volumes above the limit or unknown sizes add `--yes` to approve. Run checks the plan and storage again and uses only frozen candidates. Create another plan if links expire. The original plan and download commands still perform separate searches.
+
+- Doctor checks STAC, Solr and one Range sample per data host. Use `--offline` to skip network checks. Failed endpoints and redirects produce review findings. Compare historical route estimates with ROUTE events.
+- Dashboard lists all jobs by default. Supply a directory to restrict the view. Open the full loopback URL printed by the server. Keep its temporary control key private. Use same-port SSH forwarding for remote hosts. The browser reconnects and displays up to 1000 recent events. File and speed details reflect the whole output directory.
+- Use `cmipget jobs pause JOB`, wait for paused, then use `jobs resume JOB`. Pause requires a live worker. Use `jobs retry JOB` for a new attempt after cancellation or failure. Re-supply external validators and proxies separately. Files without reliable checksums restart from zero.
+- Set `cmipget jobs priority JOB high` to defer new files in lower priority jobs. Levels are low, normal and high. Existing transfers continue. Set `CMIPGET_KEEP_AWAKE=0` to disable best-effort background sleep inhibition.
+- Export defaults with `cmipget config export settings.json`, edit and use `cmipget config import settings.json` or override once with `run ID --config settings.json`. These settings apply to run. Proxy credentials, external commands and checksum overrides are excluded.
+- Invalid staged payloads and reasons occupy disk space under `.cmipget/quarantine/`. Review evidence before cleanup. Reports reread files and support markdown, html and `--json`. Metadata availability depends on the source. Replaying a local plan requires its approved copy in the same jobs store.

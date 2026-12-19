@@ -156,11 +156,11 @@ cmipget download -o ./cmip_data -p cmip6 -e ssp245 -v tas -t Amon --one-member -
 
 常用参数：
 - `--concurrency`：同时下载的文件数（默认 `4`，范围 `1..32`）。
-- `--segmented / --no-segmented`：大文件多段 HTTP `Range` 并发开关（默认关闭）。
+- `--segmented / --no-segmented`：大文件多段 HTTP `Range` 并发开关（前台默认关闭，后台默认开启）。
 - `--segments`：单文件分段连接数（默认 `4`，范围 `2..16`）。
 - `--segment-min-mb`：触发分段的最小文件大小（默认 `32` MB）。
 - `--solr-fallback / --no-solr-fallback`：CMIP6 主链接下载失败时，是否从传统 ESGF Solr 查找具有相同 SHA-256 或 `tracking_id` 的副本（默认开启）。
-- `--max-gb` 与 `--yes`：待下载体积大于 `--max-gb`（默认 `10.0` GB）且没传 `--yes` 时不会开始传输，`--json` 下返回 `status="confirmation_required"`。
+- `--max-gb` 与 `--yes`：存在大小未知的文件，或待下载体积大于 `--max-gb`（默认 `10.0` GiB）且没传 `--yes` 时不会开始传输，`--json` 下返回 `status="confirmation_required"`。
 - `--dry-run`：仅输出计划，不落盘（返回 `status="dry_run"`）。
 - `--background`：在后台启动独立下载进程并立即返回 `job_id`。
 - `--verify / --no-verify`：下载完成后是否校验 `file:checksum` SHA-256（默认开启）。
@@ -185,6 +185,8 @@ cmipget audit ./cmip_data --json
 
 - `verify`：离线读取 `<dir>/manifest.json` 校验文件大小和 SHA-256，返回状态为 `ok`、`missing`、`size_mismatch`、`checksum_mismatch`、`no_checksum`。如果之前用 `--local-root` 复用了公共目录里的文件，校验时也需要传对应的 `--local-root` 或设置 `CMIPGET_LOCAL_ROOTS`。
 - `audit`：读取 `manifest.json` 联网查询 ESGF-NG STAC，检查数据是否已发布更新版本（`superseded`）或被撤回（`retracted`），返回 `current`、`superseded`、`retracted`、`unindexed`、`cloud_mirror`、`error`。
+
+CMIP6 同时指定模式和变量时，STAC 返回空结果或请求失败会自动补查 Solr。使用 `--solr-search` 可在 STAC 有结果时也联合检索。在线审计在 STAC 查不到版本时按完整 CMIP6 数据集标识复查 Solr。同版本还需确认文件名和清单中已有的 SHA-256。索引缺失不能证明数据已撤回。
 
 ### 3.8 `cmipget export`：导出外部下载列表
 
@@ -428,3 +430,85 @@ if cloud_res.stores:
 
 6. 运行 `cmipget cloud download` 报错缺依赖怎么处理？
    安装云端扩展 `pip install "cmipget[cloud]"`。如果本地需代理访问 Google Cloud / AWS，请一并传入 `--proxy`。
+
+
+## 任务恢复与本地验收
+
+在源码目录运行 `pip install -e '.[science]'` 安装开发版和可选的 NetCDF 依赖。每个独立任务使用自己的输出目录。普通下载和修复都在当前用户的 `CMIPGET_JOBS_DIR` 下记录队列，默认路径为 `~/.cmipget/jobs/.transfers/<目录摘要>/`。其中 `queue.sqlite` 含候选下载地址，可能带有签名，请勿公开。事件日志为 `events.jsonl`。使用相同账号、任务目录和输出路径恢复。单独复制 manifest 无法恢复队列。
+
+CLI 后台下载和 MCP 的 `start_download_job` 默认启用分段和五轮延迟重试。前台和 SDK 默认不额外重试整份文件。用 `--recovery-rounds` 或 `DownloadConfig(recovery_rounds=5)` 调整。每轮等待 1、5、25、125、360 分钟，服务器的 Retry-After 可以延长等待。等待时释放文件并发名额。用 `--no-segmented` 禁用分段。每个分段工作线程按需领取约 64 MiB 或更小的区块，保留已有分片边界。相同节点的并发上限从 4 起步，成功后增加，遇到网络故障减半，最高为 16。该上限在单次下载内共享。
+
+```bash
+cmipget dashboard ./cmip_data --json
+cmipget dashboard ./cmip_data --html progress.html
+cmipget dashboard ./cmip_data --port 8765
+cmipget repair ./cmip_data --dry-run --json
+cmipget repair ./cmip_data --background --json
+cmipget verify ./cmip_data --level scientific --json
+cmipget audit ./cmip_data --scientific --html audit.html
+```
+
+监控页仅监听 127.0.0.1，每三秒刷新。导出报告时请指定新文件。网络速率按最近 5 分钟、1 小时和 24 小时的完整窗口计算，计入写入分片的数据，排除协议开销。完成速率只计本轮完成文件的新增字节。复用和重复字节根据文件大小与本次接收量估算，两者同时存在时会低估。
+
+进程退出后，用 `repair --dry-run` 按文件大小估算补下载量。看到 `CHECKSUMS_DEFERRED` 时，实际下载量可能增加。后台任务会在传输前检查可用哈希，重新核对磁盘空间和下载上限。如果任务报告 `confirmation_required`，请按新的下载量重新确认。
+
+分片和断点续传需要已知 SHA-256，并开启校验。否则每次重试都从头下载。处理过的文件按最终产物的哈希检查，损坏时需用原处理流程手动恢复。外部校验待完成时，用 `repair --validate-cmd` 重新指定可信命令，或通过 Python 传入校验函数。内置 NetCDF 检查无法代替这一步。只读本地池文件不参与修复。确认磁盘空间、候选文件及容量后再启动修复。超出 10 GiB 或有未知大小时需要确认后加 `--yes`。修复不会执行保存的外部命令。机器重启后需重新启动修复进程。
+
+只有 SHA-256 匹配的文件计入 `ok`。`no_checksum` 表示缺少校验值，`size_ok` 表示仅核对了大小，`failed` 表示检查失败。可读性待检查数 `checks_pending` 单独统计，可能包含 SHA-256 已通过的文件。原地复用文件且没有匹配的历史记录时，来源标为 `local_reuse`，下载主机和获取时间留空。
+
+修复使用共享文件的任务前，请用 `CMIPGET_LOCAL_ROOTS` 指定允许访问的目录。共享文件丢失或发生变化时需要重新生成计划。即使使用不同任务库，同一输出目录也只允许一个下载任务写入。
+
+`verify --level` 可选 `size`、`checksum`（默认）、`readable` 和 `scientific`。缺依赖或检查超时会保留文件，查看 `CHECK_PENDING`。科学审计按 manifest 中已有的模式与试验检查覆盖关系，抽读变量首尾、识别 CF 坐标、检查日/月/年时间轴和 `historical` 到 `ssp*` 或 `scen7-*`、`esm-hist` 到 `esm-scen7-*` 的衔接。不同成员或网格会提示复核。没有声明时间频率时不推断缺口。未列入清单的目标模式或起止年份需要另行对照计划。普通 `audit` 仍查询线上撤回与替代版本。
+
+## 0.1.2 批量需求与对账
+
+保存 UTF-8 编码的 `needs.csv`。每行一个组合，必填列为 `model,experiment,variable,frequency`。可选列为 `project,member,grid,years`。省略项目时采用命令行的项目，默认 CMIP7。年份按文件时间范围重叠筛选。
+
+```csv
+project,model,experiment,variable,frequency,member,grid,years
+cmip6,CanESM5,historical,sos,day,r1i1p1f1,gn,2011-2014
+cmip6,CanESM5,ssp245,sos,day,r1i1p1f1,gn,2015-2020
+```
+
+```bash
+cmipget plan --requirements needs.csv -o data --json > plan.json
+cmipget export --requirements needs.csv -o data --format idm --out-file links.txt --batch-size 100 --json
+cmipget download --requirements needs.csv -o data --background --json
+cmipget reconcile data samples --plan plan.json --scientific --json
+```
+
+先检查计划，外部导出与内置下载任选一种。下载和导出都会重新查询。最后一条适用于两个目录分别保存主批和样本的情况，可重复传入 `--plan`。对账按清单相对路径定位，要求计划文件名唯一且有 SHA-256。只检查清单所列文件，不扫描目录中未登记的文件。
+
+`coverage` 逐行列出实际成员、网格、文件数和已知字节数。重叠行会各自统计，总量以去重后的计划为准。零命中复查一次，CMIP6 会联合 Solr。出现 `zero`、`error` 或 `ambiguous` 时，先核对筛选条件、服务状态和成员。CSV 下载及导出会暂停，容量确认不能跳过此检查。`discovery_health` 是本次检索的请求统计，`download_health` 来自历史传输，unknown 表示无记录。
+
+`--format csv` 导出 URL、校验和、大小和路径。IDM 使用文本网址导入，每批最多 100 行，另存同名 CSV 供校验。分批文件带序号，已有同名文件时拒绝覆盖。
+
+后台任务的 `runtime` 记录实际解释器和版本，`authorization` 记录启动时的计划摘要与范围，`handoff` 提供状态、核验和修复预览命令。`session_bytes` 只计本次 worker 收到的有效载荷，包含重试流量。`session_bps` 是从本次启动起的平均字节速率。`bytes_downloaded` 包括复用进度。磁盘写入卡死或进程退出后仍需检查任务状态并使用 repair。
+
+## 冻结计划和下载中心
+
+运行 `cmipget dashboard ./cmip_data`，用终端打印的完整链接进入本地工作区。指定目录时，只能查看该目录的任务，新计划也写入这里。不指定目录时，新计划默认使用 `./cmip_data`，并可查看当前任务库中的其他目录。链接含控制密钥，请勿分享。
+
+1. 在「数据检索」输入模式、试验、变量和年份。检索生成计划，不会启动下载。网页采用默认的 50 个数据集上限，大范围查询请细分条件。
+2. 在「下载计划」核对文件、成员、网格和磁盘空间。先解决歧义。超过 10 GiB 或大小未知时，需额外勾选确认。点击「批准此计划」，再点击「启动后台下载」。同一标签页刷新可恢复最近计划，服务重启后需重新检索。
+3. 在「下载中心」管理任务、查看镜像和事件或导出快照。在「本地数据」选择目录执行 SHA-256 校验或联网版本检查。在「科学审计」和「科研报告」检查数据并导出 HTML。
+4. 「系统设置」可检查节点和磁盘。保存的并发、分段、恢复轮数和防休眠设置也适用于以后未指定配置的 `cmipget run`。
+
+```bash
+cmipget plan create --requirements needs.csv -o data --json
+cmipget plan inspect ID --json
+cmipget doctor --plan-id ID --json
+cmipget plan approve ID --json
+cmipget run ID --json
+cmipget dashboard
+cmipget report data --plan-id ID --format html -o acquisition.html
+```
+
+将 ID 替换为第一步返回的 64 位计划摘要。核对成员、字节数、磁盘、警告和镜像后再批准。超过容量上限或未知大小时，确认后在 approve 命令上加 `--yes`。run 仅使用清单内的候选地址，再次校验计划和磁盘。链接过期时需创建新计划。原来的 plan 和 download 命令仍会分别检索。
+
+- doctor 分开检查 STAC、Solr 和每个下载主机的一项 Range 样本。使用 `--offline` 跳过网络。单个节点失败或返回重定向时会提示 review。计划中 routes 显示历史表现和候选排序，实际尝试记录在 ROUTE 事件中。
+- dashboard 默认列出当前任务库的全部任务，指定目录时只显示该目录。打开终端打印的完整链接，链接包含临时控制密钥，切勿公开。服务仅监听本机。远程使用可通过 `ssh -L 8765:127.0.0.1:8765 Group` 转发。页面断线后自动重连，显示最近 1000 条回放事件。文件和速度按目录汇总。
+- `cmipget jobs pause JOB` 请求暂停，等待状态变为 paused 后用 `jobs resume JOB` 继续。暂停需要后台进程存活。进程退出后，使用 `jobs retry JOB` 从失败或取消的任务创建新任务，或先执行 repair 预览。外部校验命令和代理需要重新提供。无可靠校验和的文件无法安全复用部分内容。
+- `cmipget jobs priority JOB high` 调整文件调度，支持 low、normal、high。高优先级任务运行期间，低优先级任务等待领取新文件，已在传输的文件不抢占。后台进程尝试阻止系统休眠，环境变量 `CMIPGET_KEEP_AWAKE=0` 可关闭。操作系统拒绝时下载继续。
+- `cmipget config export settings.json` 导出 run 使用的传输设置，修改后用 `cmipget config import settings.json` 导入。单次覆盖使用 `run ID --config settings.json`。不导入代理凭据、外部命令或关闭校验的选项。
+- 内容校验失败的临时文件和原因保留在输出目录的 `.cmipget/quarantine/`。隔离文件占用磁盘空间，请核对证据后自行管理。报告支持 markdown、html 和 `--json`，会重读文件。数据集 PID、版本、原记录时间和校验和仅在有依据时提供。重放命令依赖同一任务库中的已审批计划。

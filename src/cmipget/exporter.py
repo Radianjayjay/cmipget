@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import io
 import os
 import re
 import shlex
@@ -45,11 +47,57 @@ def export_plan(
     plan: DownloadPlan,
     fmt: ExportFormat,
     output_path: str | Path | None = None,
+    *,
+    batch_size: int | None = None,
 ) -> str:
-    """Render a DownloadPlan as urls, aria2c, wget, globus, opendap, or kerchunk."""
+    """Render a plan, returning generated paths for numbered batches."""
+    plan.check_coverage()
     pending = [f for f in plan.files if f.status == "download" and f.urls]
 
-    if fmt == "urls":
+    if fmt in ("csv", "idm") and any(f.status == "download" and not f.urls for f in plan.files):
+        raise ValueError("CSV and IDM require a URL for every pending file")
+    if fmt == "idm" and batch_size is None and (output_path or len(pending) > 100):
+        batch_size = 100
+    if batch_size is not None:
+        if not output_path or batch_size < 1 or fmt not in ("csv", "idm", "urls", "aria2c", "wget"):
+            raise ValueError(
+                "Batch export requires a positive batch size, a file format and --out-file"
+            )
+        if fmt == "idm" and batch_size > 100:
+            raise ValueError("IDM batch size must not exceed 100")
+        base = Path(output_path).expanduser()
+        batches = {}
+        for i in range(0, len(pending), batch_size):
+            part = plan.model_copy(update={"files": pending[i : i + batch_size]})
+            out = base.with_name(f"{base.stem}-{i // batch_size + 1:03d}{base.suffix}")
+            batches[out] = export_plan(part, "urls" if fmt == "idm" else fmt)
+            if fmt == "idm":
+                batches[out.with_name(out.name + ".csv")] = export_plan(part, "csv")
+        if any(path.exists() or path.is_symlink() for path in batches):
+            raise ValueError("Batch output already exists")
+        base.parent.mkdir(parents=True, exist_ok=True)
+        for path, data in batches.items():
+            with path.open("x", encoding="utf8", newline="") as fh:
+                fh.write(data)
+        return "\n".join(map(str, batches))
+    if fmt == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow(["url", "sha256", "size_bytes", "dest_path"])
+        for f in pending:
+            dest_text = _validate_path_text(f.dest_path)
+            if dest_text.lstrip().startswith(("=", "+", "-", "@")):
+                raise ValueError("Unsafe spreadsheet path")
+            writer.writerow(
+                [
+                    _validate_url(f.urls[0]),
+                    _validate_sha256(f.sha256) if f.sha256 else "",
+                    f.size_bytes,
+                    dest_text,
+                ]
+            )
+        content = buf.getvalue()
+    elif fmt in ("urls", "idm"):
         content = "\n".join(_validate_url(f.urls[0]) for f in pending)
     elif fmt == "opendap":
         dods_urls: list[str] = []
@@ -92,9 +140,9 @@ def export_plan(
             "_verify_sha256() {",
             '  local expected="$1" file="$2" actual=""',
             "  if command -v sha256sum >/dev/null 2>&1; then",
-            '    actual=$(sha256sum -- "$file" | awk \'{print $1}\')',
+            "    actual=$(sha256sum -- \"$file\" | awk '{print $1}')",
             "  elif command -v shasum >/dev/null 2>&1; then",
-            '    actual=$(shasum -a 256 -- "$file" | awk \'{print $1}\')',
+            "    actual=$(shasum -a 256 -- \"$file\" | awk '{print $1}')",
             "  else",
             '    echo "No sha256sum or shasum found" >&2; return 1',
             "  fi",

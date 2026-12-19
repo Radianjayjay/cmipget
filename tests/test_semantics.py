@@ -24,24 +24,15 @@ def test_parse_year_range() -> None:
 
 
 def test_parse_filename_years_and_overlap() -> None:
-    assert (
-        parse_filename_years(
-            "tas_tavg-h2m-hxy-u_mon_glb_g121_CanESM6-0-MR_historical_r2i1p1f1_190001-190912.nc"
-        )
-        == (1900, 1909)
-    )
-    assert (
-        parse_filename_years(
-            "huss_tpt-h2m-hxy-u_3hr_glb_g110_UKESM1-3-LL_esm-scen7-h-AQ_r1i1p1f1_202201010300-205001010000.nc"
-        )
-        == (2022, 2050)
-    )
-    assert (
-        parse_filename_years(
-            "tas_subhr_glb_g110_Model_hist_r1i1p1f1_20220101030000-20220102000000.nc"
-        )
-        == (2022, 2022)
-    )
+    assert parse_filename_years(
+        "tas_tavg-h2m-hxy-u_mon_glb_g121_CanESM6-0-MR_historical_r2i1p1f1_190001-190912.nc"
+    ) == (1900, 1909)
+    assert parse_filename_years(
+        "huss_tpt-h2m-hxy-u_3hr_glb_g110_UKESM1-3-LL_esm-scen7-h-AQ_r1i1p1f1_202201010300-205001010000.nc"
+    ) == (2022, 2050)
+    assert parse_filename_years(
+        "tas_subhr_glb_g110_Model_hist_r1i1p1f1_20220101030000-20220102000000.nc"
+    ) == (2022, 2022)
     assert parse_filename_years("orog_fx_CanESM5_historical_r1i1p1f1_gn.nc") is None
 
     assert file_overlaps_years((1900, 1909), (1905, 1920)) is True

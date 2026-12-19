@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -32,7 +34,7 @@ def default_jobs_dir() -> Path:
 
 
 def _job_dir(root: Path, job_id: str) -> Path:
-    if not _JOB_ID_RE.fullmatch(job_id):
+    if not _JOB_ID_RE.fullmatch(job_id) or (root / job_id).is_symlink():
         raise ValueError(f"Invalid job_id: {job_id!r}")
     root_resolved = root.resolve()
     jdir = (root_resolved / job_id).resolve()
@@ -51,6 +53,7 @@ def _atomic_write_json(path: Path, data: str, *, mode: int | None = None) -> Non
             suffix=".tmp",
             delete=False,
             mode="w",
+            newline="\n",
             encoding="utf-8",
         ) as fh:
             tmp_path = Path(fh.name)
@@ -137,8 +140,10 @@ def _reconcile_unlocked(job: JobRecord, job_file: Path) -> JobRecord:
     pid = job.pid if job.pid is not None else _read_worker_pid(jdir)
     if pid != job.pid:
         job = job.model_copy(update={"pid": pid})
-    if job.status in ("queued", "running") and pid is not None and not _is_worker_alive(
-        jdir, pid, job.job_id
+    if (
+        job.status in ("queued", "running", "paused")
+        and pid is not None
+        and not _is_worker_alive(jdir, pid, job.job_id)
     ):
         cancelled = (jdir / "cancel.flag").is_file()
         job = job.model_copy(
@@ -157,7 +162,7 @@ def _reconcile_unlocked(job: JobRecord, job_file: Path) -> JobRecord:
 
 
 def _reconcile_job(job: JobRecord, job_file: Path) -> JobRecord:
-    if job.status not in ("queued", "running"):
+    if job.status not in ("queued", "running", "paused"):
         return job
     jdir = job_file.parent
     pid = job.pid if job.pid is not None else _read_worker_pid(jdir)
@@ -173,6 +178,7 @@ def start_job(
     config: DownloadConfig | None = None,
     *,
     jobs_dir: str | Path | None = None,
+    approved_id: str | None = None,
 ) -> JobRecord:
     """Persist plan/config and launch a detached background download worker."""
     root = Path(jobs_dir).expanduser().resolve() if jobs_dir else default_jobs_dir()
@@ -182,6 +188,7 @@ def start_job(
     except OSError:
         pass
 
+    plan.check_coverage()
     job_id = uuid.uuid4().hex[:12]
     jdir = _job_dir(root, job_id)
     os.mkdir(jdir, 0o700)
@@ -207,6 +214,21 @@ def start_job(
     job = JobRecord(
         job_id=job_id,
         status="queued",
+        authorization=dict(
+            plan_sha256=hashlib.sha256(plan_path.read_bytes()).hexdigest(),
+            approved_id=approved_id,
+            config_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
+            requires_proxy=bool(raw_cfg.proxy),
+            files=plan.total_files,
+            bytes_to_download=plan.bytes_to_download,
+            max_total_gb=plan.max_total_gb,
+            started_at=now,
+        ),
+        handoff=dict(
+            status=f"CMIPGET_JOBS_DIR={shlex.quote(str(root))} cmipget jobs status {job_id} --json",
+            verify=f"cmipget verify {shlex.quote(plan.output_dir)} --json",
+            repair_preview=f"cmipget repair {shlex.quote(plan.output_dir)} --dry-run --json",
+        ),
         created_at=now,
         updated_at=now,
         pid=None,
@@ -220,6 +242,7 @@ def start_job(
     _atomic_write_json(job_file, job.model_dump_json(indent=2))
 
     child_env = os.environ.copy()
+    child_env["CMIPGET_JOBS_DIR"] = str(root)
     if raw_cfg.proxy:
         child_env["CMIPGET_WORKER_PROXY"] = raw_cfg.proxy
     else:
@@ -275,7 +298,7 @@ def list_jobs(*, jobs_dir: str | Path | None = None) -> list[JobRecord]:
         return []
     out: list[JobRecord] = []
     for child in root.iterdir():
-        if not child.is_dir() or not _JOB_ID_RE.fullmatch(child.name):
+        if child.is_symlink() or not child.is_dir() or not _JOB_ID_RE.fullmatch(child.name):
             continue
         job_file = child / "job.json"
         if job_file.is_file():
@@ -296,12 +319,12 @@ def cancel_job(job_id: str, *, jobs_dir: str | Path | None = None) -> JobRecord:
         raise FileNotFoundError(f"Job not found: {job_id}")
 
     with file_lock(jdir / ".job.lock"):
-        (jdir / "cancel.flag").write_text("1", encoding="utf-8")
         raw_job = JobRecord.model_validate_json(job_file.read_text(encoding="utf-8"))
         job = _reconcile_unlocked(raw_job, job_file)
         if job.status in ("completed", "completed_with_errors", "failed", "cancelled"):
             return job
 
+        (jdir / "cancel.flag").write_text("1", encoding="utf-8")
         pid = job.pid if job.pid is not None else _read_worker_pid(jdir)
         if pid and _is_worker_alive(jdir, pid, job.job_id):
             try:
@@ -331,3 +354,52 @@ def read_job_report(job_id: str, *, jobs_dir: str | Path | None = None) -> dict 
         if rp.is_file():
             return json.loads(rp.read_text(encoding="utf-8"))
     return None
+
+
+PRIORITIES = ("low", "normal", "high")
+
+
+def control(job_id: str, action: str, *, digest: str | None = None) -> JobRecord:
+    root = default_jobs_dir()
+    jdir = _job_dir(root, job_id)
+    job = get_job(job_id)
+    if digest is not None and (not digest or digest != job.authorization.get("plan_sha256")):
+        raise ValueError("Review the current plan before controlling this job")
+    if action == "cancel":
+        return cancel_job(job_id)
+    if action == "retry":
+        if job.status not in ("failed", "completed_with_errors", "cancelled"):
+            raise ValueError("Only failed or cancelled transfers can be retried")
+        if _is_worker_alive(jdir, job.pid, job_id):
+            raise ValueError("The previous worker is still stopping")
+        raw = (jdir / "plan.json").read_bytes()
+        cfg = (jdir / "config.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != job.authorization.get(
+            "plan_sha256"
+        ) or hashlib.sha256(cfg).hexdigest() != job.authorization.get("config_sha256"):
+            raise ValueError("Changed or legacy job. Review a fresh plan.")
+        config = DownloadConfig.model_validate_json(cfg)
+        if config.validate_cmd or job.authorization.get("requires_proxy"):
+            raise ValueError("Re-submit with the original external validator or proxy")
+        plan = DownloadPlan.model_validate_json(raw)
+        from cmipget.operations import validate
+
+        validate(plan)
+        return start_job(plan, config, approved_id=job.authorization.get("approved_id"))
+    with file_lock(jdir / ".job.lock"):
+        path = jdir / "job.json"
+        job = JobRecord.model_validate_json(path.read_bytes())
+        if job.status not in ("running", "queued", "paused"):
+            raise ValueError("Job is no longer active")
+        flag = jdir / "pause.flag"
+        if action == "pause":
+            flag.touch()
+        elif action == "resume":
+            flag.unlink(missing_ok=True)
+        elif action in PRIORITIES:
+            (jdir / "priority.flag").touch()
+            job = JobRecord.model_validate({**job.model_dump(), "priority": action})
+            _atomic_write_json(path, job.model_dump_json(indent=2))
+        else:
+            raise ValueError("Unknown action")
+    return job
