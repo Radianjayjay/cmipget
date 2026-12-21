@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, computed_field, field_validator
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 USER_AGENT = f"cmipget/{__version__}"
 
 Project = Literal["cmip7", "cmip6", "all"]
@@ -278,6 +278,7 @@ class DownloadConfig(BaseModel):
     recovery_rounds: int = Field(default=0, ge=0, le=12)
     verify_checksum: bool = True
     segmented: bool = False
+    rate_limit_kib: int = Field(default=0, ge=0, le=10**9)
     segment_min_bytes: int = Field(default=32 * 1024 * 1024, ge=1)
     segment_count: int = Field(default=4, ge=2, le=16)
     fallback_node_lookup: bool = True
@@ -404,6 +405,8 @@ class JobRecord(BaseModel):
     priority: Literal["low", "normal", "high"] = "normal"
     session_bytes: int = 0
     session_bps: float = 0
+    restarts: int = 0
+    waiting_for: str | None = None
 
 
 class CloudStoreRecord(BaseModel):

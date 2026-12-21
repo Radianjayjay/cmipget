@@ -4,26 +4,29 @@
 
 <p align="center">
 <a href="https://github.com/Radianjayjay/cmipget/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Radianjayjay/cmipget/actions/workflows/ci.yml/badge.svg"></a>
-<a href="https://pypi.org/project/cmipget/"><img alt="PyPI" src="https://img.shields.io/pypi/v/cmipget.svg"></a>
+<a href="https://pypi.org/project/cmipget/"><img alt="PyPI" src="https://img.shields.io/badge/PyPI-cmipget-blue.svg"></a>
 <a href="https://doi.org/10.5281/zenodo.24618867"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.24618867.svg"></a>
 <a href="https://pypi.org/project/cmipget/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/cmipget.svg"></a>
-<a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
+<a href="LICENSE"><img alt="License: MITNC" src="https://img.shields.io/badge/License-MITNC-blue.svg"></a>
 </p>
 
 <p align="center">
 <a href="README.md">English</a> ·
 <a href="https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html?lang=zh">项目介绍与实测</a> ·
-<a href="docs/user-guide_zh.md">使用手册</a> ·
-<a href="docs/agent-guide_zh.md">Agent & MCP</a> ·
-<a href="docs/prompts.md">提示词示例</a>
+<a href="docs/guides/user-guide_zh.md">使用手册</a> ·
+<a href="docs/agents/agent-guide_zh.md">Agent & MCP</a> ·
+<a href="docs/agents/prompts.md">提示词示例</a>
 </p>
 
 ## 快速开始
 
-**cmipget 0.1.2** · Python 3.10+。建议在虚拟环境中安装。`science` 提供 NetCDF 科学审计支持。
+**cmipget** · Python 3.10+。建议在虚拟环境中安装。`science` 提供 NetCDF 科学审计支持。
 
 ```bash
-python -m pip install "cmipget[science]==0.1.2"
+# 安装 PyPI 正式版
+python -m pip install "cmipget[science]"
+# 如需从源码安装，在项目根目录改用以下命令
+# python -m pip install ".[science]"
 cmipget --version
 cmipget dashboard ./cmip_data
 ```
@@ -54,7 +57,7 @@ cmipget plan approve PLAN_ID --json
 cmipget run PLAN_ID --json
 ```
 
-用返回的 `job_id` 替换 `JOB_ID`。等后台任务结束，再运行后两条命令。
+用 CLI 返回的 `job.job_id` 替换 `JOB_ID`。等后台任务结束，再运行后两条命令。
 
 ```bash
 cmipget jobs status JOB_ID --json
@@ -62,7 +65,7 @@ cmipget verify ./cmip_data --json
 cmipget audit ./cmip_data --scientific --json
 ```
 
-**实测记录**：在[一次真实 ESGF 测试](docs/production-validation-0.1.2.md)中，CMIP7 与 CMIP6 共 19 个文件通过 SHA-256 校验。暂停后复用了 21,853,360 字节，重复运行没有新增文件传输。
+**实测记录**：在[一次真实 ESGF 测试](docs/validation/)中，CMIP7 与 CMIP6 共 19 个文件通过 SHA-256 校验。暂停后复用了 21,853,360 字节，重复运行没有新增文件传输。
 
 <a id="ai"></a>
 ## 让 AI 助手使用 cmipget
@@ -95,20 +98,19 @@ print(plan.warnings, plan.notices, plan.hints)
 ## 更多用法
 
 - [CMIP7 与 CMIP6 对照](skills/cmipget-agent/references/cmip7-vs-cmip6.md)涵盖试验、变量表和 branding。CMIP6 指定模式与变量时，STAC 失败或零命中会补查 Solr。
-- [使用手册](docs/user-guide_zh.md)涵盖断点续传、镜像、共享目录复用、aria2c / IDM 导出和 Pangeo Zarr。云端导出需要 `cloud` 扩展。
-- [Agent 指南](docs/agent-guide_zh.md)说明任务交接、审批、异常处理和全部工具参数。
+- [使用手册](docs/guides/user-guide_zh.md)涵盖断点续传、镜像、共享目录复用、aria2c / IDM 导出和 Pangeo Zarr。云端导出需要 `cloud` 扩展。
+- [Agent 指南](docs/agents/agent-guide_zh.md)说明任务交接、审批、异常处理和全部工具参数。
 
 ## 引用
 
 如果在科研工作中使用了 `cmipget`，可按下面信息引用（详见 [CITATION.cff](CITATION.cff)）：
 
-> Ren, J. (2026). *cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader* (Version 0.1.2) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24618867
+> Ren, J. (2026). *cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader* [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24618867
 
 ```bibtex
 @software{cmipget,
   author    = {Ren, Jie},
   title     = {cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader},
-  version   = {0.1.2},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24618867},
@@ -126,4 +128,8 @@ print(plan.warnings, plan.notices, plan.hints)
 
 ## 开源协议
 
-MIT，详见 [LICENSE](LICENSE)。
+采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。第 2 条列明对 Anthropic 及相关方的限制和独立用户的权利。下载的气候数据仍适用其原有许可。
+
+## 开发与测试
+
+参阅[项目架构](docs/development/architecture.md)、[贡献指南](CONTRIBUTING.md)和[验收记录](docs/validation)。

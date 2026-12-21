@@ -4,10 +4,11 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from cmipget.cloud import CloudCatalogClient, materialize_cloud_store
-from cmipget.downloader import FileCompleteCallback, ProgressCallback, download_plan
-from cmipget.exporter import export_plan
-from cmipget.jobs import cancel_job, get_job, list_jobs, read_job_report, start_job
+from cmipget.discovery.cloud import CloudCatalogClient
+from cmipget.discovery.requirements import matrix, search_rows
+from cmipget.discovery.semantics import collect_semantic_hints, resolve_natural_terms
+from cmipget.discovery.stac import ESGFStacClient
+from cmipget.jobs.manager import cancel_job, get_job, list_jobs, read_job_report, start_job
 from cmipget.models import (
     AuditReport,
     CloudProvider,
@@ -27,17 +28,15 @@ from cmipget.models import (
     SingleProject,
     VerifyReport,
 )
-from cmipget.planner import adopt_directory, build_plan, verify_manifest
-from cmipget.postprocess import FileValidator, PostProcessor
-from cmipget.requirements import matrix, search_rows
-from cmipget.semantics import collect_semantic_hints, resolve_natural_terms
-from cmipget.sources import (
-    HostHealthTracker,
-    default_host_stats_path,
-    load_local_roots,
-    load_mirror_rules,
-)
-from cmipget.stac import ESGFStacClient
+from cmipget.output.exporter import export_plan
+from cmipget.output.postprocess import FileValidator, PostProcessor
+from cmipget.planning.planner import build_plan
+from cmipget.transfer.cloud import materialize_cloud_store
+from cmipget.transfer.common import FileCompleteCallback, ProgressCallback
+from cmipget.transfer.health import HostHealthTracker, default_host_stats_path
+from cmipget.transfer.mirrors import load_local_roots, load_mirror_rules
+from cmipget.transfer.scheduler import download_plan
+from cmipget.validation.verify import adopt_directory, verify_manifest
 
 
 class CMIPClient:

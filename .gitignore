@@ -31,3 +31,4 @@ Thumbs.db
 # Private operational notes and transfer artifacts
 /docs/cmipget-download-log.md
 *.part.*.seg
+/.artifacts/

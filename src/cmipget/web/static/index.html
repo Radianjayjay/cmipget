@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>cmipget · Workspace</title>
+    <link rel="stylesheet" href="/center.css" />
+    <script defer src="/center.js"></script>
+  </head>
+  <body>
+    <div class="sea" aria-hidden="true">
+      <svg viewBox="0 0 1440 440" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="tide" x2="1" y2=".23">
+            <stop stop-color="#38cbd8" />
+            <stop offset=".43" stop-color="#93e5ff" />
+            <stop offset=".8" stop-color="#79b4ff" />
+            <stop offset="1" stop-color="#8483ef" />
+          </linearGradient>
+          <linearGradient id="foam" x2="0" y2="1">
+            <stop stop-color="white" />
+            <stop offset=".28" stop-color="#d0faff" stop-opacity=".7" />
+            <stop offset="1" stop-color="#56a4f3" stop-opacity=".06" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#tide)" d="M0 65 Q330 375 792 211 C1060 116 1214 28 1440 113V440H0Z" />
+        <path fill="url(#foam)" d="M0 148 C500 19 724 402 1110 173Q1320 53 1440 144V440H0Z" />
+        <path fill="url(#foam)" d="M0 192C530 518 873 48 1440 267V440H0Z" />
+        <g fill="none" stroke="#fff" opacity=".72">
+          <path d="M400 205C935 363 1052 28 1440 104" />
+          <path d="M224 134C820 367 1045 86 1440 195" />
+          <path d="M650 316C1000 284 1200 34 1440 138" />
+        </g>
+      </svg>
+    </div>
+    <header>
+      <strong class="brand"
+        ><svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="10" fill="url(#brand)" />
+          <defs>
+            <linearGradient id="brand" x2=".6" y2="1">
+              <stop stop-color="#27d6e2" />
+              <stop offset="1" stop-color="#075acb" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M5 18Q10 13 16 18T27 18M5 23Q10 18 16 23T27 23M16 5V14M12 10L16 14L20 10"
+            stroke="white"
+            stroke-width="1.8"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+        >cmipget</strong
+      >
+      <nav id="menu"></nav>
+      <button id="language">English</button>
+    </header>
+    <main>
+      <div class="eyebrow"><small class="product-name">cmipget</small><span id="status" role="status">…</span></div>
+      <div id="heading" class="line">
+        <h1 id="title"></h1>
+        <button id="new" class="primary" data-en="+ New download">＋ 新建下载</button>
+      </div>
+      <div id="notice" role="alert"></div>
+      <div id="pending" role="status"></div>
+      <div id="metrics" class="metrics"></div>
+      <section id="queue" class="panel">
+        <div class="line">
+          <h2 data-en="Download jobs">下载任务</h2>
+          <button id="pauseAll" data-en="Pause all">全部暂停</button>
+          <button id="resumeAll" data-en="Resume all">全部继续</button>
+          <button id="snapshot" data-en="Export snapshot">导出传输快照</button>
+        </div>
+        <div class="scroll" id="jobs"></div>
+      </section>
+      <section id="speed" class="panel">
+        <div class="line">
+          <h2 data-en="Directory throughput">目录传输速度</h2>
+          <small data-en="Last 30 min · 10s average MB/s">最近 30 分钟 · 10 秒平均 MB/s</small>
+        </div>
+        <button id="applyLimits" data-en="Apply saved speed and concurrency to active jobs">将已保存的限速和并发应用到全部活动任务</button>
+        <div id="detail"></div>
+        <canvas id="chart" aria-label="MB/s"></canvas>
+        <nav id="tabs"></nav>
+        <div class="scroll" id="content"></div>
+      </section>
+      <form id="search" hidden class="panel">
+        <h2 data-en="Search ESGF">检索 ESGF 数据</h2>
+        <div class="field-summary" role="status"></div>
+        <div class="fields">
+          <label
+            ><span data-en="Project">项目</span
+            ><select name="project" required>
+              <option value="cmip7">CMIP7</option>
+              <option value="cmip6">CMIP6</option>
+            </select></label
+          >
+          <label
+            ><span data-en="Model">模式</span
+            ><input name="source_id" placeholder="ACCESS-ESM1-6" maxlength="180"
+          /></label>
+          <label
+            ><span data-en="Experiment">试验</span><input name="experiment_id" required value="historical"
+          /></label>
+          <label><span data-en="Variable">变量</span><input name="variable_id" required value="tas" /></label>
+          <label
+            ><span data-en="Frequency">频率</span><input name="frequency" value="mon" list="freq" /><datalist
+              id="freq"
+            >
+              <option>mon</option>
+              <option>day</option>
+              <option>yr</option>
+              <option>fx</option>
+            </datalist></label
+          >
+          <label><span data-en="Years">年份</span><input name="years" placeholder="2000-2014" /></label>
+          <label
+            ><span data-en="Member">成员</span><input name="variant_label" placeholder="r1i1p1f1"
+          /></label>
+          <label><span data-en="Grid">网格</span><input name="grid_label" placeholder="gn" /></label>
+          <label id="tableField"
+            ><span data-en="CMIP6 table">CMIP6 变量表</span><input name="table_id" placeholder="Amon"
+          /></label>
+          <label id="regionField"
+            ><span data-en="CMIP7 region">CMIP7 区域</span><input name="region" placeholder="glb"
+          /></label>
+          <label id="brandField"
+            ><span data-en="CMIP7 branding suffix">CMIP7 变量标识后缀</span
+            ><input name="branding_suffix" placeholder="tavg-h2m-hxy-u"
+          /></label>
+        </div>
+        <label
+          ><input type="checkbox" name="one_member" checked />
+          <span data-en="One member per model">每个模式选一个成员</span></label
+        >
+        <p
+          data-en="Use commas for multiple values. Search prepares a plan for up to 50 datasets. Review files and disk space before starting."
+        >
+          多个值用英文逗号分隔。检索最多返回 50 个数据集，只生成计划，请核对文件和磁盘空间后再启动。
+        </p>
+        <p class="path"></p>
+        <button class="primary" data-en="Search & review plan">检索并查看计划</button>
+      </form>
+      <section id="plan" hidden>
+        <div class="panel" id="review"></div>
+        <div class="panel scroll" id="files" hidden></div>
+      </section>
+      <section id="library" class="panel" hidden>
+        <label
+          ><span data-en="Data directory">数据目录</span>
+          <select id="dataset"></select
+        ></label>
+        <nav id="actions"></nav>
+        <div id="summary"></div>
+        <div class="scroll" id="results"></div>
+      </section>
+      <section id="settings" hidden>
+        <form id="options" class="panel">
+          <h2 data-en="Transfer defaults">传输默认设置</h2>
+          <p class="path"></p>
+          <div class="field-summary" role="status"></div>
+          <div class="fields">
+            <label
+              ><span data-en="Concurrent files">并发文件数</span
+              ><input required type="number" name="concurrency" min="1" max="32"
+            /></label>
+            <label><span data-en="Per job · KiB/s (0 = unlimited)">每任务限速 · KiB/s（0 不限）</span>
+              <input required type="number" name="rate_limit_kib" min="0" max="1000000000" />
+            </label>
+            <label
+              ><span data-en="Segments per file">每文件分段数</span
+              ><input required type="number" name="segment_count" min="2" max="16"
+            /></label>
+            <label
+              ><span data-en="Recovery rounds">恢复轮数</span
+              ><input required type="number" name="recovery_rounds" min="0" max="12"
+            /></label>
+            <label
+              ><input type="checkbox" name="segmented" />
+              <span data-en="Segmented transfers">分段下载</span></label
+            >
+            <label
+              ><input type="checkbox" name="keep_awake" />
+              <span data-en="Prevent sleep">防止休眠</span></label
+            >
+          </div>
+          <p data-en="Applies to future approved runs, including the CLI. Active jobs keep their settings.">
+            保存后用于后续获批计划，包括命令行启动的计划。运行中的任务不受影响。
+          </p>
+          <button class="primary" data-en="Save settings">保存设置</button>
+        </form>
+        <div class="panel">
+          <button id="doctor" data-en="Check disk and endpoints">检查磁盘与节点</button>
+          <p id="health"></p>
+          <div class="scroll" id="checks"></div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

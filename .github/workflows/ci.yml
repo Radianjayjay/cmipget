@@ -25,9 +25,14 @@ jobs:
           python -m pip install --upgrade pip build
           python -m build
           WHEEL=$(ls dist/cmipget-*.whl)
-          python -m pip install "${WHEEL}[dev]"
+          python -m pip install "${WHEEL}[dev,science]"
+          python -c "import netCDF4"
       - name: Lint with ruff
-        run: ruff check src tests
+        run: ruff check src tests scripts
+      - name: Check dashboard scripts
+        run: |
+          for asset in src/cmipget/web/static/js/*.js src/cmipget/web/static/js/views/*.js; do node --check "$asset"; done
+          python -c "from cmipget.web.server import static_assets; print(static_assets()['/center.js'][0])" | node --check
       - name: Run offline test suite
         run: pytest -v -m "not live"
       - name: Smoke test CLI and bundled skill

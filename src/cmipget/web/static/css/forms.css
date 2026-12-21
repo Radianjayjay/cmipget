@@ -1,0 +1,77 @@
+.field-summary {
+  font-size: 14px;
+  color: var(--muted);
+  margin: -6px 0 18px;
+  font-weight: 550;
+}
+.field-summary.invalid {
+  color: #ae261d;
+}
+.field {
+  min-width: 0;
+  border-radius: 16px;
+  padding: 12px 14px;
+  border: 1px solid #dbe5ed;
+  border-left: 4px solid #bac8d5;
+  background: #f8fafc;
+}
+.field > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--ink);
+}
+.field em,
+.field-state {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.45;
+  font-style: normal;
+}
+.field em {
+  color: #0056b8;
+  background: #e6f1fd;
+}
+.field-state {
+  margin-left: auto;
+  background: #e9eef3;
+  color: #536477;
+}
+input[type="checkbox"] ~ .field-state {
+  margin-left: 8px;
+}
+.field[data-state="empty"] input {
+  border: 1px dashed #a9b8c6;
+  background: #f0f4f8;
+}
+.field[data-state="filled"] {
+  border-color: #bde6d3;
+  border-left-color: #34bf77;
+  background: white;
+}
+.field[data-state="filled"] :is(input, select) {
+  border-color: #87cfae;
+  background: white;
+}
+.field[data-state="filled"] .field-state,
+.field-state[data-state="filled"] {
+  color: #096440;
+  background: #e0f7e9;
+}
+.field[data-state="error"] {
+  border-color: #ffb9b5;
+  border-left-color: #ed4139;
+  background: #fff4f3;
+}
+.field[data-state="error"] .field-state {
+  color: #a52119;
+  background: #ffdfdc;
+}
+.field[data-state="error"] input {
+  border-color: #eb827e;
+  background: white;
+}

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 from cmipget.client import CMIPClient
-from cmipget.cloud import CloudUnavailableError
-from cmipget.downloader import InsufficientDiskSpaceError, download_plan
-from cmipget.exporter import export_plan
+from cmipget.discovery.requirements import read_requirements
+from cmipget.jobs.recovery import diagnose, repair_plan
 from cmipget.models import (
     AmbiguityWarning,
     AssetSource,
@@ -36,8 +35,8 @@ from cmipget.models import (
     VerifyReport,
     __version__,
 )
-from cmipget.planner import adopt_directory, build_plan, reconcile, verify_manifest
-from cmipget.postprocess import (
+from cmipget.output.exporter import export_plan
+from cmipget.output.postprocess import (
     FileValidator,
     PostProcessor,
     SubsetUnavailableError,
@@ -45,10 +44,14 @@ from cmipget.postprocess import (
     make_command_validator,
     validate_netcdf_file,
 )
-from cmipget.recovery import diagnose, repair_plan
-from cmipget.requirements import read_requirements
-from cmipget.science import scientific_audit
-from cmipget.sources import MirrorRule, load_local_roots, load_mirror_rules
+from cmipget.planning.planner import build_plan
+from cmipget.transfer.cloud import CloudUnavailableError
+from cmipget.transfer.errors import InsufficientDiskSpaceError
+from cmipget.transfer.mirrors import MirrorRule, load_local_roots, load_mirror_rules
+from cmipget.transfer.scheduler import download_plan
+from cmipget.validation.reconcile import reconcile
+from cmipget.validation.science import scientific_audit
+from cmipget.validation.verify import adopt_directory, verify_manifest
 
 __all__ = [
     "diagnose",

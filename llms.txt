@@ -13,11 +13,11 @@
 
 - [README](README.md): Project overview, installation, quickstart commands, and copy-paste prompts.
 - [Chinese README](README_zh.md): Chinese overview and quickstart.
-- [Prompt templates](docs/prompts.md): Eight bilingual copy-paste prompt templates for researchers.
-- [User guide (EN)](docs/user-guide.md): Full CLI, SDK, layouts, mirrors, local pools, cloud Zarr, and FAQ reference.
-- [User guide (ZH)](docs/user-guide_zh.md): Chinese user reference.
-- [Agent and MCP guide (EN)](docs/agent-guide.md): MCP client setup, 19-tool table, `--json` statuses, and safety checks.
-- [Agent and MCP guide (ZH)](docs/agent-guide_zh.md): Chinese agent and MCP reference.
+- [Prompt templates](docs/agents/prompts.md): Eight bilingual copy-paste prompt templates for researchers.
+- [User guide (EN)](docs/guides/user-guide.md): Full CLI, SDK, layouts, mirrors, local pools, cloud Zarr, and FAQ reference.
+- [User guide (ZH)](docs/guides/user-guide_zh.md): Chinese user reference.
+- [Agent and MCP guide (EN)](docs/agents/agent-guide.md): MCP client setup, 19-tool table, `--json` statuses, and safety checks.
+- [Agent and MCP guide (ZH)](docs/agents/agent-guide_zh.md): Chinese agent and MCP reference.
 - [Agent skill](skills/cmipget-agent/SKILL.md): 5-step workflow for translating queries, checking live availability, planning sizes, downloading, and verifying SHA-256 digests.
 - [CMIP7 vs CMIP6 reference](skills/cmipget-agent/references/cmip7-vs-cmip6.md): Scenario, branding suffix, and variable ID table.
 - [AGENTS.md](AGENTS.md): Standing instructions for AI agents working in this repository.

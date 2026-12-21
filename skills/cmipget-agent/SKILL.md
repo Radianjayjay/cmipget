@@ -57,7 +57,7 @@ cmipget plan create -p cmip6 -m ACCESS-CM2 -e historical -t Amon -v tas \
 
 For a frozen plan, use the same host, user and `CMIPGET_JOBS_DIR`. Substitute the returned ID. After explicit approval, run `cmipget plan approve PLAN_ID --json` through the CLI. Add `--yes` only when the user accepted the flagged size. MCP cannot grant approval. With MCP alone, provide the approval command and wait for the approved plan.
 
-Use **one** of `run_approved_plan(plan_id)` or `cmipget run PLAN_ID --json`. Both return a job record with top-level `job_id`. Never substitute a new search for an approved selection. For an authorized fresh query, `download_datasets` runs in the foreground and `start_download_job` returns `job.job_id` on success. Use background execution for multi-GB transfers.
+Use **one** of `run_approved_plan(plan_id)` or `cmipget run PLAN_ID --json`. On success read top-level `job_id` from MCP. The CLI returns `status="started"` with the ID at `job.job_id`. If MCP returns `approval_required`, keep the returned `plan_id` and wait for explicit approval. Never substitute a new search for an approved selection. For an authorized fresh query, `download_datasets` runs in the foreground and `start_download_job` returns `job.job_id` on success. Use background execution for multi-GB transfers.
 
 - Read `job.authorization`, `runtime` and `handoff` before intervention. Use the current `job.authorization.plan_sha256` for `control_download_job` and `cancel_download_job`. Only change the requested job. Retry returns a new ID.
 - Report `session_bps` separately from accounted bytes. Let active retries finish. Never run two writers in one directory. Recheck repair size after hashing. Keep pending checks separate from verified files.

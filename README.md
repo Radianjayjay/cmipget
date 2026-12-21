@@ -4,26 +4,29 @@
 
 <p align="center">
 <a href="https://github.com/Radianjayjay/cmipget/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Radianjayjay/cmipget/actions/workflows/ci.yml/badge.svg"></a>
-<a href="https://pypi.org/project/cmipget/"><img alt="PyPI" src="https://img.shields.io/pypi/v/cmipget.svg"></a>
+<a href="https://pypi.org/project/cmipget/"><img alt="PyPI" src="https://img.shields.io/badge/PyPI-cmipget-blue.svg"></a>
 <a href="https://doi.org/10.5281/zenodo.24618867"><img alt="DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.24618867.svg"></a>
 <a href="https://pypi.org/project/cmipget/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/cmipget.svg"></a>
-<a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
+<a href="LICENSE"><img alt="License: MITNC" src="https://img.shields.io/badge/License-MITNC-blue.svg"></a>
 </p>
 
 <p align="center">
 <a href="README_zh.md">中文</a> ·
 <a href="https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html">Overview & benchmarks</a> ·
-<a href="docs/user-guide.md">User guide</a> ·
-<a href="docs/agent-guide.md">Agent & MCP</a> ·
-<a href="docs/prompts.md">Example prompts</a>
+<a href="docs/guides/user-guide.md">User guide</a> ·
+<a href="docs/agents/agent-guide.md">Agent & MCP</a> ·
+<a href="docs/agents/prompts.md">Example prompts</a>
 </p>
 
 ## Quick start
 
-**cmipget 0.1.2** · Python 3.10+. Use a virtual environment. The `science` extra enables NetCDF audits.
+**cmipget** · Python 3.10+. Use a virtual environment. The `science` extra enables NetCDF audits.
 
 ```bash
-python -m pip install "cmipget[science]==0.1.2"
+# Install the published release
+python -m pip install "cmipget[science]"
+# To install from source, run the following at the repository root instead
+# python -m pip install ".[science]"
 cmipget --version
 cmipget dashboard ./cmip_data
 ```
@@ -54,7 +57,7 @@ cmipget plan approve PLAN_ID --json
 cmipget run PLAN_ID --json
 ```
 
-Replace `JOB_ID` with the returned `job_id`. Wait for the worker to finish before running the last two commands.
+Replace `JOB_ID` with `job.job_id` from the CLI response. Wait for the worker to finish before running the last two commands.
 
 ```bash
 cmipget jobs status JOB_ID --json
@@ -62,7 +65,7 @@ cmipget verify ./cmip_data --json
 cmipget audit ./cmip_data --scientific --json
 ```
 
-In a [live ESGF validation run](docs/production-validation-0.1.2.md), all 19 CMIP7 and CMIP6 files passed SHA-256 checks. Resume reused 21,853,360 bytes. A repeat run transferred zero additional file bytes.
+In a [live ESGF validation run](docs/validation/), all 19 CMIP7 and CMIP6 files passed SHA-256 checks. Resume reused 21,853,360 bytes. A repeat run transferred zero additional file bytes.
 
 <a id="ai"></a>
 ## Use an AI assistant
@@ -95,20 +98,19 @@ print(plan.warnings, plan.notices, plan.hints)
 ## Further reading
 
 - [CMIP7 and CMIP6 identifiers](skills/cmipget-agent/references/cmip7-vs-cmip6.md) covers experiments, tables and branding. CMIP6 queries with a model and variable fall back to Solr when STAC fails or returns no matches.
-- The [user guide](docs/user-guide.md) covers resume, mirrors, shared storage, aria2c / IDM exports and Pangeo Zarr. Cloud export requires the `cloud` extra.
-- The [agent guide](docs/agent-guide.md) covers job handoff, approval, errors and tool parameters.
+- The [user guide](docs/guides/user-guide.md) covers resume, mirrors, shared storage, aria2c / IDM exports and Pangeo Zarr. Cloud export requires the `cloud` extra.
+- The [agent guide](docs/agents/agent-guide.md) covers job handoff, approval, errors and tool parameters.
 
 ## Citation
 
 If you use `cmipget` in research, please cite this software (metadata in [CITATION.cff](CITATION.cff)):
 
-> Ren, J. (2026). *cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader* (Version 0.1.2) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24618867
+> Ren, J. (2026). *cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader* [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24618867
 
 ```bibtex
 @software{cmipget,
   author    = {Ren, Jie},
   title     = {cmipget: Agent-ready CMIP7 and CMIP6 climate model data downloader},
-  version   = {0.1.2},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24618867},
@@ -126,4 +128,8 @@ Jie Ren, South China Sea Institute of Oceanology, Chinese Academy of Sciences / 
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic and related parties and describes the rights of independent users. Downloaded climate data retains its own license.
+
+## Development
+
+See the [architecture map](docs/development/architecture.md), [contribution guide](CONTRIBUTING.md) and [validation records](docs/validation).

@@ -1,0 +1,9 @@
+:root {
+  --ink: #10273e;
+  --muted: #40566e;
+  --blue: #0764cf;
+  --pale: #edf5fc;
+  --line: #dbe8f4;
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --edge: inset 0 1px 0 #fff, 0 1px 3px #153c6410, 0 10px 32px -20px #16456e38;
+}

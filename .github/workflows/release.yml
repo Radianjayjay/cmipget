@@ -45,7 +45,8 @@ jobs:
       - name: Verify built wheel
         run: |
           WHEEL=$(ls dist/cmipget-*.whl)
-          python -m pip install "${WHEEL}[dev]"
+          python -m pip install "${WHEEL}[dev,science]"
+          python -c "import netCDF4"
           python - <<'PY'
           import tomllib, cmipget
           py_ver = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]

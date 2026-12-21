@@ -104,7 +104,7 @@ footer small{display:block;margin-top:18px;color:#56657c;font-size:12px}
 <body id="top">
 <header class="wrap">
 <a href="#top" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#134fda"/><path d="M5 20Q10 16 16 20T27 20M8 25Q12 22 16 24T24 25M16 5v10m-5-5 5 5 5-5" fill="none" stroke="white" stroke-width="2"/></svg>cmipget</a>
-<nav><a href="#quickstart"><span class="en">Start here</span><span class="zh">快速上手</span></a><a href="#replay"><span class="en">Field notes</span><span class="zh">下载记录</span></a><a href="#bench"><span class="en">Benchmarks</span><span class="zh">测速</span></a><a id="guide" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide.md"><span class="en">Docs</span><span class="zh">使用手册</span> ↗</a></nav>
+<nav><a href="#quickstart"><span class="en">Start here</span><span class="zh">快速上手</span></a><a href="#replay"><span class="en">Field notes</span><span class="zh">下载记录</span></a><a href="#bench"><span class="en">Benchmarks</span><span class="zh">测速</span></a><a id="guide" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/guides/user-guide.md"><span class="en">Docs</span><span class="zh">使用手册</span> ↗</a></nav>
 <div class="links"><button id="lang"><span class="en">中文</span><span class="zh">English</span></button><a href="https://github.com/Radianjayjay/cmipget">GitHub ↗</a></div>
 </header>
 <main>
@@ -145,9 +145,9 @@ footer small{display:block;margin-top:18px;color:#56657c;font-size:12px}
 <pre id="code"></pre><div class="row"><span id="hint"></span><button class="copy" id="copy"><span class="en">Copy</span><span class="zh">复制</span></button></div></div>
 </div>
 <div class="steps" id="engine">
-<article><h3><span class="en">Choose a member</span><span class="zh">选哪个成员？</span></h3><p><span class="en">A model may have several runs of the same experiment. Check the member and grid before comparing it with a future scenario.</span><span class="zh">同一个模式可能把历史试验跑了很多次。要接着分析未来情景，先核对两边的成员编号和网格。</span></p><a class="more" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/prompts.md"><span class="en">Sample requests</span><span class="zh">看看提问示例</span> ↗</a></article>
+<article><h3><span class="en">Choose a member</span><span class="zh">选哪个成员？</span></h3><p><span class="en">A model may have several runs of the same experiment. Check the member and grid before comparing it with a future scenario.</span><span class="zh">同一个模式可能把历史试验跑了很多次。要接着分析未来情景，先核对两边的成员编号和网格。</span></p><a class="more" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agents/prompts.md"><span class="en">Sample requests</span><span class="zh">看看提问示例</span> ↗</a></article>
 <article><h3><span class="en">Leave it running</span><span class="zh">关掉终端还能下吗？</span></h3><p><span class="en">Add --background to the download command. You can close the terminal and check the job later with cmipget jobs list.</span><span class="zh">下载命令加上 --background 就能在后台运行。下次登录服务器，用 cmipget jobs list 查看进度。</span></p><a class="more" href="#replay"><span class="en">See a real run</span><span class="zh">看一次实际下载</span> ↓</a></article>
-<article id="outputs"><h3><span class="en">Check what arrived</span><span class="zh">文件下全了吗？</span></h3><p><span class="en">Run cmipget verify ./data to check files against the manifest. A matching checksum alone won’t tell you whether an entire year is missing.</span><span class="zh">用 cmipget verify ./data 对照清单检查文件。即使每个文件的校验值都对，也要看看时间轴中间有没有少一年。</span></p><a class="more" href="https://github.com/Radianjayjay/cmipget/blob/main/CHANGELOG.md"><span class="en">Changes in 0.1.2</span><span class="zh">查看 0.1.2 的改动</span> ↗</a></article>
+<article id="outputs"><h3><span class="en">Check what arrived</span><span class="zh">文件下全了吗？</span></h3><p><span class="en">Run cmipget verify ./data to check files against the manifest. A matching checksum alone won’t tell you whether an entire year is missing.</span><span class="zh">用 cmipget verify ./data 对照清单检查文件。即使每个文件的校验值都对，也要看看时间轴中间有没有少一年。</span></p><a class="more" href="https://github.com/Radianjayjay/cmipget/blob/main/CHANGELOG.md"><span class="en">Changelog</span><span class="zh">查看更新记录</span> ↗</a></article>
 </div>
 </section>
 <section class="dark" id="replay"><div class="wrap split">
@@ -160,7 +160,7 @@ footer small{display:block;margin-top:18px;color:#56657c;font-size:12px}
 <input type="range" min="0" max="5" value="0" id="stage">
 <div class="row"><small>12/08</small><small>12/15</small></div>
 <div class="date" id="stage-date"></div><p id="detail"></p>
-<small><span class="en">Nov 23 – Dec 15, 2026 · 1.838 TB · Before 0.1.1</span><span class="zh">2026 年 11 月 23 日至 12 月 15 日 · 1.838 TB · 0.1.1 开发前的记录</span></small>
+<small><span class="en">Nov 23 – Dec 15, 2026 · 1.838 TB</span><span class="zh">2026 年 11 月 23 日至 12 月 15 日 · 1.838 TB</span></small>
 </div>
 <div><div class="legend"><span class="en">Verified / expected files · orange marks gaps</span><span class="zh">已验收 / 计划文件数 · 橙色表示还有缺口</span></div><div id="matrix"></div></div>
 </div></section>
@@ -175,7 +175,7 @@ footer small{display:block;margin-top:18px;color:#56657c;font-size:12px}
 <b>24</b><div><i style="width:100%"></i></div><span>0.60 · 17/24</span></div>
 </section>
 </main>
-<footer id="compat" class="wrap"><div class="row"><strong>cmipget · MIT</strong><div class="links"><a id="manual" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/user-guide.md"><span class="en">User guide</span><span class="zh">使用手册</span></a><a id="agent" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agent-guide.md"><span class="en">Agent guide</span><span class="zh">助手配置</span></a><a href="https://pypi.org/project/cmipget/">PyPI ↗</a><a href="https://doi.org/10.5281/zenodo.24618867">Zenodo ↗</a></div></div>
+<footer id="compat" class="wrap"><div class="row"><strong>cmipget · MITNC</strong><div class="links"><a id="manual" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/guides/user-guide.md"><span class="en">User guide</span><span class="zh">使用手册</span></a><a id="agent" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agents/agent-guide.md"><span class="en">Agent guide</span><span class="zh">助手配置</span></a><a href="https://pypi.org/project/cmipget/">PyPI ↗</a><a href="https://doi.org/10.5281/zenodo.24618867">Zenodo ↗</a></div></div>
 <small>© 2026 Jie Ren · <span class="en">Coastlines from</span><span class="zh">海岸线数据来自</span> <a href="https://www.naturalearthdata.com/">Natural Earth</a> · 1:110m</small></footer>
 <div id="feedback" role="status"></div>
 <script>
@@ -218,7 +218,7 @@ function example(){
 function language(){
   document.documentElement.lang=zh?'zh-CN':'en';
   document.title=zh?'cmipget · 下载 CMIP6 和 CMIP7 数据':'cmipget · CMIP6 & CMIP7 downloads';
-  for(const id of ['guide','manual','agent']) $(id).href='https://github.com/Radianjayjay/cmipget/blob/main/docs/'+(id==='agent'?'agent':'user')+'-guide'+(zh?'_zh':'')+'.md';
+  for(const id of ['guide','manual','agent']) $(id).href='https://github.com/Radianjayjay/cmipget/blob/main/docs/'+(id==='agent'?'agents/agent':'guides/user')+'-guide'+(zh?'_zh':'')+'.md';
   example();replay();
 }
 $('lang').onclick=()=>{

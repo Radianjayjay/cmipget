@@ -2,6 +2,28 @@
 
 All notable changes to `cmipget` will be documented in this file.
 
+## [0.1.3] - 2026-12-21
+
+- Change the project license from MIT to [MITNC-1.0](LICENSE) using the [MIT + NO CLAUDE template](https://github.com/the-shop/mitnc).
+- Protect existing checksums and provenance during adoption, retain same-name files by path, and serialize output writers.
+- Check requested year ranges and refresh free space for approved jobs. Batch file notifications after manifest writes and run science checks in CI and release verification.
+
+- Separate scheduling, mirror selection, range requests, worker lifecycle and Solr parsing. Keep package versions in machine-readable metadata and omit them from the README and HTML views.
+- Recalculate transfer limits and notices after local adoption or repair. Retry conditional ranges once after validator changes when the merged file has a trusted SHA-256. Restrict segment cleanup to byte-range filenames.
+- Add Solr search to CLI and MCP exports. Write private executable wget batches and document the CLI and MCP job ID fields.
+
+- Prevent unverified wget resumes, report oversized THREDDS catalogs and expose approval reasons in the dashboard. MCP returns the pending plan ID when approval is missing.
+- Add optional job digest checks to CLI controls. Use `--json` for scripted doctor, reconcile and job control output. MCP config supports compact JSON.
+
+- Organize discovery, planning, transfers, jobs, validation and output into packages. Keep the public Python exports and CLI, MCP, dashboard and worker entry points. See the [architecture map](docs/development/architecture.md).
+
+- Retain server retry deadlines across restarts, keep ready files moving during backoff, and resume interrupted merges from intact segments. Keep runtime limits on manual retry and distinguish folder reports from approved plan coverage.
+- Supervise background workers, preserve partial files on low disk space and distinguish retry waits from active transfers.
+- Bound scheduled file tasks, adjust host concurrency from observed speeds and share a bandwidth cap across a job's streams. Use SQLite WAL for private progress queues on recognized local Linux filesystems.
+- Add bulk controls, active range progress, per-host throughput and health, paged files and grouped errors to the bilingual dashboard.
+- Compare NetCDF identities and non-time dimensions. Export plan coverage and dataset identifiers in acquisition reports, with JSON and CSV formats.
+- Exercise worker termination in the Linux soak test. See the [validation record](docs/validation/production-validation-0.1.3.md) for completed checks and remaining work.
+
 ## [0.1.2] - 2026-12-19
 
 - Prevent concurrent transfers to the same output across job stores. Recheck shared files during repair.
