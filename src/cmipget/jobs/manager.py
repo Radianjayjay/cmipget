@@ -11,6 +11,7 @@ import sys
 import threading
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -157,6 +158,29 @@ def _reconcile_job(job: JobRecord, job_file: Path) -> JobRecord:
         return _reconcile_unlocked(latest, job_file)
 
 
+def _dataset_label(plan: DownloadPlan) -> str:
+    def summarize(field: str) -> str:
+        values = getattr(plan.query, field)
+        if not values:
+            values = []
+            for file in plan.files:
+                value = getattr(file, field)
+                if value and value not in values:
+                    values.append(value)
+                    if len(values) > 3:
+                        break
+        return ", ".join(values[:3]) + (" …" if len(values) > 3 else "")
+
+    parts = [
+        plan.query.project.upper(),
+        summarize("source_id"),
+        summarize("experiment_id"),
+        summarize("variable_id"),
+        plan.query.years,
+    ]
+    return " · ".join(part for part in parts if part)
+
+
 def start_job(
     plan: DownloadPlan,
     config: DownloadConfig | None = None,
@@ -228,6 +252,8 @@ def start_job(
         output_dir=plan.output_dir,
         total_files=plan.total_files,
         skipped_files=plan.files_skipped,
+        dataset_label=_dataset_label(plan),
+        size_known=all(f.size_bytes is not None for f in plan.files),
         total_bytes=plan.total_bytes,
         plan_path=str(plan_path),
         report_path=str(report_path),
@@ -285,7 +311,12 @@ def get_job(job_id: str, *, jobs_dir: str | Path | None = None) -> JobRecord:
     return _reconcile_job(job, job_file)
 
 
-def list_jobs(*, jobs_dir: str | Path | None = None) -> list[JobRecord]:
+@lru_cache(maxsize=1024)
+def _cached_record(path: Path, stamp: tuple) -> JobRecord:
+    return JobRecord.model_validate_json(path.read_bytes())
+
+
+def list_jobs(*, jobs_dir: str | Path | None = None, cached: bool = False) -> list[JobRecord]:
     root = Path(jobs_dir).expanduser().resolve() if jobs_dir else default_jobs_dir()
     if not root.is_dir():
         return []
@@ -296,7 +327,13 @@ def list_jobs(*, jobs_dir: str | Path | None = None) -> list[JobRecord]:
         job_file = child / "job.json"
         if job_file.is_file():
             try:
-                job = JobRecord.model_validate_json(job_file.read_text(encoding="utf-8"))
+                if cached:
+                    st = job_file.stat()
+                    job = _cached_record(
+                        job_file, (st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+                    ).model_copy()
+                else:
+                    job = JobRecord.model_validate_json(job_file.read_bytes())
                 out.append(_reconcile_job(job, job_file))
             except Exception:
                 continue

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -10,9 +11,10 @@ from threading import Lock
 
 from cmipget import operations
 from cmipget.client import CMIPClient
+from cmipget.core.space import _free_disk_bytes
 from cmipget.jobs.journal import _open, journal_path
 from cmipget.jobs.manager import get_job, list_jobs
-from cmipget.jobs.recovery import diagnose
+from cmipget.jobs.recovery import _diagnose, diagnose
 from cmipget.models import DownloadConfig, Query, __version__
 from cmipget.output.report import render_report, report
 from cmipget.planning.approval import refresh_space, transfer_blocker
@@ -44,14 +46,45 @@ def replay(root: Path, offset: int):
     return events, offset
 
 
-def snapshot(scope: Path | None, job_id: str, offset: int):
-    jobs = [j for j in list_jobs() if scope is None or Path(j.output_dir).resolve() == scope]
+def _stamp(path):
+    try:
+        st = path.stat()
+        return st.st_ino, st.st_size, st.st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
+def snapshot(
+    scope: Path | None,
+    job_id: str,
+    offset: int,
+    page: int | None = None,
+    revision: str = "",
+    *,
+    summary=False,
+    home=False,
+    advanced=True,
+):
+    jobs = [
+        j for j in list_jobs(cached=True) if scope is None or Path(j.output_dir).resolve() == scope
+    ]
     root = scope
     if job_id:
         job = next((j for j in jobs if j.job_id == job_id), None)
         if not job:
             raise ValueError("Job outside dashboard scope")
         root = Path(job.output_dir)
+    totals = None
+    if home:
+        active = sum(j.status in ("queued", "paused", "running") for j in jobs)
+        done = sum(j.status == "completed" for j in jobs)
+        totals = dict(
+            active=active,
+            done=done,
+            issues=len(jobs) - active - done,
+            rate=sum(j.session_bps for j in jobs if j.status == "running"),
+        )
+        jobs = jobs[:5]
     result = dict(
         jobs=[j.model_dump(mode="json", exclude={"plan_path", "report_path"}) for j in jobs],
         events=[],
@@ -59,14 +92,52 @@ def snapshot(scope: Path | None, job_id: str, offset: int):
         history=[],
         data=None,
     )
+    if home:
+        result["totals"] = totals
+    if summary or home:
+        root = None
+    if page is not None:
+        stamps = []
+        if root:
+            db_path = journal_path(root)
+            stamps = [
+                _stamp(p)
+                for p in (
+                    db_path,
+                    Path(str(db_path) + "-wal"),
+                    db_path.with_name("events.jsonl"),
+                    default_host_stats_path(),
+                )
+            ]
+        # Expire even unchanged snapshots to age out stalled streams and chart history.
+        key = (
+            summary,
+            totals,
+            advanced,
+            job_id,
+            page,
+            result["jobs"],
+            stamps,
+            int(time.time() // 30),
+        )
+        token = hashlib.blake2s(repr(key).encode(), digest_size=12).hexdigest()
+        if revision == token and (
+            not advanced or not root or not stamps[2] or stamps[2][1] == offset
+        ):
+            return {"unchanged": True}
+        result["revision"] = token
     if root and journal_path(root).is_file():
-        data = diagnose(root)
+        data = _diagnose(root, page, advanced=advanced)
         result["data"] = data
-        tracker = HostHealthTracker(persist_path=default_host_stats_path())
-        tracker.load()
-        hosts = {x["host"] for x in data["streams"] + data["files"] if x["host"]}
-        data["hosts"] = tracker.evaluate([f"https://{h}/" for h in sorted(hosts)])
-        result["events"], result["offset"] = replay(root, offset)
+        if advanced:
+            tracker = HostHealthTracker(persist_path=default_host_stats_path())
+            tracker.load()
+            hosts = {x["host"] for x in data["streams"] + data["files"] if x["host"]}
+            hosts.update(data.get("host_counts", {}))
+            data["hosts"] = tracker.evaluate([f"https://{h}/" for h in sorted(hosts)])
+            result["events"], result["offset"] = replay(root, offset)
+        else:
+            result["offset"] = offset
         with _open(root) as db:
             result["history"] = [
                 list(r)
@@ -114,6 +185,8 @@ def make_workspace(scope: Path | None):
         action = payload.get("action")
         if not isinstance(action, str):
             raise ValueError("Expected an action")
+        if action == "space":
+            return dict(free_bytes=_free_disk_bytes(output))
         if action == "settings":
             config = operations.settings()
             values = payload.get("values")
@@ -125,7 +198,10 @@ def make_workspace(scope: Path | None):
                 )
                 operations.save_settings(config)
             return dict(
-                output=str(output), version=__version__, values=config.model_dump(include=options)
+                output=str(output),
+                free_bytes=_free_disk_bytes(output),
+                version=__version__,
+                values=config.model_dump(include=options),
             )
         if action == "plan":
             fields = {

@@ -2,6 +2,7 @@
 
 import ast
 import re
+import runpy
 from graphlib import TopologicalSorter
 from pathlib import Path
 
@@ -84,3 +85,13 @@ def test_html_keeps_dataset_version_and_json_keeps_package_version():
     page = render_report(data, "html")
     assert "9.8.7" not in page and "v20261201" in page
     assert "9.8.7" in render_report(data, "json")
+
+
+def test_download_preview_is_standalone():
+    page = (ROOT / "docs/download_preview.html").read_text(encoding="utf8")
+    assert not re.search(r"<(?:script|link)\b[^>]*\b(?:src|href)=", page, re.I)
+    assert '<svg width="32" height="32"' in page
+    build = runpy.run_path(str(ROOT / "scripts/maintenance/sync_preview.py"))["build"]
+    assert page == build(), "Run python scripts/maintenance/sync_preview.py"
+    assert 'id="menu"' in page and '"首页"' in page
+    assert "X-Cmipget-Key" not in page and "fetch(" not in page

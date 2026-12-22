@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import sys
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -116,6 +118,8 @@ async def _stream_to_file(
     on_reset: Callable[[], None] | None = None,
     response_headers_out: dict[str, str] | None = None,
     on_bytes: Callable[[int], None] | None = None,
+    position: int | None = None,
+    checkpoint: Callable[[int], None] | None = None,
 ) -> tuple[int, int]:
     """Stream an HTTP response to target_path with stall detection. Returns (status, written)."""
     _assert_not_symlink(target_path)
@@ -170,13 +174,41 @@ async def _stream_to_file(
         win_bytes = 0
         sample_start = win_start
         sampled = 0
-        fh = target_path.open(mode)
+        fh = target_path.open("r+b" if position is not None else mode)
+        pending: list[bytes] = []
+        buffered = 0
+        last_checkpoint = 0
+
+        def write(data):
+            nonlocal last_checkpoint
+            if fh.write(data) != len(data):
+                raise OSError("Short write")
+            if checkpoint and written - last_checkpoint >= 4 * 1024**2:
+                fh.flush()
+                checkpoint(written)
+                last_checkpoint = written
+
+        async def drain():
+            nonlocal buffered
+            if not pending:
+                return
+            data = pending[0] if len(pending) == 1 else b"".join(pending)
+            pending.clear()
+            buffered = 0
+            await _write_thread(write, data)
+
         try:
+            if position is not None:
+                fh.seek(position)
             # Don't mistake a partially filled buffer for an idle connection.
             chunk_iter = resp.aiter_bytes()
             while True:
                 try:
-                    chunk = await asyncio.wait_for(anext(chunk_iter), timeout=stall_seconds)
+                    if sys.version_info >= (3, 11):
+                        async with asyncio.timeout(stall_seconds):
+                            chunk = await anext(chunk_iter)
+                    else:
+                        chunk = await asyncio.wait_for(anext(chunk_iter), timeout=stall_seconds)
                 except StopAsyncIteration:
                     break
                 except asyncio.TimeoutError as exc:
@@ -196,14 +228,18 @@ async def _stream_to_file(
                     before = time.monotonic()
                     await pacer.consume(n)
                     win_start += time.monotonic() - before
-                await _write_thread(fh.write, chunk)
+                pending.append(chunk)
+                buffered += n
                 written += n
                 win_bytes += n
                 if on_bytes is not None:
                     on_bytes(n)
 
                 now = time.monotonic()
-                if stream and ctx and (now - sample_start >= 1 or sampled == 0):
+                sample = stream and ctx and (now - sample_start >= 1 or sampled == 0)
+                if buffered >= 256 * 1024 or len(pending) >= 64 or sample:
+                    await drain()
+                if stream and ctx and sample:
                     await _write_thread(fh.flush)
                     rate = (written - sampled) / max(now - sample_start, 0.001)
                     with ctx[1].db:
@@ -229,7 +265,13 @@ async def _stream_to_file(
                     win_start = now
                     win_bytes = 0
         finally:
-            fh.close()
+            try:
+                await drain()
+                if checkpoint:
+                    await _write_thread(fh.flush)
+                    checkpoint(fh.tell() - (position or 0))
+            finally:
+                fh.close()
         return resp.status_code, written
 
 
@@ -251,6 +293,21 @@ def _quarantine(part: Path, reason: str) -> None:
     part.rename(target / "payload.bad")
     if ctx:
         journal.event(item, "QUARANTINED", reason=reason, evidence=target.name)
+
+
+async def _disk_digest(path: Path, cancel_event: asyncio.Event | None) -> str:
+    stop = threading.Event()
+
+    def read():
+        return compute_sha256(
+            path, cancelled=lambda: stop.is_set() or bool(cancel_event and cancel_event.is_set())
+        )
+
+    try:
+        return await _write_thread(read, stop=stop)
+    except asyncio.CancelledError:
+        _check_cancel(cancel_event)
+        raise
 
 
 async def _download_single(
@@ -283,7 +340,7 @@ async def _download_single(
             if (
                 not config.verify_checksum
                 or not expected_sha
-                or await asyncio.to_thread(compute_sha256, part) == expected_sha
+                or await _disk_digest(part, cancel_event) == expected_sha
             ):
                 if set_bucket is not None:
                     set_bucket(bkey, existing)
@@ -367,7 +424,7 @@ async def _download_single(
         raise RuntimeError(f"Size mismatch: got {actual_size} bytes, expected {expected_size}")
 
     if config.verify_checksum and expected_sha:
-        actual_sha = await asyncio.to_thread(compute_sha256, part)
+        actual_sha = await _disk_digest(part, cancel_event)
         if actual_sha != expected_sha:
             _quarantine(part, f"SHA-256 mismatch: {actual_sha}")
             raise _ChecksumError(f"SHA-256 mismatch: got {actual_sha}, expected {expected_sha}")

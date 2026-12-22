@@ -1,4 +1,4 @@
-const english = sessionStorage.getItem("lang") === "en";
+const english = (document.documentElement.dataset.language || sessionStorage.getItem("lang")) === "en";
 const tr = (zh, en) => (english ? en : zh);
 const words = {
   文件: "Files",

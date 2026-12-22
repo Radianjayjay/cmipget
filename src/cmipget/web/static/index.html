@@ -35,7 +35,7 @@
     </div>
     <header>
       <strong class="brand"
-        ><svg viewBox="0 0 32 32" aria-hidden="true">
+        ><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
           <rect width="32" height="32" rx="10" fill="url(#brand)" />
           <defs>
             <linearGradient id="brand" x2=".6" y2="1">
@@ -57,36 +57,72 @@
       <button id="language">English</button>
     </header>
     <main>
-      <div class="eyebrow"><small class="product-name">cmipget</small><span id="status" role="status">…</span></div>
+      <div class="eyebrow">
+        <small class="product-name">cmipget</small><span id="status" role="status">…</span>
+      </div>
       <div id="heading" class="line">
         <h1 id="title"></h1>
         <button id="new" class="primary" data-en="+ New download">＋ 新建下载</button>
       </div>
       <div id="notice" role="alert"></div>
       <div id="pending" role="status"></div>
-      <div id="metrics" class="metrics"></div>
-      <section id="queue" class="panel">
-        <div class="line">
-          <h2 data-en="Download jobs">下载任务</h2>
-          <button id="pauseAll" data-en="Pause all">全部暂停</button>
-          <button id="resumeAll" data-en="Resume all">全部继续</button>
-          <button id="snapshot" data-en="Export snapshot">导出传输快照</button>
+      <section id="welcome" hidden>
+        <div id="metrics" class="metrics"></div>
+        <div class="panel line" id="storage">
+          <div><small data-en="Download directory">下载目录</small><strong id="location"></strong></div>
+          <b id="space"></b>
         </div>
-        <div class="scroll" id="jobs"></div>
       </section>
-      <section id="speed" class="panel">
+      <nav id="tools" hidden></nav>
+      <nav id="steps" hidden>
+        <button id="stepSearch" data-en="1  Choose data">1　选择数据</button>
+        <button id="stepPlan" data-en="2  Review files">2　核对清单</button>
+        <span data-en="3  Start download">3　启动下载</span>
+      </nav>
+      <section id="queue" class="panel" hidden>
         <div class="line">
-          <h2 data-en="Directory throughput">目录传输速度</h2>
-          <small data-en="Last 30 min · 10s average MB/s">最近 30 分钟 · 10 秒平均 MB/s</small>
+          <h2 id="listTitle"></h2>
+          <nav id="bulk">
+            <button id="pauseAll" data-en="Pause all">全部暂停</button>
+            <button id="resumeAll" data-en="Resume all">全部继续</button>
+          </nav>
         </div>
-        <button id="applyLimits" data-en="Apply saved speed and concurrency to active jobs">将已保存的限速和并发应用到全部活动任务</button>
-        <div id="detail"></div>
-        <canvas id="chart" aria-label="MB/s"></canvas>
-        <nav id="tabs"></nav>
-        <div class="scroll" id="content"></div>
+        <div id="jobs"></div>
+      </section>
+      <section id="speed" hidden>
+        <div class="line" id="jobHeading">
+          <button id="back"></button>
+          <nav id="controls"></nav>
+        </div>
+        <div id="progressMetrics" class="metrics"></div>
+        <section class="panel">
+          <div class="line">
+            <h2 id="jobName"></h2>
+            <b id="percent"></b>
+          </div>
+          <progress id="total" aria-label="Download progress"></progress>
+          <div class="line"><span id="destination"></span><small id="scope"></small></div>
+          <div id="current"></div>
+          <div id="problem" role="alert"></div>
+          <nav id="followup"></nav>
+          <canvas id="chart" aria-label="MB/s"></canvas>
+          <div class="line">
+            <h2 data-en="Directory files">目录文件</h2>
+            <button id="more" aria-expanded="false" data-en="Advanced details">高级详情</button>
+          </div>
+          <div id="advanced" hidden>
+            <div id="detail"></div>
+            <div class="line">
+              <div id="priority"></div>
+              <button id="snapshot" data-en="Export directory snapshot">导出目录快照</button>
+            </div>
+          </div>
+          <nav id="tabs"></nav>
+          <div class="scroll" id="content"></div>
+        </section>
       </section>
       <form id="search" hidden class="panel">
-        <h2 data-en="Search ESGF">检索 ESGF 数据</h2>
+        <h2 data-en="What data do you need?">需要下载哪些数据？</h2>
         <div class="field-summary" role="status"></div>
         <div class="fields">
           <label
@@ -115,21 +151,28 @@
             </datalist></label
           >
           <label><span data-en="Years">年份</span><input name="years" placeholder="2000-2014" /></label>
-          <label
-            ><span data-en="Member">成员</span><input name="variant_label" placeholder="r1i1p1f1"
-          /></label>
-          <label><span data-en="Grid">网格</span><input name="grid_label" placeholder="gn" /></label>
-          <label id="tableField"
-            ><span data-en="CMIP6 table">CMIP6 变量表</span><input name="table_id" placeholder="Amon"
-          /></label>
-          <label id="regionField"
-            ><span data-en="CMIP7 region">CMIP7 区域</span><input name="region" placeholder="glb"
-          /></label>
-          <label id="brandField"
-            ><span data-en="CMIP7 branding suffix">CMIP7 变量标识后缀</span
-            ><input name="branding_suffix" placeholder="tavg-h2m-hxy-u"
-          /></label>
         </div>
+        <details id="filters">
+          <summary data-en="More filters · member, grid and project fields">
+            更多筛选 · 成员、网格和项目专属字段
+          </summary>
+          <div class="fields">
+            <label
+              ><span data-en="Member">成员</span><input name="variant_label" placeholder="r1i1p1f1"
+            /></label>
+            <label><span data-en="Grid">网格</span><input name="grid_label" placeholder="gn" /></label>
+            <label id="tableField"
+              ><span data-en="CMIP6 table">CMIP6 变量表</span><input name="table_id" placeholder="Amon"
+            /></label>
+            <label id="regionField"
+              ><span data-en="CMIP7 region">CMIP7 区域</span><input name="region" placeholder="glb"
+            /></label>
+            <label id="brandField"
+              ><span data-en="CMIP7 branding suffix">CMIP7 变量标识后缀</span
+              ><input name="branding_suffix" placeholder="tavg-h2m-hxy-u"
+            /></label>
+          </div>
+        </details>
         <label
           ><input type="checkbox" name="one_member" checked />
           <span data-en="One member per model">每个模式选一个成员</span></label
@@ -156,6 +199,9 @@
         <div class="scroll" id="results"></div>
       </section>
       <section id="settings" hidden>
+        <button id="applyLimits" data-en="Apply saved limits to all active jobs">
+          将已保存的限速和并发应用到全部活动任务
+        </button>
         <form id="options" class="panel">
           <h2 data-en="Transfer defaults">传输默认设置</h2>
           <p class="path"></p>
@@ -165,7 +211,8 @@
               ><span data-en="Concurrent files">并发文件数</span
               ><input required type="number" name="concurrency" min="1" max="32"
             /></label>
-            <label><span data-en="Per job · KiB/s (0 = unlimited)">每任务限速 · KiB/s（0 不限）</span>
+            <label
+              ><span data-en="Per job · KiB/s (0 = unlimited)">每任务限速 · KiB/s（0 不限）</span>
               <input required type="number" name="rate_limit_kib" min="0" max="1000000000" />
             </label>
             <label

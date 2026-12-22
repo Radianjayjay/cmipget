@@ -48,7 +48,7 @@ def _atomic_write_manifest(output_dir: Path, payload: dict[str, object]) -> Path
             encoding="utf-8",
         ) as fh:
             tmp_path = Path(fh.name)
-            fh.write(json.dumps(payload, indent=2))
+            json.dump(payload, fh, separators=(",", ":"))
         os.replace(tmp_path, manifest_path)
         tmp_path = None
     finally:

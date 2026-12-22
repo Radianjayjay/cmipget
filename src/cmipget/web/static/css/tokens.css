@@ -1,9 +1,31 @@
 :root {
-  --ink: #10273e;
-  --muted: #40566e;
-  --blue: #0764cf;
-  --pale: #edf5fc;
-  --line: #dbe8f4;
+  --ink: #0f2338;
+  --ink-2: #243b53;
+  --muted: #526b82;
+  --blue: #0a66d2;
+  --blue-hover: #0752ae;
+  --blue-soft: #eaf3fe;
+  --blue-border: #c5dcf8;
+  --cyan: #18b6d4;
+  --pale: #f2f7fc;
+  --surface: #ffffff;
+  --surface-subtle: #f6fafe;
+  --line: #e2ecf6;
+  --line-strong: #cdddeb;
+  --ok: #087a60;
+  --ok-bg: #e6f7f2;
+  --ok-border: #bce9dc;
+  --warn: #94580c;
+  --warn-bg: #fff5e1;
+  --warn-border: #f3dab0;
+  --danger: #b82a20;
+  --danger-bg: #fff2f1;
+  --danger-border: #f5cfcc;
   --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-  --edge: inset 0 1px 0 #fff, 0 1px 3px #153c6410, 0 10px 32px -20px #16456e38;
+  --shadow-sm: 0 1px 2px rgba(15, 35, 56, 0.04), 0 4px 12px -4px rgba(15, 35, 56, 0.06);
+  --edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 35, 56, 0.04),
+    0 12px 32px -18px rgba(13, 62, 114, 0.18);
+  --job-cols: minmax(0, 1fr) 124px 200px 232px;
 }

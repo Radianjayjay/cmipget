@@ -8,37 +8,39 @@ function review() {
     return;
   }
   const { plan: p, plan_id, reason, stage } = reviewing;
-  const size = (n) => {
-    const i = n >= 1e12 ? 4 : n >= 1e9 ? 3 : n >= 1e6 ? 2 : n >= 1e3 ? 1 : 0;
-    return (
-      (n / 1000 ** i).toLocaleString(english ? "en" : "zh", { maximumFractionDigits: 3 }) +
-      " " +
-      ["B", "KB", "MB", "GB", "TB"][i]
-    );
-  };
+
+  const unknown = p.files.some((f) => f.status === "download" && f.size_bytes == null);
+  const approved = stage === "approved";
+  el("stepPlan").classList.toggle("active", !approved);
+  el("steps").lastElementChild.classList.toggle("active", approved);
   panel.append(
     node(
       "h2",
-      p.query.project.toUpperCase() +
-        " · " +
-        p.query.experiment_id.join(", ") +
-        " · " +
-        p.query.variable_id.join(", "),
+      [
+        p.query.project.toUpperCase(),
+        ...p.query.source_id,
+        ...p.query.experiment_id,
+        ...p.query.variable_id,
+        p.query.years,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     ),
-    node("p", p.output_dir),
+    node("p", tr("保存到 · ", "Save to · ") + p.output_dir),
     node(
-      "p",
+      "strong",
       tr("待下载 ", "To download ") +
         p.files_to_download +
         " / " +
         p.total_files +
         " · " +
-        size(p.bytes_to_download) +
-        tr(" · 可用磁盘 ", " · Free disk ") +
-        size(p.free_disk_bytes),
+        (unknown ? tr("总大小未知", "Unknown total") : formatSize(p.bytes_to_download)) +
+        tr(" · 可用空间 ", " · Free space ") +
+        formatSize(p.free_disk_bytes),
     ),
-    node("p", plan_id || tr("未找到文件", "No files found")),
   );
+  if (!plan_id)
+    panel.append(node("p", tr("未找到文件，请调整检索条件。", "No matches. Edit the search criteria.")));
   for (const message of [
     ...p.notices,
     ...p.hints.map((h) => h.message),
@@ -63,7 +65,7 @@ function review() {
       f.member,
       f.grid,
       f.dataset_version,
-      f.size_bytes == null ? "?" : size(f.size_bytes),
+      f.size_bytes == null ? "?" : formatSize(f.size_bytes),
       f.status,
       f.source,
       f.replica_count,
@@ -71,7 +73,14 @@ function review() {
     ]),
   );
   if (!p.files_to_download)
-    panel.append(node("p", tr("本地已具备全部文件，无需下载。", "All files already available locally.")));
+    panel.append(
+      node("p", tr("本地已具备全部文件，无需下载。", "All files already available locally.")),
+      button(tr("本地校验", "Local data"), () => {
+        show("local");
+        el("dataset").value = "";
+        libraryView();
+      }),
+    );
   if (!p.disk_ok || p.warnings.length || !p.files_to_download) return;
   const check = document.createElement("input");
   check.type = "checkbox";
@@ -84,11 +93,21 @@ function review() {
     bar.before(label);
   }
   if (stage === "review") {
+    bar.before(
+      node(
+        "p",
+        tr(
+          "核对下方文件清单。批准后还需点击启动，才会下载。",
+          "Review the file list below. After approval, choose Start download to begin.",
+        ),
+      ),
+    );
     const approve = button(
       tr("批准此计划", "Approve plan"),
       () =>
         task(async () => {
           await workspace("approve", { plan_id, confirm_large: check.checked });
+          if (reviewing?.plan_id !== plan_id) return;
           reviewing.stage = "approved";
           review();
         }),
@@ -104,7 +123,7 @@ function review() {
         () =>
           task(async () => {
             const r = await workspace("run", { plan_id });
-            reviewing.stage = "started";
+            if (reviewing?.plan_id === plan_id) reviewing.stage = "started";
             select(r.job_id);
           }),
         "primary",

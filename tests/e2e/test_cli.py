@@ -32,7 +32,7 @@ def test_cli_skill_mcp_config_and_json_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     res_ver = runner.invoke(app, ["--version"])
-    assert res_ver.exit_code == 0 and "0.1.3" in res_ver.stdout
+    assert res_ver.exit_code == 0 and "0.1.4" in res_ver.stdout
 
     res_skill = runner.invoke(app, ["skill", "show"])
     assert res_skill.exit_code == 0 and "cmipget-agent" in res_skill.stdout

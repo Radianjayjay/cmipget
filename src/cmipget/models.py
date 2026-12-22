@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, computed_field, field_validator
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 USER_AGENT = f"cmipget/{__version__}"
 
 Project = Literal["cmip7", "cmip6", "all"]
@@ -376,6 +376,8 @@ class VerifyReport(BaseModel):
 
 class JobRecord(BaseModel):
     job_id: str
+    dataset_label: str = ""
+    size_known: bool = True
     status: Literal[
         "queued",
         "paused",

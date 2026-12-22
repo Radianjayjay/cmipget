@@ -13,12 +13,15 @@
 <p align="center">
 <a href="README.md">English</a> ·
 <a href="https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html?lang=zh">项目介绍与实测</a> ·
+<a href="https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=zh">下载中心预览</a> ·
 <a href="docs/guides/user-guide_zh.md">使用手册</a> ·
 <a href="docs/agents/agent-guide_zh.md">Agent & MCP</a> ·
 <a href="docs/agents/prompts.md">提示词示例</a>
 </p>
 
 ## 快速开始
+
+**[下载中心预览](https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=zh)** · 用模拟数据体验暂停、继续和查看分段进度。查看自己的下载任务，请打开下方命令输出的本地链接。
 
 **cmipget** · Python 3.10+。建议在虚拟环境中安装。`science` 提供 NetCDF 科学审计支持。
 
@@ -31,7 +34,7 @@ cmipget --version
 cmipget dashboard ./cmip_data
 ```
 
-在浏览器打开终端打印的完整链接。它含本机控制密钥，请勿分享。选「数据检索」，填写模式、试验和变量。先核对成员、网格和文件大小，再批准计划、启动下载。切换到「本地数据」核验 SHA-256，或在「科研报告」导出 HTML。
+在浏览器打开终端打印的完整链接。它含本机控制密钥，请勿分享。选「新建下载」，填写检索条件，核对清单后批准并启动下载。在「进行中 → 详情」查看进度，在「异常与取消」重试。进入「已完成」后，可选「本地校验」核验 SHA-256，或选「科研报告」导出 HTML。
 
 | 想做什么 | 从这里开始 |
 |---|---|

@@ -25,7 +25,8 @@ class _Pacer:
 
 
 class _Budget:
-    def __init__(self):
+    def __init__(self, slots: asyncio.Semaphore | None = None):
+        self.slots = slots
         self.condition = asyncio.Condition()
         self.limit = 4
         self.speed = 0.0
@@ -49,7 +50,14 @@ class _Budget:
                 raise _Cooling(self.reason, self.until - time.monotonic())
             self.active += 1
         try:
-            yield
+            if self.slots is None:
+                yield
+            else:
+                async with self.slots:
+                    # Other streams can receive Retry-After while this one is queued.
+                    if self.until > time.monotonic():
+                        raise _Cooling(self.reason, self.until - time.monotonic())
+                    yield
         except Exception as exc:
             kind, delay = _failure(exc)
             if kind not in ("HTTP_404", "HTTP_416") and isinstance(

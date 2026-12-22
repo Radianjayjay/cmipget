@@ -1,0 +1,3127 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>cmipget · 下载中心预览</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+    <style>#status { display: none; }
+:root {
+  --ink: #0f2338;
+  --ink-2: #243b53;
+  --muted: #526b82;
+  --blue: #0a66d2;
+  --blue-hover: #0752ae;
+  --blue-soft: #eaf3fe;
+  --blue-border: #c5dcf8;
+  --cyan: #18b6d4;
+  --pale: #f2f7fc;
+  --surface: #ffffff;
+  --surface-subtle: #f6fafe;
+  --line: #e2ecf6;
+  --line-strong: #cdddeb;
+  --ok: #087a60;
+  --ok-bg: #e6f7f2;
+  --ok-border: #bce9dc;
+  --warn: #94580c;
+  --warn-bg: #fff5e1;
+  --warn-border: #f3dab0;
+  --danger: #b82a20;
+  --danger-bg: #fff2f1;
+  --danger-border: #f5cfcc;
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --shadow-sm: 0 1px 2px rgba(15, 35, 56, 0.04), 0 4px 12px -4px rgba(15, 35, 56, 0.06);
+  --edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 35, 56, 0.04),
+    0 12px 32px -18px rgba(13, 62, 114, 0.18);
+  --job-cols: minmax(0, 1fr) 124px 200px 232px;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--pale);
+  color: var(--ink);
+  font:
+    15px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Display",
+    "SF Pro Text",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Noto Sans SC",
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] {
+  display: none !important;
+}
+.sea {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 410px;
+  overflow: hidden;
+  background: linear-gradient(108deg, #dcf8fc, #e4f3ff 46%, #cadbff);
+}
+.sea svg {
+  width: 100%;
+  height: 100%;
+  opacity: 0.92;
+}
+.sea:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(transparent 58%, var(--pale)),
+    linear-gradient(100deg, rgba(242, 250, 255, 0.95) 4%, rgba(242, 248, 255, 0.88) 32%, transparent 74%);
+}
+header,
+.line,
+nav,
+.brand,
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header {
+  position: sticky;
+  top: 12px;
+  z-index: 5;
+  margin: 12px auto 0;
+  width: min(1180px, 100% - 40px);
+  min-height: 56px;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 18px;
+  box-shadow:
+    0 1px 2px rgba(15, 35, 56, 0.04),
+    0 10px 28px -14px rgba(10, 74, 148, 0.22);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+.brand {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  gap: 9px;
+}
+.brand svg {
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 2px 4px rgba(7, 82, 174, 0.2));
+}
+main {
+  width: min(1180px, 100% - 48px);
+  margin: 0 auto;
+  padding: 28px 0 72px;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  max-width: 100%;
+}
+button {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 8px 14px;
+  background: var(--blue-soft);
+  color: #0655b3;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.25;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+button:hover,
+button.active {
+  background: #d8eafe;
+  color: var(--blue-hover);
+}
+button.primary {
+  padding: 9px 18px;
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  box-shadow: 0 3px 12px rgba(10, 102, 210, 0.22);
+  font-size: 14px;
+  font-weight: 600;
+}
+button.primary:hover {
+  background: var(--blue-hover);
+  border-color: var(--blue-hover);
+  color: #fff;
+}
+button.warn {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+button.warn:hover {
+  background: #ffe4e1;
+  border-color: #eeb5b0;
+  color: #961e16;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+:focus-visible {
+  outline: 2.5px solid #2b83e6;
+  outline-offset: 2px;
+}
+#menu {
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+#menu button,
+#language {
+  font-size: 13.5px;
+  padding: 7px 13px;
+  white-space: nowrap;
+  border-radius: 10px;
+}
+#menu button {
+  color: var(--muted);
+  background: transparent;
+  font-weight: 500;
+}
+#menu button:hover {
+  color: var(--blue);
+  background: rgba(10, 102, 210, 0.07);
+}
+#menu button.active {
+  color: var(--blue);
+  background: var(--blue-soft);
+  border-color: rgba(10, 102, 210, 0.14);
+  font-weight: 650;
+}
+#language {
+  color: var(--ink-2);
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
+  font-weight: 550;
+}
+#language:hover {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+.eyebrow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: var(--shadow-sm);
+  border: 1px solid rgba(196, 219, 240, 0.72);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font: 12px/1.5 var(--mono);
+  color: var(--muted);
+}
+#status {
+  color: var(--blue);
+  overflow-wrap: anywhere;
+}
+.product-name {
+  font-size: inherit;
+}
+.line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#heading {
+  margin: 14px 0 22px;
+}
+h1,
+h2 {
+  margin: 0;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+h1 {
+  font-size: clamp(28px, 3.4vw, 36px);
+  font-weight: 700;
+}
+h2 {
+  font-size: 19px;
+  font-weight: 650;
+  margin-bottom: 16px;
+}
+.line h2 {
+  margin: 0;
+}
+.panel > .line {
+  margin-bottom: 16px;
+}
+p,
+.path,
+small,
+#detail,
+.muted {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+p {
+  margin: 12px 0;
+}
+.metrics,
+.fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+article,
+.panel {
+  min-width: 0;
+  border: 1px solid rgba(194, 217, 238, 0.75);
+  box-shadow: var(--edge);
+  border-radius: 20px;
+  background: var(--surface);
+  padding: 24px 26px;
+}
+article {
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 16px 20px;
+  backdrop-filter: blur(14px);
+}
+article b {
+  display: block;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+article:last-child b {
+  color: var(--blue);
+}
+.panel {
+  margin-top: 18px;
+}
+.scroll {
+  overflow: auto;
+  max-height: 57vh;
+  scrollbar-color: #bbd3e8 transparent;
+}
+table {
+  width: 100%;
+  text-align: left;
+  border-spacing: 0;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+td,
+th {
+  padding: 12px 14px;
+  max-width: 440px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  padding-block: 10px;
+}
+th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+th:last-child {
+  border-radius: 0 10px 10px 0;
+}
+tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+tbody tr:hover {
+  background: #f7fbff;
+}
+td button + button {
+  margin-left: 6px;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  color: #0757b8;
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.3;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.badge:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.completed {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok);
+}
+.paused,
+.queued {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+.failed,
+.completed_with_errors,
+.cancelled {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+progress {
+  width: clamp(92px, 11vw, 170px);
+  height: 6px;
+  appearance: none;
+  accent-color: var(--blue);
+  border: 0;
+  vertical-align: middle;
+  overflow: hidden;
+  border-radius: 999px;
+}
+progress,
+progress::-webkit-progress-bar {
+  background: #e2edf7;
+  border-radius: 999px;
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--cyan), var(--blue));
+  border-radius: 999px;
+}
+progress::-moz-progress-bar {
+  background: linear-gradient(90deg, var(--cyan), var(--blue));
+  border-radius: 999px;
+}
+progress.is-completed::-webkit-progress-value {
+  background: linear-gradient(90deg, #17b890, #088265);
+}
+progress.is-completed::-moz-progress-bar {
+  background: #088265;
+}
+progress.is-paused::-webkit-progress-value,
+progress.is-queued::-webkit-progress-value {
+  background: #d88c1e;
+}
+progress.is-paused::-moz-progress-bar,
+progress.is-queued::-moz-progress-bar {
+  background: #d88c1e;
+}
+progress.is-failed::-webkit-progress-value,
+progress.is-cancelled::-webkit-progress-value,
+progress.is-completed_with_errors::-webkit-progress-value {
+  background: #dc4c42;
+}
+progress.is-failed::-moz-progress-bar,
+progress.is-cancelled::-moz-progress-bar,
+progress.is-completed_with_errors::-moz-progress-bar {
+  background: #dc4c42;
+}
+.fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+label {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+}
+select,
+input:not([type="checkbox"]) {
+  border: 1px solid #c9dbea;
+  border-radius: 10px;
+  background: #f9fcff;
+  color: var(--ink);
+  padding: 9px 12px;
+  font-weight: 400;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+select:focus,
+input:not([type="checkbox"]):focus {
+  border-color: var(--blue);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(10, 102, 210, 0.14);
+  outline: none;
+}
+.fields select,
+input:not([type="checkbox"]) {
+  width: 100%;
+  display: block;
+  margin-top: 7px;
+}
+input:not([type="checkbox"]) {
+  cursor: text;
+}
+input[type="checkbox"] {
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+td select {
+  font-size: 13px;
+  padding: 5px 9px;
+  border-radius: 10px;
+}
+td select:disabled {
+  background: none;
+  border-color: transparent;
+  appearance: none;
+  color: var(--muted);
+  cursor: default;
+}
+#dataset {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+nav {
+  flex-wrap: wrap;
+}
+main nav {
+  margin: 16px 0;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 164px;
+  margin-top: 14px;
+}
+#detail,
+.path {
+  font: 13px/1.6 var(--mono);
+}
+#pending,
+#notice {
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+#pending:empty,
+#notice:empty {
+  display: none;
+}
+#pending:not(:empty) {
+  color: var(--blue);
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+#notice:not(:empty) {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+.muted {
+  text-align: center;
+  padding: 32px;
+}
+
+@media (max-width: 1080px) {
+  header {
+    flex-wrap: wrap;
+    border-radius: 16px;
+    gap: 8px;
+    width: calc(100% - 32px);
+  }
+  #menu {
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+  #menu button {
+    padding: 7px 4px;
+    font-size: 13px;
+    text-align: center;
+  }
+  main {
+    width: calc(100% - 32px);
+    padding-top: 22px;
+  }
+  article {
+    padding: 15px 16px;
+  }
+  article b {
+    font-size: 23px;
+  }
+}
+@media (max-width: 820px) {
+  .metrics,
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sea {
+    height: 460px;
+  }
+  .panel {
+    padding: 20px;
+  }
+}
+@media (max-width: 690px) {
+  #menu {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 580px) {
+  header {
+    position: relative;
+    top: 0;
+    margin-top: 8px;
+    padding: 10px;
+    width: calc(100% - 20px);
+  }
+  #menu button {
+    white-space: normal;
+    padding: 7px 4px;
+    font-size: 12px;
+  }
+  main {
+    width: calc(100% - 24px);
+    padding-top: 18px;
+  }
+  #heading {
+    margin: 12px 0 18px;
+  }
+  h1 {
+    font-size: 26px;
+  }
+  h2 {
+    font-size: 17px;
+  }
+  .metrics {
+    gap: 10px;
+  }
+  .fields {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  article,
+  .panel {
+    padding: 14px;
+    border-radius: 16px;
+  }
+  .panel {
+    margin-top: 14px;
+  }
+  article b {
+    font-size: 21px;
+  }
+  td,
+  th {
+    padding: 10px;
+  }
+  button.primary {
+    padding: 9px 14px;
+    font-size: 13.5px;
+  }
+}
+
+.field-summary {
+  font-size: 13px;
+  color: var(--muted);
+  margin: -4px 0 16px;
+  font-weight: 550;
+}
+.field-summary.invalid {
+  color: var(--danger);
+}
+.field {
+  min-width: 0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid #b5c9dc;
+  background: var(--surface-subtle);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+.field > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.field em,
+.field-state {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 600;
+  font-size: 11.5px;
+  line-height: 1.45;
+  font-style: normal;
+}
+.field em {
+  color: #0655b3;
+  background: var(--blue-soft);
+}
+.field-state {
+  margin-left: auto;
+  background: #e9f0f7;
+  color: #53687e;
+}
+input[type="checkbox"] ~ .field-state {
+  margin-left: 8px;
+}
+.field[data-state="empty"] input {
+  border: 1px dashed #b2c5d6;
+  background: #f3f8fc;
+}
+.field[data-state="filled"] {
+  border-color: #c5e6d8;
+  border-left-color: #20a974;
+  background: #fff;
+}
+.field[data-state="filled"] :is(input, select) {
+  border-color: #b7d7c9;
+  background: #fff;
+}
+.field[data-state="filled"] .field-state,
+.field-state[data-state="filled"] {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.field[data-state="error"] {
+  border-color: #f6c4c0;
+  border-left-color: #df3f36;
+  background: #fff6f5;
+}
+.field[data-state="error"] .field-state {
+  color: var(--danger);
+  background: #ffe2df;
+}
+.field[data-state="error"] input {
+  border-color: #e68680;
+  background: #fff;
+}
+
+h2,
+#current,
+#destination,
+#location,
+#problem,
+.reason {
+  overflow-wrap: anywhere;
+}
+#steps,
+#tools {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(194, 217, 238, 0.78);
+  border-radius: 13px;
+  box-shadow: var(--shadow-sm);
+  font-weight: 550;
+  color: var(--muted);
+}
+#steps button,
+#tools button {
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+}
+#steps button:hover,
+#tools button:hover {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+#steps span {
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+#steps .active,
+#tools .active {
+  background: var(--blue);
+  color: #fff;
+}
+#filters {
+  margin: 18px 0;
+  padding: 12px 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--blue);
+}
+#filters[open] summary {
+  margin-bottom: 14px;
+}
+#metrics button {
+  text-align: left;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.94);
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid rgba(194, 217, 238, 0.75);
+  border-radius: 16px;
+  box-shadow: var(--edge);
+  padding: 16px 20px;
+}
+#metrics button:hover {
+  border-color: #8db9ee;
+  background: #fff;
+  box-shadow: 0 8px 24px -14px rgba(10, 102, 210, 0.28);
+}
+#metrics button::before {
+  content: "↗";
+  float: right;
+  font-size: 14px;
+  color: #6b9cd4;
+  transition: color 0.15s ease;
+}
+#metrics button:hover::before {
+  color: var(--blue);
+}
+#metrics b {
+  display: block;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-top: 8px;
+  color: var(--ink);
+  line-height: 1.25;
+}
+#metrics article b,
+#percent {
+  color: var(--blue);
+}
+#storage {
+  padding: 14px 20px;
+  margin-top: 14px;
+  border-radius: 16px;
+  gap: 12px 20px;
+}
+#storage > div {
+  min-width: 0;
+}
+#storage small {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+  margin-bottom: 2px;
+}
+#location {
+  display: block;
+  font: 13.5px/1.5 var(--mono);
+  color: var(--ink);
+}
+#space {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0757b8;
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  padding: 5px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+#queue nav,
+#jobHeading nav {
+  margin: 0;
+}
+#bulk {
+  gap: 6px;
+}
+#bulk button {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+#bulk button:hover:not(:disabled) {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+#jobHeading {
+  margin-bottom: 16px;
+}
+#back,
+#controls button {
+  height: 34px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+#back {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+#back:hover {
+  background: #fff;
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+#jobs {
+  display: flex;
+  flex-direction: column;
+}
+.jobHead {
+  display: grid;
+  grid-template-columns: var(--job-cols);
+  column-gap: 16px;
+  align-items: center;
+  padding: 9px 14px;
+  margin-bottom: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.jobHeadActions {
+  text-align: right;
+}
+.jobRow {
+  display: grid;
+  grid-template-columns: var(--job-cols);
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: center;
+  padding: 15px 14px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.15s ease;
+}
+.jobRow:last-child {
+  border-bottom: 0;
+}
+.jobRow:hover {
+  background: #f8fbff;
+}
+.jobRow.has-issue {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 245, 244, 0.45) 100%);
+}
+.jobRow.has-issue:hover {
+  background: rgba(255, 245, 244, 0.7);
+}
+.jobRow .badge {
+  justify-self: start;
+}
+.jobLink {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.jobLink:hover {
+  background: transparent;
+  color: var(--blue);
+}
+.jobTitle {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: inherit;
+}
+.jobProject {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.45;
+  padding: 1px 6px;
+  margin-right: 7px;
+  border-radius: 5px;
+  background: var(--blue-soft);
+  color: #0655b3;
+  border: 1px solid var(--blue-border);
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.jobSeg {
+  display: inline;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.jobSep {
+  color: #8ea8c2;
+  font-weight: 400;
+  margin-left: 4px;
+}
+.jobMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.jobId {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #4b6580;
+  background: #eef4fa;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.jobProgress {
+  min-width: 0;
+  width: 100%;
+}
+.jobProgressMeta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.jobPct {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.jobFiles {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.jobRow progress {
+  width: 100%;
+  display: block;
+  margin: 0;
+}
+.jobRow nav {
+  width: 100%;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.jobRow nav button {
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none;
+}
+.jobRow nav button.jobDetailBtn {
+  background: #f4f8fc;
+  border-color: #d4e3f0;
+  color: var(--ink-2);
+}
+.jobRow nav button.jobDetailBtn:hover {
+  background: #e7f0fa;
+  border-color: #b7d2eb;
+  color: var(--ink);
+}
+.jobRow nav button.primary {
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(10, 102, 210, 0.2);
+}
+.reason {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 12px;
+  margin-top: 1px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 3px solid #d93c32;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #9e2219;
+}
+.reason::before {
+  content: "!";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #d93c32;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#total {
+  width: 100%;
+  display: block;
+  height: 10px;
+  margin: 10px 0 14px;
+}
+#percent {
+  font-size: 22px;
+  font-weight: 700;
+}
+#jobName {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#jobName .jobTitle {
+  font-size: 18px;
+  font-weight: 650;
+}
+#destination,
+#current {
+  font: 13px/1.65 var(--mono);
+  color: var(--muted);
+}
+#current:not(:empty) {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+}
+#problem {
+  color: #9e2219;
+}
+#problem:not(:empty) {
+  padding: 12px 14px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 3px solid #d93c32;
+  border-radius: 10px;
+  margin: 12px 0;
+  font-size: 13.5px;
+}
+#followup:empty,
+#tabs:empty {
+  display: none;
+}
+#advanced {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  padding: 14px 16px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+#detail {
+  margin-bottom: 10px;
+}
+#priority select {
+  margin-left: 10px;
+}
+#speed canvas {
+  margin-bottom: 22px;
+}
+#content td:first-child {
+  white-space: normal;
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}
+.empty {
+  padding: 40px 16px;
+  background: linear-gradient(145deg, #f3fbff, #eef5ff);
+  border: 1px solid #d8e9f8;
+  border-radius: 16px;
+  text-align: center;
+}
+.empty h2 {
+  margin: 0;
+}
+#jobHeading #controls:empty {
+  display: none;
+}
+@media (max-width: 1080px) {
+  .jobHead {
+    display: none;
+  }
+  .jobRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 10px;
+    padding: 16px 6px;
+  }
+  .jobRow .badge {
+    justify-self: end;
+    align-self: start;
+  }
+  .jobProgress,
+  .jobRow nav {
+    grid-column: 1 / -1;
+  }
+  .jobRow .reason {
+    order: 4;
+  }
+  .jobRow nav {
+    order: 5;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 690px) {
+  #metrics button,
+  #storage {
+    padding: 14px;
+  }
+  #metrics b {
+    font-size: 22px;
+  }
+  #tools,
+  #steps {
+    display: flex;
+    width: 100%;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #tools button,
+  #steps button,
+  #steps span {
+    flex: 1 1 auto;
+    text-align: center;
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+  .jobRow {
+    padding: 14px 2px;
+  }
+  .jobRow nav {
+    justify-content: flex-start;
+  }
+  .jobRow nav button {
+    height: 30px;
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  #content td:first-child {
+    min-width: 40vw;
+    max-width: 44vw;
+  }
+}
+@media (max-width: 420px) {
+  .jobRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .jobRow .badge {
+    justify-self: start;
+  }
+  .jobSeg.nowrap {
+    white-space: normal;
+  }
+  .jobYears.nowrap {
+    white-space: nowrap;
+  }
+}
+</style>
+
+  </head>
+  <body>
+    <div class="sea" aria-hidden="true">
+      <svg viewBox="0 0 1440 440" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="tide" x2="1" y2=".23">
+            <stop stop-color="#38cbd8" />
+            <stop offset=".43" stop-color="#93e5ff" />
+            <stop offset=".8" stop-color="#79b4ff" />
+            <stop offset="1" stop-color="#8483ef" />
+          </linearGradient>
+          <linearGradient id="foam" x2="0" y2="1">
+            <stop stop-color="white" />
+            <stop offset=".28" stop-color="#d0faff" stop-opacity=".7" />
+            <stop offset="1" stop-color="#56a4f3" stop-opacity=".06" />
+          </linearGradient>
+        </defs>
+        <path fill="url(#tide)" d="M0 65 Q330 375 792 211 C1060 116 1214 28 1440 113V440H0Z" />
+        <path fill="url(#foam)" d="M0 148 C500 19 724 402 1110 173Q1320 53 1440 144V440H0Z" />
+        <path fill="url(#foam)" d="M0 192C530 518 873 48 1440 267V440H0Z" />
+        <g fill="none" stroke="#fff" opacity=".72">
+          <path d="M400 205C935 363 1052 28 1440 104" />
+          <path d="M224 134C820 367 1045 86 1440 195" />
+          <path d="M650 316C1000 284 1200 34 1440 138" />
+        </g>
+      </svg>
+    </div>
+    <header>
+      <strong class="brand"
+        ><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="10" fill="url(#brand)" />
+          <defs>
+            <linearGradient id="brand" x2=".6" y2="1">
+              <stop stop-color="#27d6e2" />
+              <stop offset="1" stop-color="#075acb" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M5 18Q10 13 16 18T27 18M5 23Q10 18 16 23T27 23M16 5V14M12 10L16 14L20 10"
+            stroke="white"
+            stroke-width="1.8"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+        >cmipget</strong
+      >
+      <nav id="menu"></nav>
+      <button id="language">English</button>
+    </header>
+    <main>
+      <div class="eyebrow">
+        <small class="product-name" data-en="Offline demo · Simulated data">离线演示 · 模拟数据</small><span id="status" role="status">…</span>
+      </div>
+      <div id="heading" class="line">
+        <h1 id="title"></h1>
+        <button id="new" class="primary" data-en="+ New download">＋ 新建下载</button>
+      </div>
+      <div id="notice" role="alert"></div>
+      <div id="pending" role="status"></div>
+      <section id="welcome" hidden>
+        <div id="metrics" class="metrics"></div>
+        <div class="panel line" id="storage">
+          <div><small data-en="Download directory">下载目录</small><strong id="location"></strong></div>
+          <b id="space"></b>
+        </div>
+      </section>
+      <nav id="tools" hidden></nav>
+      <nav id="steps" hidden>
+        <button id="stepSearch" data-en="1  Choose data">1　选择数据</button>
+        <button id="stepPlan" data-en="2  Review files">2　核对清单</button>
+        <span data-en="3  Start download">3　启动下载</span>
+      </nav>
+      <section id="queue" class="panel" hidden>
+        <div class="line">
+          <h2 id="listTitle"></h2>
+          <nav id="bulk">
+            <button id="pauseAll" data-en="Pause all">全部暂停</button>
+            <button id="resumeAll" data-en="Resume all">全部继续</button>
+          </nav>
+        </div>
+        <div id="jobs"></div>
+      </section>
+      <section id="speed" hidden>
+        <div class="line" id="jobHeading">
+          <button id="back"></button>
+          <nav id="controls"></nav>
+        </div>
+        <div id="progressMetrics" class="metrics"></div>
+        <section class="panel">
+          <div class="line">
+            <h2 id="jobName"></h2>
+            <b id="percent"></b>
+          </div>
+          <progress id="total" aria-label="Download progress"></progress>
+          <div class="line"><span id="destination"></span><small id="scope"></small></div>
+          <div id="current"></div>
+          <div id="problem" role="alert"></div>
+          <nav id="followup"></nav>
+          <canvas id="chart" aria-label="MB/s"></canvas>
+          <div class="line">
+            <h2 data-en="Directory files">目录文件</h2>
+            <button id="more" aria-expanded="false" data-en="Advanced details">高级详情</button>
+          </div>
+          <div id="advanced" hidden>
+            <div id="detail"></div>
+            <div class="line">
+              <div id="priority"></div>
+              <button id="snapshot" data-en="Export directory snapshot">导出目录快照</button>
+            </div>
+          </div>
+          <nav id="tabs"></nav>
+          <div class="scroll" id="content"></div>
+        </section>
+      </section>
+      <form id="search" hidden class="panel">
+        <h2 data-en="What data do you need?">需要下载哪些数据？</h2>
+        <div class="field-summary" role="status"></div>
+        <div class="fields">
+          <label
+            ><span data-en="Project">项目</span
+            ><select name="project" required>
+              <option value="cmip7">CMIP7</option>
+              <option value="cmip6">CMIP6</option>
+            </select></label
+          >
+          <label
+            ><span data-en="Model">模式</span
+            ><input name="source_id" placeholder="ACCESS-ESM1-6" maxlength="180"
+          /></label>
+          <label
+            ><span data-en="Experiment">试验</span><input name="experiment_id" required value="historical"
+          /></label>
+          <label><span data-en="Variable">变量</span><input name="variable_id" required value="tas" /></label>
+          <label
+            ><span data-en="Frequency">频率</span><input name="frequency" value="mon" list="freq" /><datalist
+              id="freq"
+            >
+              <option>mon</option>
+              <option>day</option>
+              <option>yr</option>
+              <option>fx</option>
+            </datalist></label
+          >
+          <label><span data-en="Years">年份</span><input name="years" placeholder="2000-2014" /></label>
+        </div>
+        <details id="filters">
+          <summary data-en="More filters · member, grid and project fields">
+            更多筛选 · 成员、网格和项目专属字段
+          </summary>
+          <div class="fields">
+            <label
+              ><span data-en="Member">成员</span><input name="variant_label" placeholder="r1i1p1f1"
+            /></label>
+            <label><span data-en="Grid">网格</span><input name="grid_label" placeholder="gn" /></label>
+            <label id="tableField"
+              ><span data-en="CMIP6 table">CMIP6 变量表</span><input name="table_id" placeholder="Amon"
+            /></label>
+            <label id="regionField"
+              ><span data-en="CMIP7 region">CMIP7 区域</span><input name="region" placeholder="glb"
+            /></label>
+            <label id="brandField"
+              ><span data-en="CMIP7 branding suffix">CMIP7 变量标识后缀</span
+              ><input name="branding_suffix" placeholder="tavg-h2m-hxy-u"
+            /></label>
+          </div>
+        </details>
+        <label
+          ><input type="checkbox" name="one_member" checked />
+          <span data-en="One member per model">每个模式选一个成员</span></label
+        >
+        <p
+          data-en="Use commas for multiple values. Search prepares a plan for up to 50 datasets. Review files and disk space before starting."
+        >
+          多个值用英文逗号分隔。检索最多返回 50 个数据集，只生成计划，请核对文件和磁盘空间后再启动。
+        </p>
+        <p class="path"></p>
+        <button class="primary" data-en="Search & review plan">检索并查看计划</button>
+      </form>
+      <section id="plan" hidden>
+        <div class="panel" id="review"></div>
+        <div class="panel scroll" id="files" hidden></div>
+      </section>
+      <section id="library" class="panel" hidden>
+        <label
+          ><span data-en="Data directory">数据目录</span>
+          <select id="dataset"></select
+        ></label>
+        <nav id="actions"></nav>
+        <div id="summary"></div>
+        <div class="scroll" id="results"></div>
+      </section>
+      <section id="settings" hidden>
+        <button id="applyLimits" data-en="Apply saved limits to all active jobs">
+          将已保存的限速和并发应用到全部活动任务
+        </button>
+        <form id="options" class="panel">
+          <h2 data-en="Transfer defaults">传输默认设置</h2>
+          <p class="path"></p>
+          <div class="field-summary" role="status"></div>
+          <div class="fields">
+            <label
+              ><span data-en="Concurrent files">并发文件数</span
+              ><input required type="number" name="concurrency" min="1" max="32"
+            /></label>
+            <label
+              ><span data-en="Per job · KiB/s (0 = unlimited)">每任务限速 · KiB/s（0 不限）</span>
+              <input required type="number" name="rate_limit_kib" min="0" max="1000000000" />
+            </label>
+            <label
+              ><span data-en="Segments per file">每文件分段数</span
+              ><input required type="number" name="segment_count" min="2" max="16"
+            /></label>
+            <label
+              ><span data-en="Recovery rounds">恢复轮数</span
+              ><input required type="number" name="recovery_rounds" min="0" max="12"
+            /></label>
+            <label
+              ><input type="checkbox" name="segmented" />
+              <span data-en="Segmented transfers">分段下载</span></label
+            >
+            <label
+              ><input type="checkbox" name="keep_awake" />
+              <span data-en="Prevent sleep">防止休眠</span></label
+            >
+          </div>
+          <p data-en="Applies to future approved runs, including the CLI. Active jobs keep their settings.">
+            保存后用于后续获批计划，包括命令行启动的计划。运行中的任务不受影响。
+          </p>
+          <button class="primary" data-en="Save settings">保存设置</button>
+        </form>
+        <div class="panel">
+          <button id="doctor" data-en="Check disk and endpoints">检查磁盘与节点</button>
+          <p id="health"></p>
+          <div class="scroll" id="checks"></div>
+        </div>
+      </section>
+    </main>
+  <script>
+(() => {
+"use strict";
+// Standalone demo. Keep all changes in this tab and never access a local dashboard.
+document.documentElement.dataset.language =
+  new URLSearchParams(location.search).get("lang") === "en" ? "en" : "zh";
+document.title =
+  document.documentElement.dataset.language === "en"
+    ? "cmipget · Download center demo"
+    : "cmipget · 下载中心预览";
+const sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const demoOutput = "./cmip_data",
+  demoSize = 4e9;
+const demoSettings = {
+  concurrency: 4,
+  rate_limit_kib: 0,
+  segment_count: 4,
+  recovery_rounds: 2,
+  segmented: true,
+  keep_awake: false,
+};
+const demoJobs = [];
+const demoSpeed = (x) => Math.round(36 + 7 * Math.sin(x / 70) + 4 * Math.cos(x / 30) + 3 * Math.sin(x / 4));
+function demoJob(label, status, amount, count = 24) {
+  const id = "demo-" + (demoJobs.length + 1);
+  const j = {
+    job_id: id,
+    dataset_label: label,
+    status,
+    output_dir: demoOutput + "/" + id,
+    created_at: new Date().toISOString(),
+    total_bytes: count * demoSize,
+    total_files: count,
+    size_known: true,
+    bytes_downloaded: amount,
+    skipped_files: 0,
+    authorization: {},
+    runtime: { ...demoSettings },
+    priority: "normal",
+  };
+  j.tick = Date.now();
+  j.elapsed = 0;
+  j.startBytes = amount;
+  j.history = [];
+  if (status === "running" && amount && !demoJobs.some((x) => x.status === "running")) {
+    const now = Math.floor(j.tick / 10000) * 10;
+    for (let t = now - 1800; t < now; t += 10) j.history.push([t, demoSpeed(t)]);
+  }
+  demoJobs.unshift(j);
+  return j;
+}
+demoJob("CMIP6 · CanESM5 · historical · pr · 1980–2014", "completed", 8 * demoSize, 8);
+demoJob("CMIP7 · ACCESS-ESM1-6 · historical · tas · 1990–2014", "failed", 1.5e9, 3);
+demoJob("CMIP6 · MPI-ESM1-2-HR · historical · tas · 1850–2014", "running", 64.89e9);
+
+function demoFile(j, i) {
+  const [project, model, experiment, variable] = j.dataset_label.split(" · ");
+  return {
+    filename: [variable, "Amon", model, experiment, "r" + (i + 1) + "i1p1f1", "gn"].join("_") + ".nc",
+    model,
+    experiment,
+    project,
+    member: "r" + (i + 1) + "i1p1f1",
+    grid: "gn",
+    calendar: "standard",
+    issues: [],
+  };
+}
+function demoState(url) {
+  const now = Date.now(),
+    t = Math.floor(now / 10000) * 10;
+  for (const j of demoJobs) {
+    const dt = Math.max(0, (now - j.tick) / 1000);
+    j.tick = now;
+    if (j.status === "running") {
+      const rate = demoSpeed(t) * 1e6;
+      const delta = Math.min(j.total_bytes - j.bytes_downloaded, rate * dt);
+      j.elapsed += delta / rate;
+      j.bytes_downloaded += delta;
+      if (j.bytes_downloaded >= j.total_bytes) j.status = "completed";
+    }
+    j.session_bps = j.elapsed ? (j.bytes_downloaded - j.startBytes) / j.elapsed : 0;
+    if (j.history.at(-1)?.[0] !== t) {
+      j.history.push([t, j.status === "running" ? demoSpeed(t) : 0]);
+      if (j.history.length > 181) j.history.shift();
+    }
+    j.completed_files = Math.floor(j.bytes_downloaded / demoSize);
+    j.current_file = j.status === "running" ? demoFile(j, j.completed_files).filename : null;
+    j.error =
+      j.status === "failed" ? tr("镜像连接超时，请重试。", "Mirror timed out. Retry this transfer.") : null;
+  }
+  const params = new URL(url, "https://demo.invalid").searchParams;
+  if (params.get("summary") === "1") return { jobs: demoJobs, events: [], offset: 0 };
+  const j = demoJobs.find((x) => x.job_id === params.get("job")) || demoJobs[0];
+  const files = Array.from({ length: j.total_files }, (_, i) => ({
+    ...demoFile(j, i),
+    host: "mirror.example",
+    size: demoSize,
+    reused: 0,
+    active: 0,
+    received: Math.max(0, Math.min(demoSize, j.bytes_downloaded - i * demoSize)),
+    state:
+      i < j.completed_files
+        ? "VERIFIED"
+        : i > j.completed_files
+          ? "PENDING"
+          : j.status === "running"
+            ? "DOWNLOADING"
+            : j.status.toUpperCase(),
+    error: i === j.completed_files ? j.error : null,
+  }));
+  const streams = j.current_file
+    ? [0, 1].map((i) => ({
+        filename: j.current_file,
+        host: "mirror.example",
+        span: "bytes=" + (i * demoSize) / 2 + "-" + (((i + 1) * demoSize) / 2 - 1),
+        bytes: (j.bytes_downloaded % demoSize) / 2,
+        bps: demoSpeed(t) * 5e5,
+      }))
+    : [];
+  const history = j.history;
+  const log = files
+    .slice(0, j.completed_files)
+    .map((f, i) => ({ ...f, ts: t - (j.completed_files - i) * 110, event: "VERIFIED" }));
+  return {
+    jobs: demoJobs,
+    history,
+    events: log.slice(Number(params.get("offset"))),
+    offset: log.length,
+    data: {
+      files: files.slice(j.completed_files).concat(files.slice(0, j.completed_files)),
+      streams,
+      hosts: [{ host: "mirror.example", status: "OK" }],
+    },
+  };
+}
+async function request(url, body) {
+  if (url.startsWith("/state?")) return demoState(url);
+  const { action, query } = body;
+  const j = demoJobs.find((x) => x.job_id === body.job);
+  if (action === "space") return { free_bytes: 342e9 };
+  if (action === "settings") {
+    Object.assign(demoSettings, body.values);
+    return { values: demoSettings, output: demoOutput, free_bytes: 342e9 };
+  }
+  if (action === "plan") {
+    const values = (name, fallback) => (query[name] || fallback).split(",").map((x) => x.trim());
+    const q = {
+      ...query,
+      source_id: values("source_id", "ACCESS-ESM1-6"),
+      experiment_id: values("experiment_id", "historical"),
+      variable_id: values("variable_id", "tas"),
+    };
+    const label = [q.project.toUpperCase(), q.source_id[0], q.experiment_id[0], q.variable_id[0], q.years]
+      .filter(Boolean)
+      .join(" · ");
+    const files = [0, 1].map((i) => ({
+      ...demoFile({ dataset_label: label }, i),
+      source_id: q.source_id[0],
+      size_bytes: demoSize,
+      status: "download",
+      source: "demo",
+      replica_count: 1,
+    }));
+    return {
+      plan_id: "demo",
+      stage: "review",
+      plan: {
+        query: q,
+        label,
+        files,
+        total_files: 2,
+        files_to_download: 2,
+        bytes_to_download: 2 * demoSize,
+        disk_ok: true,
+        free_disk_bytes: 342e9,
+        output_dir: demoOutput,
+        hints: [],
+        warnings: [],
+        notices: [tr("模拟清单仅展示操作流程。", "Sample files demonstrate the workflow only.")],
+      },
+    };
+  }
+  if (action === "approve") return {};
+  if (action === "run") return demoJob(reviewing.plan.label, "running", 0, 2);
+  if (action === "doctor")
+    return {
+      status: "Demo",
+      free_bytes: 342e9,
+      writable: true,
+      checks: [{ kind: "Demo", host: "mirror.example", ok: true }],
+    };
+  if (action === "retry") return demoJob(j.dataset_label, "running", j.bytes_downloaded, j.total_files);
+  if (url === "/control" && action !== "audit") {
+    demoState("/state");
+    if (action === "limits") Object.assign(j.runtime, body.limits);
+    else if (["high", "normal", "low"].includes(action)) j.priority = action;
+    else j.status = { pause: "paused", resume: "running", cancel: "cancelled" }[action];
+    return j;
+  }
+  const jobs = j ? [j] : demoJobs;
+  const files = jobs.flatMap((x) => Array.from({ length: x.completed_files }, (_, i) => demoFile(x, i)));
+  const total = files.length;
+  const detail = tr("模拟数据 · 已完成文件 ", "Demo · Completed files ") + total;
+  const html = "<h1>cmipget · Demo</h1><p>" + detail + "</p>";
+  if (action === "snapshot") return { html };
+  if (action === "audit" || action === "science") return { detail, files, html };
+  if (action === "verify" || action === "versions")
+    return {
+      total,
+      current: total,
+      ok: total,
+      errors: 0,
+      failed: 0,
+      no_checksum: 0,
+      checks_pending: 0,
+      results: files.map((f) => ({ ...f, status: "Demo", actual_sha256: "—" })),
+    };
+  if (action === "report")
+    return {
+      html,
+      data: {
+        summary: { status: "Demo", verified: total, files: total, science: "Demo" },
+        records: files.map((f) => ({ ...f, file: f.filename, source: "demo", check: "Demo" })),
+      },
+    };
+  throw Error(tr("仅限离线演示", "Offline demo only"));
+}
+
+"use strict";
+const el = (id) => document.getElementById(id);
+let filePage = 0,
+  job = "",
+  offset = 0,
+  events = [],
+  tab = "文件",
+  state = {},
+  audit = null,
+  busy = false;
+
+const english = (document.documentElement.dataset.language || sessionStorage.getItem("lang")) === "en";
+const tr = (zh, en) => (english ? en : zh);
+const words = {
+  文件: "Files",
+  状态: "Status",
+  主机: "Host",
+  "已接收 MB": "Received MB",
+  "复用 MB": "Reused MB",
+  错误: "Error",
+  重试时间: "Retry",
+  镜像: "Mirrors",
+  分段: "Segments",
+  健康状态: "Health",
+  进度比例: "Progress",
+  审计: "Audit",
+  事件: "Events",
+  已记录文件: "Files",
+  活跃连接: "Streams",
+  分片范围: "Ranges",
+  时间: "Time",
+  说明: "Details",
+  "检查 NetCDF": "Check NetCDF",
+  模式: "Model",
+  成员: "Member",
+  网格: "Grid",
+  日历: "Calendar",
+  检查结果: "Findings",
+  运行中: "Running",
+  已暂停: "Paused",
+  已完成任务: "Completed jobs",
+  总下载速率: "Combined rate",
+  任务: "Job",
+  完成文件: "Files",
+  进度: "Progress",
+  优先级: "Priority",
+  操作: "Actions",
+  继续: "Resume",
+  暂停: "Pause",
+  取消: "Cancel",
+  重试: "Retry",
+  暂无记录: "No records",
+  "手动检查目录中的科学数据。": "Run a scientific check on this directory.",
+  "请先选择任务。": "Select a job first.",
+};
+const translate = (v) => (english && Object.hasOwn(words, v) ? words[v] : v);
+
+const node = (tag, value) => {
+  const x = document.createElement(tag);
+  x.textContent = translate(value) ?? "—";
+  return x;
+};
+const button = (label, fn, style = "") => {
+  const b = node("button", label);
+  b.className = style;
+  b.onclick = fn;
+  return b;
+};
+const mb = (n) => (n / 1e6).toFixed(2);
+const when = (t) => new Date(t * 1000).toLocaleTimeString();
+function table(id, fields, rows) {
+  const wrap = el(id),
+    t = node("table", ""),
+    h = t.createTHead().insertRow(),
+    body = t.createTBody();
+  fields.forEach((f) => h.append(node("th", f)));
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const val of row) {
+      const c = tr.insertCell();
+      if (val instanceof Node) c.append(val);
+      else c.textContent = c.title = val ?? "—";
+    }
+  }
+  const pos = [wrap.scrollLeft, wrap.scrollTop];
+  wrap.replaceChildren(rows.length ? t : node("p", "暂无记录"));
+  wrap.scrollTo(...pos);
+}
+
+function select(id) {
+  job = id;
+  filePage = 0;
+
+  offset = 0;
+  events = [];
+  audit = null;
+  state = { jobs: state.jobs };
+  tab = "文件";
+  if (!el("advanced").hidden) toggleAdvanced(false);
+  show("transfer");
+  refresh();
+}
+async function control(j, action) {
+  if (
+    action === "cancel" &&
+    !confirm(tr("取消任务并保留断点？", "Cancel and preserve partial files?") + " " + j.job_id)
+  )
+    return;
+  try {
+    el("notice").textContent = "";
+    const r = await request("/control", { job: j.job_id, action, digest: j.authorization.plan_sha256 || "" });
+    if (action === "audit") {
+      if (job === j.job_id) {
+        audit = r;
+        details();
+      }
+      return;
+    }
+    if (action === "retry") select(r.job_id);
+    else refresh();
+  } catch (e) {
+    el("notice").textContent = e.message;
+  }
+}
+function toggleAdvanced(reload = true) {
+  const hide = !el("advanced").hidden;
+  el("advanced").hidden = hide;
+  el("more").setAttribute("aria-expanded", String(!hide));
+  el("more").textContent = hide ? tr("高级详情", "Advanced details") : tr("收起详情", "Hide details");
+  tab = "文件";
+  details();
+  if (reload) refresh();
+}
+el("more").onclick = () => toggleAdvanced();
+
+function chart(now = Math.floor(Date.now() / 10000) * 10) {
+  const c = el("chart"),
+    ctx = c.getContext("2d"),
+    w = (c.width = Math.max(320, c.clientWidth * 2)),
+    h = (c.height = 280),
+    left = 88,
+    right = w - 12,
+    top = 24,
+    bottom = 228;
+  const rates = new Map(state.history || []);
+  const max = Math.max(0.1, ...rates.values());
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = "20px -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
+  ctx.fillStyle = "#526b82";
+  ctx.strokeStyle = "#e2ecf6";
+  ctx.lineWidth = 2;
+  ctx.textAlign = "left";
+  for (let i = 0; i <= 2; i++) {
+    const y = top + (i * (bottom - top)) / 2;
+    ctx.fillText(((max * (2 - i)) / 2).toFixed(2), 0, y + 6);
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+  }
+  const points = [];
+  for (let i = 0; i <= 180; i++) {
+    const t = now - (180 - i) * 10;
+    const x = left + ((right - left) * i) / 180;
+    const y = bottom - ((bottom - top) * (rates.get(t) || 0)) / max;
+    points.push([x, y]);
+  }
+  const grad = ctx.createLinearGradient(0, top, 0, bottom);
+  grad.addColorStop(0, "rgba(24, 182, 212, 0.22)");
+  grad.addColorStop(1, "rgba(10, 102, 210, 0.01)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(left, bottom);
+  for (const [x, y] of points) ctx.lineTo(x, y);
+  ctx.lineTo(right, bottom);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "#0a66d2";
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.stroke();
+
+  ctx.fillStyle = "#526b82";
+  ctx.textAlign = "left";
+  ctx.fillText(when(now - 1800), left, 266);
+  ctx.textAlign = "right";
+  ctx.fillText(when(now), right, 266);
+}
+function details() {
+  const d = state.data || {},
+    files = d.files || [],
+    j = (state.jobs || []).find((x) => x.job_id === job);
+  const liveRate = (d.streams || []).reduce((n, s) => n + (s.bps || 0), 0);
+  el("detail").textContent = [
+    j && tr("目录实时 ", "Directory live ") + mb(liveRate) + " MB/s",
+    j?.output_dir,
+    j && tr("平均 ", "Average ") + mb(j.session_bps) + " MB/s",
+    j?.restarts > 0 && tr("自动重启 ", "Restarts ") + j.restarts,
+    j?.runtime.concurrency && tr("并发 ", "Concurrency ") + j.runtime.concurrency,
+    Number(j?.runtime.rate_limit_kib) > 0 && j.runtime.rate_limit_kib + " KiB/s",
+    j?.waiting_for === "disk" && tr("等待磁盘空间", "Waiting for disk space"),
+    j?.runtime.keep_awake && tr("防休眠 ", "Sleep inhibitor ") + j.runtime.keep_awake,
+    ...Object.entries(d.errors || {}).map(([name, count]) => name + " × " + count),
+    j?.error,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  el("tabs").replaceChildren(
+    ...(el("advanced").hidden ? [] : ["文件", "镜像", "分段", "审计", "事件"]).map((name) =>
+      button(
+        name,
+        () => {
+          tab = name;
+          details();
+        },
+        tab === name ? "active" : "",
+      ),
+    ),
+  );
+  if (tab === "文件") {
+    const count = 100,
+      pages = Math.ceil((d.file_count ?? files.length) / count);
+    filePage = Math.min(filePage, Math.max(0, pages - 1));
+    if (pages > 1) {
+      const prev = button(tr("上一页", "Previous"), () => {
+        filePage--;
+        refresh();
+      });
+      const next = button(tr("下一页", "Next"), () => {
+        filePage++;
+        refresh();
+      });
+      prev.disabled = filePage === 0;
+      next.disabled = filePage >= pages - 1;
+      el("tabs").append(prev, node("span", filePage + 1 + " / " + pages), next);
+    }
+    if (el("advanced").hidden) {
+      const labels = {
+        VERIFIED: "校验通过",
+        COMPLETE: "已完成",
+        DOWNLOADING: "下载中",
+        VERIFYING: "校验中",
+        RETRY_WAIT: "等待重试",
+        PENDING: "等待中",
+        PAUSED: "已暂停",
+        QUEUED: "排队中",
+        FAILED: "失败",
+        BLOCKED: "已阻塞",
+        CORRUPT: "校验失败",
+        INTERRUPTED: "已中断",
+        REFRESHING: "正在刷新",
+      };
+      table(
+        "content",
+        ["文件", "状态", tr("文件大小", "Size"), "已接收 MB", "错误"],
+        files.map((f) => [
+          f.filename,
+          tr(labels[f.state] || f.state, f.state.toLowerCase().replaceAll("_", " ")),
+          f.size == null ? "—" : mb(f.size) + " MB",
+          mb(f.received + f.active),
+          f.error,
+        ]),
+      );
+      return;
+    }
+    table(
+      "content",
+      ["文件", "状态", "主机", "已接收 MB", "复用 MB", "错误", "重试时间"],
+      files.map((f) => [
+        f.filename,
+        f.state,
+        f.host,
+        mb(f.received + f.active),
+        mb(f.reused),
+        f.error,
+        f.retry ? when(f.retry) : null,
+      ]),
+    );
+  }
+  if (tab === "分段") {
+    table(
+      "content",
+      ["文件", "主机", "分片范围", "已接收 MB", "进度比例", "MB/s"],
+      (d.streams || []).map((s) => {
+        const m = /^bytes=(\d+)-(\d+)$/.exec(s.span);
+        const pct = m ? ((100 * s.bytes) / (Number(m[2]) - Number(m[1]) + 1)).toFixed(1) + "%" : "—";
+        return [s.filename, s.host, s.span, mb(s.bytes || 0), pct, mb(s.bps || 0)];
+      }),
+    );
+  }
+  if (tab === "镜像") {
+    const hosts = new Map(Object.entries(d.host_counts || {}));
+    const streams = d.streams || [];
+    for (const s of streams) if (!hosts.has(s.host)) hosts.set(s.host, 0);
+    table(
+      "content",
+      ["主机", "已记录文件", "活跃连接", "MB/s", "健康状态", "分片范围"],
+      Array.from(hosts, ([k, n]) => {
+        const live = streams.filter((s) => s.host === k);
+        const health = d.hosts?.find((h) => h.host === k);
+        return [
+          k,
+          n,
+          live.length,
+          mb(live.reduce((sum, s) => sum + (s.bps || 0), 0)),
+          health?.status,
+          live.map((s) => s.span).join(", "),
+        ];
+      }),
+    );
+  }
+  if (tab === "事件")
+    table(
+      "content",
+      ["时间", "事件", "文件", "说明"],
+      [...events]
+        .reverse()
+        .map((e) => [when(e.ts), e.event, e.filename, e.reason || e.error_type || e.selected || e.host]),
+    );
+  if (tab === "审计") {
+    if (j) el("tabs").append(button("检查 NetCDF", () => control(j, "audit")));
+    if (!audit) el("content").replaceChildren(node("p", j ? "手动检查目录中的科学数据。" : "请先选择任务。"));
+    else {
+      table(
+        "content",
+        ["文件", "模式", "成员", "网格", "日历", "检查结果"],
+        audit.files.map((f) => [
+          f.filename,
+          f.model,
+          f.member,
+          f.grid,
+          f.calendar,
+          f.issues.join(", ") || "OK",
+        ]),
+      );
+      el("content").prepend(
+        node(
+          "p",
+          audit.detail ||
+            audit.status +
+              tr(" · 缺少试验 ", " · Missing experiments ") +
+              JSON.stringify(audit.missing_experiments),
+        ),
+      );
+    }
+  }
+}
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  const id = job,
+    requestedPage = filePage,
+    home = page === "home",
+    summary = page !== "transfer",
+    advanced = !el("advanced").hidden;
+  const stale = () =>
+    home !== (page === "home") ||
+    job !== id ||
+    requestedPage !== filePage ||
+    summary !== (page !== "transfer") ||
+    advanced !== !el("advanced").hidden;
+  try {
+    const data = await request(
+      "/state?job=" +
+        encodeURIComponent(summary ? "" : job) +
+        "&home=" +
+        Number(home) +
+        "&summary=" +
+        Number(summary) +
+        "&advanced=" +
+        Number(advanced) +
+        "&offset=" +
+        offset +
+        "&page=" +
+        requestedPage +
+        "&revision=" +
+        (state.revision || ""),
+    );
+    if (stale()) return;
+    if (data.unchanged) {
+      el("status").textContent = tr("● 已连接", "● Connected");
+      return;
+    }
+    state = data;
+    events = events.concat(data.events).slice(-1000);
+    offset = data.offset;
+    draw();
+    el("status").textContent = tr("● 已连接", "● Connected");
+  } catch (e) {
+    el("status").textContent = e.message + tr(" · 正在重连", " · Reconnecting");
+  } finally {
+    busy = false;
+    if (stale()) refresh();
+  }
+}
+
+const selected = () => state.jobs?.find((j) => j.job_id === job);
+const group = (j) =>
+  !j || ["running", "paused", "queued"].includes(j.status)
+    ? "queue"
+    : j.status === "completed"
+      ? "done"
+      : "issues";
+
+function formatSize(bytes) {
+  if (bytes == null) return "—";
+  const i = Math.max(0, Math.min(4, Math.floor(Math.log10(bytes || 1) / 3)));
+  return Number((bytes / 1000 ** i).toFixed(2)) + " " + ["B", "KB", "MB", "GB", "TB"][i];
+}
+function appendUnbreakableYears(parent, text) {
+  const re = /\b\d{4}\s*[–-]\s*\d{4}\b/g;
+  let last = 0,
+    match;
+  while ((match = re.exec(text))) {
+    if (match.index > last) parent.append(document.createTextNode(text.slice(last, match.index)));
+    const years = document.createElement("span");
+    years.className = "jobYears nowrap";
+    years.textContent = match[0];
+    parent.append(years);
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
+}
+function jobLabelNodes(label) {
+  const wrap = document.createElement("span");
+  wrap.className = "jobTitle";
+  const raw = String(label || "");
+  const parts = raw.split(/\s*·\s*/).filter(Boolean);
+  if (parts.length <= 1) {
+    appendUnbreakableYears(wrap, raw);
+    return wrap;
+  }
+  let start = 0;
+  if (/^CMIP\d+$/i.test(parts[0])) {
+    const tag = document.createElement("span");
+    tag.className = "jobProject";
+    tag.textContent = parts[0];
+    wrap.append(tag, document.createTextNode(" "));
+    start = 1;
+  }
+  for (let i = start; i < parts.length; i++) {
+    const part = parts[i];
+    const seg = document.createElement("span");
+    seg.className = part.length <= 24 && !/\s/.test(part) ? "jobSeg nowrap" : "jobSeg";
+    appendUnbreakableYears(seg, part);
+    if (i < parts.length - 1) {
+      const sep = document.createElement("span");
+      sep.className = "jobSep";
+      sep.setAttribute("aria-hidden", "true");
+      sep.textContent = "·";
+      seg.append(sep);
+    }
+    wrap.append(seg);
+    if (i < parts.length - 1) wrap.append(document.createTextNode(" "));
+  }
+  return wrap;
+}
+function jobBadge(j) {
+  const names = {
+    running: ["运行中", "Running"],
+    queued: ["排队中", "Queued"],
+    paused: ["已暂停", "Paused"],
+    completed: ["已完成", "Completed"],
+    failed: ["失败", "Failed"],
+    cancelled: ["已取消", "Cancelled"],
+    completed_with_errors: ["部分失败", "Partial errors"],
+  };
+  const waits = {
+    disk: ["等待磁盘空间", "Waiting · disk"],
+    restart: ["正在恢复", "Recovering"],
+    retry: ["等待重试", "Waiting · retry"],
+  };
+  const label =
+    j.waiting_for && j.status === "running"
+      ? waits[j.waiting_for]
+        ? tr(...waits[j.waiting_for])
+        : tr(j.waiting_for, "Waiting · " + j.waiting_for)
+      : names[j.status]
+        ? tr(...names[j.status])
+        : j.status.replaceAll("_", " ");
+  const badge = document.createElement("span");
+  badge.textContent = label;
+  badge.className = "badge " + j.status;
+  return badge;
+}
+function fraction(j) {
+  if (j.status === "completed") return 1;
+  return Math.min(
+    1,
+    j.size_known && j.total_bytes
+      ? j.bytes_downloaded / j.total_bytes
+      : j.completed_files / Math.max(1, j.total_files),
+  );
+}
+function metrics(id, items) {
+  el(id).replaceChildren(
+    ...items.map(([label, value, target]) => {
+      const card = node(target ? "button" : "article", label);
+      card.append(node("b", value));
+      if (target) card.onclick = () => show(target);
+      return card;
+    }),
+  );
+}
+function controls(j) {
+  const bar = node("nav", "");
+  if (group(j) === "queue") {
+    const paused = j.status === "paused";
+    bar.append(
+      button(paused ? "继续" : "暂停", () => control(j, paused ? "resume" : "pause")),
+      button("取消", () => control(j, "cancel"), "warn"),
+    );
+  } else if (group(j) === "issues") {
+    bar.append(button("重试", () => control(j, "retry"), "primary"));
+  }
+  return bar;
+}
+function jobRow(j) {
+  const row = node("div", "");
+  row.className = "jobRow";
+  const label = j.dataset_label || j.current_file || j.job_id;
+  const name = button("", () => select(j.job_id), "jobLink");
+  name.title = label;
+  const meta = document.createElement("small");
+  meta.className = "jobMeta";
+  const stamp = document.createElement("span");
+  stamp.textContent = new Date(j.created_at).toLocaleString();
+  const idTag = document.createElement("code");
+  idTag.className = "jobId";
+  idTag.textContent = j.job_id;
+  meta.append(stamp, idTag);
+  name.replaceChildren(jobLabelNodes(label), meta);
+
+  const progress = node("div", "");
+  progress.className = "jobProgress";
+  const progressMeta = node("div", "");
+  progressMeta.className = "jobProgressMeta";
+  const ratio = fraction(j);
+  const pct = document.createElement("strong");
+  pct.className = "jobPct";
+  pct.textContent = (ratio * 100).toFixed(1) + "%";
+  const files = document.createElement("small");
+  files.className = "jobFiles";
+  files.textContent = j.completed_files + " / " + j.total_files + tr(" 个文件", " files");
+  progressMeta.append(pct, files);
+  const bar = node("progress", "");
+  bar.className = "is-" + j.status;
+  bar.max = 1;
+  bar.value = ratio;
+  bar.setAttribute("aria-label", j.job_id);
+  progress.append(progressMeta, bar);
+
+  const actions = controls(j);
+  actions.prepend(button(tr("详情", "Details"), () => select(j.job_id), "jobDetailBtn"));
+  row.append(name, jobBadge(j), progress, actions);
+  if (group(j) === "issues") {
+    row.classList.add("has-issue");
+    const reason = document.createElement("div");
+    reason.className = "reason";
+    const text = document.createElement("span");
+    text.textContent = j.error || tr("任务已取消，可重试。", "Cancelled. Retry to continue.");
+    reason.append(text);
+    row.append(reason);
+  }
+  return row;
+}
+function jobList(jobs) {
+  const home = page === "home";
+  const active = jobs.filter((j) => group(j) === "queue");
+  const running = active.filter((j) => j.status === "running");
+  if (home)
+    metrics("metrics", [
+      [tr("进行中", "Active"), state.totals?.active ?? active.length, "queue"],
+      [
+        tr("已完成任务", "Completed"),
+        state.totals?.done ?? jobs.filter((j) => group(j) === "done").length,
+        "done",
+      ],
+      [
+        tr("异常与取消", "Issues & cancelled"),
+        state.totals?.issues ?? jobs.filter((j) => group(j) === "issues").length,
+        "issues",
+      ],
+      [
+        tr("合计平均速度", "Combined job averages"),
+        formatSize(state.totals?.rate ?? running.reduce((v, j) => v + j.session_bps, 0)) + "/s",
+      ],
+    ]);
+  const shown = home ? jobs.slice(0, 5) : jobs.filter((j) => group(j) === page);
+  el("listTitle").textContent = home
+    ? tr("最近任务", "Recent jobs")
+    : tr("下载任务", "Download jobs") + " · " + shown.length;
+  el("bulk").hidden = page !== "queue" || !active.length;
+  el("pauseAll").disabled = !active.some((j) => j.status !== "paused");
+  el("resumeAll").disabled = !active.some((j) => j.status === "paused");
+  const list = el("jobs");
+  if (shown.length) {
+    const head = document.createElement("div");
+    head.className = "jobHead";
+    head.setAttribute("aria-hidden", "true");
+    const actionsHead = node("span", tr("操作", "Actions"));
+    actionsHead.className = "jobHeadActions";
+    head.append(
+      node("span", tr("任务", "Job")),
+      node("span", tr("状态", "Status")),
+      node("span", tr("进度", "Progress")),
+      actionsHead,
+    );
+    list.replaceChildren(head, ...shown.map(jobRow));
+    return;
+  }
+  list.replaceChildren();
+  if (home || page === "queue") {
+    const start = node("div", "");
+    start.className = "empty";
+    start.append(
+      node(
+        "h2",
+        home && !jobs.length
+          ? tr("从第一个数据集开始", "Start with a dataset")
+          : tr("暂无进行中的任务", "No active jobs"),
+      ),
+      node(
+        "p",
+        tr(
+          "选择模式、试验与变量 → 核对文件和磁盘空间 → 启动下载",
+          "Choose data → Review files and free space → Start downloading",
+        ),
+      ),
+      button(tr("选择数据", "Choose data"), () => show("search"), "primary"),
+    );
+    list.append(start);
+  } else
+    list.append(
+      node(
+        "p",
+        page === "done"
+          ? tr("暂无已完成任务", "No completed jobs yet")
+          : tr("没有失败或取消的任务", "No failed or cancelled jobs"),
+      ),
+    );
+}
+function openLibrary(id, j) {
+  show(id);
+  const list = el("dataset");
+  const value =
+    id === "report" && j.authorization.approved_id
+      ? "plan:" + state.jobs.find((x) => x.authorization.approved_id === j.authorization.approved_id).job_id
+      : j.output_dir === config.output
+        ? ""
+        : state.jobs.find((x) => x.output_dir === j.output_dir).job_id;
+  list.value = value;
+  libraryView();
+}
+function transfer(j) {
+  el("back").textContent = tr("← 返回列表", "← Back to list");
+  el("back").onclick = () => show(group(j));
+  el("speed").hidden = !j;
+  if (!j) {
+    el("notice").textContent = tr("正在读取任务…", "Loading job…");
+    return;
+  }
+  if (el("notice").textContent === tr("正在读取任务…", "Loading job…")) el("notice").textContent = "";
+  for (const [id] of pages) {
+    const link = el("nav-" + id);
+    link.classList.toggle("active", id === group(j));
+    link.setAttribute("aria-current", id === group(j) ? "page" : "false");
+  }
+  const live = j.status === "running" && !j.waiting_for;
+  const left = j.total_bytes - j.bytes_downloaded;
+  const eta =
+    live && j.size_known && j.session_bps && left > 0 ? Math.ceil(left / j.session_bps / 60) + " min" : "—";
+  metrics("progressMetrics", [
+    [tr("已传输及复用", "Transferred & reused"), formatSize(j.bytes_downloaded)],
+    [tr("完成文件", "Files done"), j.completed_files + " / " + j.total_files],
+    [tr("本次平均速度", "Session average"), formatSize(j.session_bps) + "/s"],
+    [tr("预计剩余时间", "Time remaining"), eta],
+  ]);
+  el("jobName").replaceChildren(jobLabelNodes(j.dataset_label || j.job_id), jobBadge(j));
+  el("total").className = "is-" + j.status;
+  el("total").max = 1;
+  el("total").value = fraction(j);
+  el("percent").textContent = (fraction(j) * 100).toFixed(1) + "%";
+  el("destination").textContent =
+    j.output_dir +
+    " · " +
+    (j.size_known && j.total_bytes ? formatSize(j.total_bytes) : tr("按文件数计算", "File-based progress")) +
+    tr(" · 已复用 ", " · Reused ") +
+    j.skipped_files +
+    tr(" 个文件", " files");
+  el("current").textContent =
+    j.current_file && live ? tr("当前文件 · ", "Current file · ") + j.current_file : "";
+  el("problem").textContent =
+    j.waiting_for === "disk"
+      ? tr("请释放下载目录的磁盘空间。", "Free space on the destination disk.")
+      : j.error ||
+        (j.status === "cancelled"
+          ? tr("已取消。重试将复用可校验的断点。", "Cancelled. Retry to reuse valid partial files.")
+          : "");
+  el("controls").replaceChildren(...controls(j).children);
+  el("followup").replaceChildren();
+  if (group(j) !== "queue" && config) {
+    el("followup").append(
+      button(tr("本地校验", "Local data"), () => openLibrary("local", j), "primary"),
+      button(tr("查看报告选项", "Report options"), () => openLibrary("report", j)),
+    );
+  }
+  el("priority").hidden = group(j) !== "queue";
+  if (group(j) === "queue" && !el("priority").contains(document.activeElement)) {
+    const label = node("label", tr("优先级", "Priority"));
+    const picker = node("select", "");
+    for (const [value, zh] of [
+      ["high", "高"],
+      ["normal", "普通"],
+      ["low", "低"],
+    ])
+      picker.add(new Option(tr(zh, value), value, false, value === j.priority));
+    picker.onchange = () => control(j, picker.value);
+    label.append(picker);
+    el("priority").replaceChildren(label);
+  }
+  const bps = (state.data?.streams || []).reduce((n, s) => n + (s.bps || 0), 0);
+  el("scope").textContent =
+    tr("目录实时速度 ", "Directory live rate ") +
+    formatSize(bps) +
+    tr("/s · 最近 30 分钟 (MB/s)", "/s · Last 30 min (MB/s)");
+  el("snapshot").disabled = !state.data;
+  chart();
+  details();
+}
+function draw() {
+  directories();
+  if (!el("queue").hidden) jobList(state.jobs || []);
+  if (page === "transfer") transfer(selected());
+}
+
+const pages = [
+  ["home", "首页", "Home"],
+  ["search", "新建下载", "New download"],
+  ["queue", "进行中", "Active"],
+  ["done", "已完成", "Completed"],
+  ["issues", "异常与取消", "Issues & cancelled"],
+  ["settings", "设置", "Settings"],
+];
+const libraryPages = [
+  ["done", "下载记录", "History"],
+  ["local", "本地校验", "Local data"],
+  ["science", "科学审计", "Audit"],
+  ["report", "科研报告", "Reports"],
+];
+let page = "home",
+  config,
+  reviewing = null,
+  working = false,
+  view = 0;
+const workspace = (action, fields = {}) => request("/workspace", { action, ...fields });
+async function task(fn) {
+  if (working) return;
+  working = true;
+  el("notice").textContent = "";
+  el("pending").textContent = tr("处理中，请稍候…", "Working…");
+  try {
+    await fn();
+  } catch (e) {
+    el("notice").textContent = e.message;
+  } finally {
+    working = false;
+    el("pending").textContent = "";
+  }
+}
+function show(id) {
+  const leavingHome = page === "home" && id !== "home";
+  page = id;
+  if (leavingHome && id !== "transfer") refresh();
+  if (id === "home" && config) refreshSpace();
+  view++;
+  el("notice").textContent = "";
+  const library = ["local", "science", "report"].includes(id);
+  const parent = library ? "done" : id === "plan" ? "search" : id === "transfer" ? group(selected()) : id;
+  for (const [name, zh, en] of pages) {
+    const link = el("nav-" + name);
+    link.classList.toggle("active", name === parent);
+    link.setAttribute("aria-current", name === parent ? "page" : "false");
+    if (name === parent) el("title").textContent = tr(zh, en);
+  }
+  if (id === "transfer") el("title").textContent = tr("下载详情", "Transfer details");
+  for (const section of ["search", "plan", "settings"]) el(section).hidden = id !== section;
+  el("new").hidden = ["search", "plan", "transfer"].includes(id);
+  el("welcome").hidden = id !== "home";
+  el("queue").hidden = !["home", "queue", "done", "issues"].includes(id);
+  el("speed").hidden = id !== "transfer";
+  el("library").hidden = !library;
+  el("tools").hidden = parent !== "done" || id === "transfer";
+  for (const [name] of libraryPages) el("tool-" + name).classList.toggle("active", name === id);
+  el("steps").hidden = parent !== "search";
+  el("stepSearch").classList.toggle("active", id === "search");
+  el("steps").lastElementChild.classList.remove("active");
+  el("stepPlan").disabled = !reviewing;
+  el("stepPlan").classList.toggle("active", id === "plan");
+  if (library) {
+    directories();
+    libraryView();
+  }
+  if (id === "plan") review();
+  draw();
+  window.scrollTo(0, 0);
+}
+
+function directories() {
+  if (!config) return;
+  const dirs = new Map([[config.output, ""]]), plans = new Map();
+  for (const j of state.jobs || []) {
+    if (!dirs.has(j.output_dir)) dirs.set(j.output_dir, j.job_id);
+    const id = j.authorization.approved_id;
+    if (page === "report" && id && !plans.has(id)) plans.set(id, j);
+  }
+  const options = Array.from(dirs, ([path, id]) => [id, tr("整个目录 · ", "Directory · ") + path]);
+  for (const [id, j] of plans)
+    options.push(["plan:" + j.job_id, tr("计划 · ", "Plan · ") + id.slice(0,12) + " · " + j.output_dir]);
+  const list = el("dataset"), previous = list.value;
+  const signature = JSON.stringify(options);
+  if (signature === list.dataset.entries) return;
+  list.dataset.entries = signature;
+  list.replaceChildren(...options.map(([value, label]) => new Option(label, value, false, value === previous)));
+  if (previous !== list.value && !el("library").hidden) libraryView();
+}
+function download(name, body) {
+  const a = node("a", "");
+  a.download = name;
+  a.href = URL.createObjectURL(new Blob([body], { type: name.endsWith(".csv") ? "text/csv;charset=utf-8" : name.endsWith(".json") ? "application/json" : "text/html;charset=utf-8" }));
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+function libraryView() {
+  view++;
+  el("summary").replaceChildren();
+  el("results").replaceChildren();
+  el("notice").textContent = "";
+  const actions =
+    page === "local"
+      ? [
+          ["verify", "核验 SHA-256", "Verify SHA-256"],
+          ["versions", "检查在线版本", "Check online versions"],
+        ]
+      : page === "science"
+        ? [["science", "检查 NetCDF", "Check NetCDF"]]
+        : [["report", "生成溯源报告", "Generate report"]];
+  el("actions").replaceChildren(
+    ...actions.map(([action, zh, en]) =>
+      button(
+        tr(zh, en),
+        () =>
+          task(async () => {
+            const current = view;
+            const selection = el("dataset").value;
+            const r = await workspace(action, { job: selection.replace(/^plan:/, ""),
+              scope: selection.startsWith("plan:") ? "plan" : "directory" });
+            if (current !== view) return;
+            const d = r.data || r;
+            const summary = el("summary");
+            summary.replaceChildren();
+            const rows = (titles, values) => table("results", titles.split("|"), values);
+            if (action === "verify") {
+              summary.append(
+                node(
+                  "p",
+                  tr("SHA-256 通过 ", "SHA-256 verified ") +
+                    d.ok +
+                    " / " +
+                    d.total +
+                    tr(" · 无校验值 ", " · No checksum ") +
+                    d.no_checksum +
+                    tr(" · 失败 ", " · Failed ") +
+                    d.failed +
+                    tr(" · 可读性待检查 ", " · Readability pending ") +
+                    d.checks_pending,
+                ),
+              );
+              rows(
+                ["文件", "状态", "SHA-256"].map(translate).join("|"),
+                d.results.map((f) => [f.filename, f.status, f.actual_sha256]),
+              );
+            } else if (action === "versions") {
+              summary.append(
+                node(
+                  "p",
+                  tr("当前版本 ", "Current ") +
+                    d.current +
+                    " / " +
+                    d.total +
+                    tr(" · 错误 ", " · Errors ") +
+                    d.errors,
+                ),
+              );
+              rows(
+                tr("文件|状态|最新版本|说明", "File|Status|Latest|Details"),
+                d.results.map((f) => [f.filename, f.status, f.latest_version, f.message]),
+              );
+            } else if (action === "science") {
+              summary.append(
+                node(
+                  "p",
+                  d.detail ||
+                    d.status +
+                      tr(" · 缺少试验 ", " · Missing experiments ") +
+                      JSON.stringify(d.missing_experiments) +
+                      tr(" · 混合成员或网格 ", " · Mixed members or grids ") +
+                      JSON.stringify(d.mixed_members_or_grids),
+                ),
+              );
+              rows(
+                tr(
+                  "文件|模式|成员|网格|开始|结束|日历|单位|检查结果",
+                  "File|Model|Member|Grid|Start|End|Calendar|Units|Findings",
+                ),
+                d.files.map((f) => [
+                  f.filename,
+                  f.model,
+                  f.member,
+                  f.grid,
+                  f.start,
+                  f.end,
+                  f.calendar,
+                  f.units,
+                  f.issues.join(", ") || "OK",
+                ]),
+              );
+            } else {
+              summary.append(
+                node(
+                  "p",
+                  d.summary.status +
+                    " · SHA-256 " +
+                    d.summary.verified +
+                    " / " +
+                    d.summary.files +
+                    " · NetCDF " +
+                    d.summary.science,
+                ),
+              );
+              rows(
+                tr("文件|模式|版本|来源|主机|校验|SHA-256", "File|Model|Version|Source|Host|Check|SHA-256"),
+                d.records.map((f) => [f.file, f.model, f.version, f.source, f.host, f.check, f.actual]),
+              );
+            }
+            if (d.summary?.matrix?.length) {
+              const panel = node("details","");
+              panel.append(node("summary",tr("计划覆盖情况","Plan coverage")));
+              for (const cell of d.summary.matrix) {
+                panel.append(node("p",[cell.model,cell.experiment,cell.variable,cell.member,cell.grid,cell.frequency,cell.years,
+                  cell.expected == null ? cell.status : cell.verified + "/" + cell.expected, cell.missing ? tr("缺失 ","Missing ") + cell.missing : ""].filter(Boolean).join(" · ")));
+              }
+              summary.append(panel);
+            }
+            if (r.csv !== undefined) {
+              summary.append(button(tr("导出 CSV","Export CSV"), () => download("report.csv",r.csv)),
+                button(tr("导出 JSON","Export JSON"), () => download("report.json",JSON.stringify(d,null,2))));
+            }
+            if (r.html)
+              summary.append(
+                button(tr("导出 HTML", "Export HTML"), () => download(action + ".html", r.html)),
+              );
+          }),
+        "primary",
+      ),
+    ),
+  );
+}
+
+function review() {
+  const panel = el("review");
+  panel.replaceChildren();
+  el("files").hidden = true;
+  const edit = button(tr("修改检索条件", "Edit search"), () => show("search"));
+  if (!reviewing) {
+    panel.append(node("p", tr("尚未生成计划。请先检索数据。", "Search for data to prepare a plan.")), edit);
+    return;
+  }
+  const { plan: p, plan_id, reason, stage } = reviewing;
+
+  const unknown = p.files.some((f) => f.status === "download" && f.size_bytes == null);
+  const approved = stage === "approved";
+  el("stepPlan").classList.toggle("active", !approved);
+  el("steps").lastElementChild.classList.toggle("active", approved);
+  panel.append(
+    node(
+      "h2",
+      [
+        p.query.project.toUpperCase(),
+        ...p.query.source_id,
+        ...p.query.experiment_id,
+        ...p.query.variable_id,
+        p.query.years,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+    node("p", tr("保存到 · ", "Save to · ") + p.output_dir),
+    node(
+      "strong",
+      tr("待下载 ", "To download ") +
+        p.files_to_download +
+        " / " +
+        p.total_files +
+        " · " +
+        (unknown ? tr("总大小未知", "Unknown total") : formatSize(p.bytes_to_download)) +
+        tr(" · 可用空间 ", " · Free space ") +
+        formatSize(p.free_disk_bytes),
+    ),
+  );
+  if (!plan_id)
+    panel.append(node("p", tr("未找到文件，请调整检索条件。", "No matches. Edit the search criteria.")));
+  for (const message of [
+    ...p.notices,
+    ...p.hints.map((h) => h.message),
+    ...p.warnings.map((w) => w.field + " · " + w.top_values.join(", ") + " · " + w.suggestion),
+  ])
+    panel.append(node("p", message));
+  if (!p.disk_ok) panel.append(node("p", tr("磁盘空间不足", "Insufficient disk space")));
+  const bar = node("nav", "");
+  bar.append(edit);
+  panel.append(bar);
+  if (!plan_id) return;
+  el("files").hidden = false;
+  table(
+    "files",
+    tr(
+      "文件|模式|成员|网格|版本|大小|状态|来源|副本|SHA-256",
+      "File|Model|Member|Grid|Version|Size|Status|Source|Replicas|SHA-256",
+    ).split("|"),
+    p.files.map((f) => [
+      f.filename,
+      f.source_id,
+      f.member,
+      f.grid,
+      f.dataset_version,
+      f.size_bytes == null ? "?" : formatSize(f.size_bytes),
+      f.status,
+      f.source,
+      f.replica_count,
+      f.sha256,
+    ]),
+  );
+  if (!p.files_to_download)
+    panel.append(
+      node("p", tr("本地已具备全部文件，无需下载。", "All files already available locally.")),
+      button(tr("本地校验", "Local data"), () => {
+        show("local");
+        el("dataset").value = "";
+        libraryView();
+      }),
+    );
+  if (!p.disk_ok || p.warnings.length || !p.files_to_download) return;
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  if (reason && stage === "review") {
+    const label = node(
+      "label",
+      tr("确认大容量或未知大小的下载 · ", "Confirm large or unknown transfer · ") + reason,
+    );
+    label.prepend(check);
+    bar.before(label);
+  }
+  if (stage === "review") {
+    bar.before(
+      node(
+        "p",
+        tr(
+          "核对下方文件清单。批准后还需点击启动，才会下载。",
+          "Review the file list below. After approval, choose Start download to begin.",
+        ),
+      ),
+    );
+    const approve = button(
+      tr("批准此计划", "Approve plan"),
+      () =>
+        task(async () => {
+          await workspace("approve", { plan_id, confirm_large: check.checked });
+          if (reviewing?.plan_id !== plan_id) return;
+          reviewing.stage = "approved";
+          review();
+        }),
+      "primary",
+    );
+    approve.disabled = !!reason;
+    check.onchange = () => (approve.disabled = !check.checked);
+    bar.append(approve);
+  } else if (stage === "approved")
+    bar.append(
+      button(
+        tr("启动后台下载", "Start download"),
+        () =>
+          task(async () => {
+            const r = await workspace("run", { plan_id });
+            if (reviewing?.plan_id === plan_id) reviewing.stage = "started";
+            select(r.job_id);
+          }),
+        "primary",
+      ),
+    );
+  else bar.append(node("p", tr("已启动", "Started")));
+}
+
+function showSpace(bytes) {
+  el("space").textContent =
+    tr("可用空间 ", "Free space ") +
+    formatSize(bytes) +
+    (bytes == null ? "" : " · " + new Date().toLocaleTimeString());
+}
+function setup(data) {
+  config = data;
+  el("location").textContent = data.output;
+  showSpace(data.free_bytes);
+  document
+    .querySelectorAll(".path")
+    .forEach((e) => (e.textContent = tr("下载目录 · ", "Output · ") + data.output));
+  for (const [k, v] of Object.entries(data.values)) {
+    const input = el("options").elements.namedItem(k);
+    if (input.type === "checkbox") input.checked = v;
+    else input.value = v;
+  }
+  fieldStates(el("options"));
+  directories();
+}
+
+function fieldStates(form) {
+  let required = 0,
+    complete = 0,
+    filled = 0,
+    empty = 0,
+    errors = 0;
+  for (const input of form.querySelectorAll("input, select")) {
+    const label = input.closest("label");
+    if (!label || label.hidden) continue;
+    const toggle = input.type === "checkbox";
+    let tag = label.querySelector(".field-state");
+    if (!tag) {
+      tag = node("small", "");
+      tag.className = "field-state";
+      tag.id = "state-" + input.name;
+      input.setAttribute("aria-describedby", tag.id);
+      if (toggle) label.append(tag);
+      else {
+        label.classList.add("field");
+        const heading = label.querySelector("span");
+        if (input.required) heading.append(node("em", tr("必填", "Required")));
+        heading.append(tag);
+      }
+    }
+    if (toggle) {
+      tag.textContent = input.disabled
+        ? tr("已指定成员", "Member specified")
+        : input.checked
+          ? tr("已开启", "On")
+          : tr("已关闭", "Off");
+      tag.dataset.state = input.checked && !input.disabled ? "filled" : "empty";
+      continue;
+    }
+    const value = input.value.trim();
+    let error = "";
+    if (input.required && !value.replaceAll(",", "").trim()) error = tr("必填未填", "Required field missing");
+    if (input.name === "years" && value) {
+      const m = value.match(/^(\d{4})(?:\s*[-–:]\s*(\d{4}))?$/);
+      if (!m || (m[2] && m[1] > m[2])) error = tr("请输入年份或升序范围", "Enter a year or ascending range");
+    }
+    if (
+      input.type === "number" &&
+      (input.validity.badInput ||
+        input.validity.rangeUnderflow ||
+        input.validity.rangeOverflow ||
+        input.validity.stepMismatch)
+    )
+      error = tr("整数 ", "Integer ") + input.min + "–" + input.max;
+    input.setCustomValidity(error);
+    input.setAttribute("aria-invalid", String(!!error));
+    if (input.required) {
+      required++;
+      if (!error) complete++;
+    }
+    if (error) errors++;
+    else if (value) filled++;
+    else empty++;
+    label.dataset.state = error ? "error" : value ? "filled" : "empty";
+    tag.textContent = error ? "! " + error : value ? tr("✓ 已填", "✓ Filled") : tr("未填", "Unfilled");
+  }
+  const summary = form.querySelector(".field-summary");
+  summary.textContent = [
+    tr("必填 ", "Required ") + complete + "/" + required,
+    tr("已填 ", "Filled ") + filled,
+    tr("未填 ", "Unfilled ") + empty,
+    errors ? tr("待检查 ", "Check ") + errors : "",
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+  summary.classList.toggle("invalid", errors > 0);
+}
+
+if (english) {
+  document.documentElement.lang = "en";
+  document.querySelectorAll("[data-en]").forEach((e) => (e.textContent = e.dataset.en));
+  el("language").textContent = "中文";
+}
+el("language").onclick = () => {
+  sessionStorage.setItem("lang", english ? "zh" : "en");
+  location.reload();
+};
+for (const [id, zh, en] of pages) {
+  const item = button(tr(zh, en), () => show(id));
+  item.id = "nav-" + id;
+  el("menu").append(item);
+}
+for (const [id, zh, en] of libraryPages) {
+  const item = button(tr(zh, en), () => show(id));
+  item.id = "tool-" + id;
+  el("tools").append(item);
+}
+el("stepSearch").onclick = () => show("search");
+el("stepPlan").onclick = () => show("plan");
+el("new").onclick = () => show("search");
+el("dataset").onchange = libraryView;
+for (const [id, action] of [
+  ["pauseAll", "pause"],
+  ["resumeAll", "resume"],
+  ["applyLimits", "limits"],
+]) {
+  el(id).onclick = () =>
+    task(async () => {
+      // The home snapshot contains only the five most recent jobs.
+      const { jobs } = await request("/state?summary=1");
+      const targets = jobs.filter((j) =>
+        action === "resume" ? j.status === "paused" : ["running", "queued"].includes(j.status),
+      );
+      if (!targets.length) return;
+      const limits =
+        action === "limits"
+          ? { concurrency: config.values.concurrency, rate_limit_kib: config.values.rate_limit_kib }
+          : undefined;
+      if (
+        limits &&
+        !confirm(tr("重新打开活动任务并从断点恢复？", "Restart active transfers from saved ranges?"))
+      )
+        return;
+      const errors = [];
+      for (const j of targets) {
+        try {
+          await request("/control", {
+            job: j.job_id,
+            action,
+            digest: j.authorization.plan_sha256 || "",
+            limits,
+          });
+        } catch (e) {
+          errors.push(j.job_id + " " + e.message);
+        }
+      }
+      el("notice").textContent = errors.join(" · ");
+      refresh();
+    });
+}
+el("snapshot").onclick = () =>
+  task(async () => download("transfers.html", (await workspace("snapshot", { job })).html));
+const form = el("search");
+let formRevision = 0;
+form.oninput = form.onchange = (event) => {
+  if (event) formRevision++;
+  if (event && reviewing) {
+    reviewing = null;
+    sessionStorage.removeItem("plan_id");
+    el("stepPlan").disabled = true;
+  }
+  const six = form.elements.project.value === "cmip6";
+  el("tableField").hidden = form.elements.table_id.disabled = !six;
+  el("regionField").hidden = form.elements.region.disabled = six;
+  el("brandField").hidden = form.elements.branding_suffix.disabled = six;
+  form.elements.one_member.disabled = !!form.elements.variant_label.value.trim();
+  fieldStates(form);
+};
+form.onchange();
+form.onsubmit = (e) => {
+  e.preventDefault();
+  task(async () => {
+    const query = Object.fromEntries(
+      [...new FormData(form)].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v),
+    );
+    query.one_member = !query.variant_label && form.elements.one_member.checked;
+    const current = view,
+      revision = formRevision;
+    const result = await workspace("plan", { query });
+    if (current !== view || revision !== formRevision) return;
+    reviewing = result;
+    el("stepPlan").disabled = false;
+    sessionStorage.setItem("plan_id", reviewing.plan_id || "");
+    show("plan");
+  });
+};
+el("options").oninput = () => fieldStates(el("options"));
+el("options").onsubmit = (e) => {
+  e.preventDefault();
+  task(async () => {
+    const values = {};
+    for (const input of el("options").elements)
+      if (input.name) values[input.name] = input.type === "checkbox" ? input.checked : Number(input.value);
+    setup(await workspace("settings", { values }));
+    el("notice").textContent = tr("已保存", "Saved");
+  });
+};
+el("doctor").onclick = () =>
+  task(async () => {
+    const r = await workspace("doctor");
+    el("health").textContent =
+      r.status + " · " + (r.free_bytes / 1e9).toFixed(1) + " GB · " + tr("可写 ", "Writable ") + r.writable;
+    table(
+      "checks",
+      tr("类型|主机|状态", "Type|Host|Status").split("|"),
+      r.checks.map((c) => [c.kind, c.host, c.error || c.http || c.ok]),
+    );
+  });
+async function refreshSpace() {
+  if (document.hidden || page !== "home") return;
+  try {
+    const data = await workspace("space");
+    showSpace(data.free_bytes);
+  } catch {
+    showSpace(null);
+  }
+}
+setInterval(refreshSpace, 30000);
+document.addEventListener("visibilitychange", refreshSpace);
+show("home");
+task(async () => {
+  setup(await workspace("settings"));
+  const plan_id = sessionStorage.getItem("plan_id");
+  if (plan_id) {
+    reviewing = await workspace("inspect", { plan_id });
+    for (const [key, value] of Object.entries(reviewing.plan.query)) {
+      const input = form.elements.namedItem(key);
+      if (!input) continue;
+      if (input.type === "checkbox") input.checked = value;
+      else input.value = value ?? "";
+    }
+    form.onchange();
+    el("stepPlan").disabled = false;
+    if (page === "plan") review();
+  }
+});
+window.onresize = () => {
+  if (page === "transfer") chart();
+};
+refresh();
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refresh();
+});
+setInterval(() => {
+  if (!document.hidden) refresh();
+}, 3000);
+
+el("language").onclick = () => location.search = english ? "?lang=zh" : "?lang=en";
+})();
+</script>
+  </body>
+</html>

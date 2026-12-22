@@ -66,6 +66,7 @@ class _Worker:
 
         self.started: float | None = None
         self.received = 0
+        self.last_progress = 0.0
 
         self.pause = self.jdir / "pause.flag"
         self.admission = asyncio.Event()
@@ -118,6 +119,10 @@ class _Worker:
         _total_bytes: int,
         current_file: str | None,
     ) -> None:
+        now = time.monotonic()
+        if completed < _total and now - self.last_progress < 0.5:
+            return
+        self.last_progress = now
         self.save(
             {
                 "completed_files": completed,

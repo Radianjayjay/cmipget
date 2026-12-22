@@ -29,12 +29,20 @@ def test_dashboard_access(tmp_path, monkeypatch):
                 def post(action, **args):
                     return c.post("/workspace", json={"action": action, **args})
 
+                free = iter([2048, 1024])
+                with monkeypatch.context() as patch:
+                    patch.setattr("cmipget.web.api._free_disk_bytes", lambda path: next(free))
+                    assert post("space").json()["free_bytes"] == 2048
+                    assert post("space").json()["free_bytes"] == 1024
+
                 assert post("settings", values={"validate_cmd": "unsafe"}).status_code == 400
                 assert post("settings", values={"concurrency": 0}).status_code == 400
                 assert (
                     post("settings", values={"concurrency": 2}).json()["values"]["concurrency"] == 2
                 )
-                assert post("settings").json()["values"]["concurrency"] == 2
+                settings = post("settings").json()
+                assert settings["values"]["concurrency"] == 2
+                assert settings["free_bytes"] > 0
                 assert post("verify", job="../escape").status_code == 400
                 assert post("plan", query={"output_dir": "../escape"}).status_code == 400
                 assert post("approve", plan_id="a" * 64).status_code == 400

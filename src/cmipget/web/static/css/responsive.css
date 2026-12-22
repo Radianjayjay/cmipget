@@ -1,42 +1,48 @@
 @media (max-width: 1080px) {
   header {
     flex-wrap: wrap;
-    border-radius: 24px;
-    gap: 6px;
+    border-radius: 16px;
+    gap: 8px;
+    width: calc(100% - 32px);
   }
   #menu {
     order: 3;
     width: 100%;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
   }
   #menu button {
-    padding: 7px 8px;
+    padding: 7px 4px;
+    font-size: 13px;
+    text-align: center;
   }
   main {
-    width: calc(100% - 40px);
-    padding-top: 30px;
+    width: calc(100% - 32px);
+    padding-top: 22px;
   }
   article {
-    padding: 16px;
+    padding: 15px 16px;
   }
   article b {
-    font-size: 24px;
+    font-size: 23px;
   }
 }
 @media (max-width: 820px) {
-  #menu {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-  }
   .metrics,
   .fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sea {
-    height: 530px;
+    height: 460px;
   }
   .panel {
     padding: 20px;
+  }
+}
+@media (max-width: 690px) {
+  #menu {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 580px) {
@@ -49,21 +55,21 @@
   }
   #menu button {
     white-space: normal;
-    padding: 7px 1px;
+    padding: 7px 4px;
     font-size: 12px;
   }
   main {
-    width: calc(100% - 28px);
-    padding-top: 24px;
+    width: calc(100% - 24px);
+    padding-top: 18px;
   }
   #heading {
-    margin: 16px 0 20px;
+    margin: 12px 0 18px;
   }
   h1 {
-    font-size: 30px;
+    font-size: 26px;
   }
   h2 {
-    font-size: 19px;
+    font-size: 17px;
   }
   .metrics {
     gap: 10px;
@@ -75,7 +81,7 @@
   article,
   .panel {
     padding: 14px;
-    border-radius: 17px;
+    border-radius: 16px;
   }
   .panel {
     margin-top: 14px;
@@ -88,7 +94,7 @@
     padding: 10px;
   }
   button.primary {
-    padding: 10px 14px;
-    font-size: 14px;
+    padding: 9px 14px;
+    font-size: 13.5px;
   }
 }

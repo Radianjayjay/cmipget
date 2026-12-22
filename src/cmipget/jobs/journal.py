@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -112,39 +113,56 @@ class Journal:
                 retry=CASE WHEN files.item=excluded.item THEN files.retry ELSE 0 END,
                 error=CASE WHEN files.retry > excluded.updated AND files.item=excluded.item
                     THEN files.error END,active=0""",
-                [(f.dest_path, f.model_dump_json(), time.time(), f.size_bytes) for f in plan.files],
+                ((f.dest_path, f.model_dump_json(), time.time(), f.size_bytes) for f in plan.files),
             )
         # The plan is durable before switching to periodic sync for progress.
         if local:
             self.db.execute("PRAGMA synchronous=NORMAL")
-        self.pending = 0
+        self.pending = self.completed = 0
         self.last = time.monotonic()
+        if self.log.exists() and self.log.stat().st_size >= 16 * 1024**2:
+            self.log.replace(self.log.with_suffix(".jsonl.1"))
+        self.events = self.lease.enter_context(self.log.open("a", encoding="utf8", buffering=32768))
+        self.flush_timer: asyncio.TimerHandle | None = None
+
+    def flush_events(self):
+        if self.flush_timer:
+            self.flush_timer.cancel()
+            self.flush_timer = None
+        self.events.flush()
 
     def event(self, item: PlannedFile, event: str, **fields: Any) -> None:
-        with self.log.open("a", encoding="utf8") as out:
-            print(
-                json.dumps(
-                    dict(
-                        ts=time.time(),
-                        event=event,
-                        filename=item.filename,
-                        model=item.source_id,
-                        experiment=item.experiment_id,
-                        **fields,
-                    )
-                ),
-                file=out,
-            )
+        record = dict(
+            ts=time.time(),
+            event=event,
+            filename=item.filename,
+            model=item.source_id,
+            experiment=item.experiment_id,
+            **fields,
+        )
+        self.events.write(json.dumps(record) + "\n")
+        if event in ("BLOCKED", "CORRUPT", "RETRY_WAIT"):
+            self.flush_events()
+        elif not self.flush_timer:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                self.flush_events()
+            else:
+                self.flush_timer = loop.call_later(1, self.flush_events)
 
     def sample(self, n=0, completed=0, *, force=False):
         self.pending += n
+        self.completed += completed
         if not force and time.monotonic() - self.last < 3:
+            return
+        if not (self.pending or self.completed):
             return
         with self.db:
             self.db.execute(
-                "INSERT INTO samples VALUES(?,?,?)", (time.time(), self.pending, completed)
+                "INSERT INTO samples VALUES(?,?,?)", (time.time(), self.pending, self.completed)
             )
-        self.pending = 0
+        self.pending = self.completed = 0
         self.last = time.monotonic()
 
     def mark(
@@ -198,6 +216,8 @@ class Journal:
                     active=0 WHERE state IN
                     ('PENDING','DOWNLOADING','REFRESHING','VERIFYING','RETRY_WAIT')""")
         finally:
+            if self.flush_timer:
+                self.flush_timer.cancel()
             self.db.close()
             self.lease.close()
 

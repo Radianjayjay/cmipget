@@ -13,12 +13,15 @@
 <p align="center">
 <a href="README_zh.md">中文</a> ·
 <a href="https://radianjayjay.github.io/cmipget/docs/cmipget_overview.html">Overview & benchmarks</a> ·
+<a href="https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=en">Download center demo</a> ·
 <a href="docs/guides/user-guide.md">User guide</a> ·
 <a href="docs/agents/agent-guide.md">Agent & MCP</a> ·
 <a href="docs/agents/prompts.md">Example prompts</a>
 </p>
 
 ## Quick start
+
+**[Download center demo](https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=en)** · Pause and resume a simulated transfer or inspect individual segments. For your own jobs, open the local link printed by the command below.
 
 **cmipget** · Python 3.10+. Use a virtual environment. The `science` extra enables NetCDF audits.
 
@@ -31,7 +34,7 @@ cmipget --version
 cmipget dashboard ./cmip_data
 ```
 
-Open the full link printed in the terminal. Keep it private because it grants local control. In **Search**, enter a model, experiment and variable. Review members, grids and sizes before approving and starting the plan. Verify SHA-256 in **Local data** or export an HTML acquisition report in **Reports**.
+Open the full link printed in the terminal. Keep it private because it grants local control. Choose **New download**, enter your search criteria and review the file list. Approve the plan, then start the download. Open **Active → Details** for progress or **Issues & cancelled** to retry. Under **Completed**, use **Local data** to verify SHA-256 or **Reports** to export HTML.
 
 | Goal | Start here |
 |---|---|

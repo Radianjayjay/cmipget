@@ -6,6 +6,7 @@ from typing import Any
 from cmipget.core.security import sanitize_download_urls
 from cmipget.core.space import _free_disk_bytes, _transfer_limits
 from cmipget.discovery.semantics import file_overlaps_years
+from cmipget.jobs.journal import fingerprint
 from cmipget.models import (
     DownloadPlan,
     Layout,
@@ -189,6 +190,11 @@ def build_plan(
             status: str = "download"
             local_src: str | None = None
             src_label = asset.source
+            before = (
+                fingerprint(dest, asset.sha256)
+                if verify_existing and asset.sha256 and dest.is_file()
+                else None
+            )
             if _file_matches_local(
                 dest, asset.size_bytes, asset.sha256, verify_existing=verify_existing
             ):
@@ -199,6 +205,11 @@ def build_plan(
                     filename=dest.name,
                     local_path=asset.local_path,
                     compact_relpath=_compact_relpath(ds, dest.name),
+                )
+                before = (
+                    fingerprint(pool_match, asset.sha256)
+                    if pool_match and verify_existing and asset.sha256
+                    else None
                 )
                 if pool_match and _file_matches_local(
                     pool_match, asset.size_bytes, asset.sha256, verify_existing=verify_existing
@@ -229,6 +240,8 @@ def build_plan(
                 local_source_path=local_src,
                 status=status,  # type: ignore[arg-type]
             )
+            if status != "download":
+                pf._verified = before
             planned.append(pf)
             planned_by_dest[dest_str] = pf
             raw_urls_by_dest[dest_str] = raw_urls

@@ -20,12 +20,51 @@ from cmipget.validation.manifest import _manifest_key
 
 
 def diagnose(root: str | Path) -> dict:
+    return _diagnose(root, None)
+
+
+def _diagnose(root: str | Path, page: int | None, *, advanced=True):
     now = time.time()
     with _open(root) as db:
-        rows = db.execute("""SELECT state,updated,retry,error,received,reused,wasted,host,
+        sql = """SELECT state,updated,retry,error,received,reused,wasted,host,
             size,active,json_extract(item,'$.filename') AS filename,
             json_extract(item,'$.source_id') AS model,
-            json_extract(item,'$.experiment_id') AS experiment FROM current_files""").fetchall()
+            json_extract(item,'$.experiment_id') AS experiment FROM current_files"""
+        if page is None:
+            rows = db.execute(sql).fetchall()
+        else:
+            counts = (
+                db.execute("""SELECT host,error,count(*) FROM current_files
+                GROUP BY host,error""")
+                if advanced
+                else ()
+            )
+            hosts: Counter[str] = Counter()
+            errors: Counter[str] = Counter()
+            scoped = db.execute("SELECT 1 FROM sqlite_master WHERE name='current_plan'").fetchone()
+            total = 0
+            if not advanced:
+                total = db.execute(
+                    "SELECT count(*) FROM current_plan" if scoped else "SELECT count(*) FROM files"
+                ).fetchone()[0]
+            for host, error, count in counts:
+                total += count
+                if host:
+                    hosts[host] += count
+                if error:
+                    errors[error] += count
+            page = min(max(0, page), max(0, (total - 1) // 100))
+            # Page over the compact key index before loading any JSON records.
+            if scoped:
+                sql = sql.replace(
+                    "FROM current_files",
+                    """FROM files WHERE dest IN
+                    (SELECT dest FROM current_plan ORDER BY dest LIMIT 100 OFFSET ?)
+                    ORDER BY dest""",
+                )
+            else:
+                sql += " ORDER BY dest LIMIT 100 OFFSET ?"
+            rows = db.execute(sql, (page * 100,)).fetchall()
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='progress'").fetchone():
             stream_rows = db.execute(
                 """
@@ -42,7 +81,7 @@ def diagnose(root: str | Path) -> dict:
                 streams.host,span FROM streams JOIN files USING(dest)""")
         streams = [dict(x) for x in stream_rows]
         rates = {}
-        for seconds in (300, 3600, 86400):
+        for seconds in (300, 3600, 86400) if page is None else ():
             net, done = db.execute(
                 "SELECT sum(received),sum(completed) FROM samples WHERE ts>?", (now - seconds,)
             ).fetchone()
@@ -75,6 +114,15 @@ def diagnose(root: str | Path) -> dict:
                         active=0,
                         retry=0,
                     )
+    if page is not None:
+        return dict(
+            files=[dict(r) for r in rows],
+            streams=streams,
+            file_count=total,
+            page=page,
+            host_counts=dict(hosts),
+            errors=dict(errors),
+        )
     finished = sum(x["size"] or 0 for x in rows if x["state"] in ("COMPLETE", "VERIFIED"))
     remaining = sum(x["size"] or 0 for x in rows) - finished
     speed = rates["3600"]["effective_bps"]

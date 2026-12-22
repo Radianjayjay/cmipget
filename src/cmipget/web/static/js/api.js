@@ -1,3 +1,10 @@
+const key = location.hash.slice(1) || sessionStorage.getItem("cmipget");
+if (location.hash) {
+  if (key !== sessionStorage.getItem("cmipget")) sessionStorage.removeItem("plan_id");
+  sessionStorage.setItem("cmipget", key);
+  history.replaceState(null, "", location.pathname);
+}
+
 async function request(url, payload) {
   const r = await fetch(url, {
     method: payload ? "POST" : "GET",

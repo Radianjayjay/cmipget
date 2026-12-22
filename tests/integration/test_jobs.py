@@ -59,6 +59,8 @@ def test_background_jobs_complete_cancel_permissions_and_validation(tmp_path: Pa
             time.sleep(0.1)
         assert cur.status == "completed"
         assert cur.completed_files == 1
+        assert cur.dataset_label == "CMIP7 · M1 · historical · tas"
+        assert cur.size_known
         rep = read_job_report(job.job_id, jobs_dir=jobs_dir)
         assert rep is not None and rep["downloaded"] == 1
         assert len(list_jobs(jobs_dir=jobs_dir)) == 1

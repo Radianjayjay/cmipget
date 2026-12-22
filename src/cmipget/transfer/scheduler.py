@@ -87,9 +87,14 @@ class _Progress:
 
         self.last_emit = 0.0
         self.task: asyncio.Task[None] | None = None
+        self.segments: defaultdict[str, set[str]] = defaultdict(set)
         self.accounted = sum(self.byte_buckets.values())
 
     def set_bucket(self, key: str, val: int) -> None:
+        if key not in self.byte_buckets and "#seg" in key:
+            dest, _, idx = key.rpartition("#seg")
+            if idx.isdecimal():
+                self.segments[dest].add(key)
         self.accounted += max(0, val) - self.byte_buckets.get(key, 0)
         self.byte_buckets[key] = max(0, val)
 
@@ -104,10 +109,8 @@ class _Progress:
             self.task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
 
     def clear_seg_buckets(self, dest_key: str) -> None:
-        prefix = f"{dest_key}#seg"
-        for k in [k for k in self.byte_buckets if k.startswith(prefix)]:
-            self.set_bucket(k, 0)
-            del self.byte_buckets[k]
+        for key in self.segments.pop(dest_key, ()):
+            self.accounted -= self.byte_buckets.pop(key)
 
     async def _throttled_progress(self) -> None:
         async with self.lock:
@@ -325,11 +328,11 @@ def _record_result(journal, item, res, received, check_kind, post_processor, pro
         wasted=res.wasted_bytes,
         host=HostHealthTracker._host(res.url_used or ""),
     )
-    journal.sample(completed=min(size, received) if res.status == "downloaded" else 0, force=True)
+    journal.sample(completed=min(size, received) if res.status == "downloaded" else 0)
 
 
 def _make_client(cfg):
-    max_conns = max(cfg.concurrency * (cfg.segment_count if cfg.segmented else 1) + 4, 16)
+    max_conns = min(64, max(cfg.concurrency * (cfg.segment_count if cfg.segmented else 1) + 4, 16))
     return httpx.AsyncClient(
         proxy=cfg.proxy,
         follow_redirects=True,
@@ -385,7 +388,8 @@ async def download_plan(
         stack.push_async_callback(snapshots.flush)
         progress = _Progress(plan, on_progress)
         stack.push_async_callback(progress.close)
-        budgets: defaultdict[str, _Budget] = defaultdict(_Budget)
+        slots = asyncio.Semaphore(64)
+        budgets: defaultdict[str, _Budget] = defaultdict(lambda: _Budget(slots))
 
         for host, deadline, reason in journal.db.execute("SELECT * FROM cooldowns"):
             budgets[host].until = time.monotonic() + deadline - time.time()
@@ -403,7 +407,7 @@ async def download_plan(
             )
             _pacer.set(pacer)
             _transfer.set((budgets, journal, item))
-            last_update = 0.0
+            last_update = time.monotonic()
 
             def record(key, n):
                 nonlocal received, last_update

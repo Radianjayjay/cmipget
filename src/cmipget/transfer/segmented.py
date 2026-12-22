@@ -37,13 +37,16 @@ from cmipget.transfer.errors import (
 from cmipget.transfer.health import HostHealthTracker
 from cmipget.transfer.http import (
     _connection,
+    _disk_digest,
     _download_single,
     _quarantine,
     _stream_to_file,
 )
+from cmipget.transfer.ranges import RangeFile
 from cmipget.transfer.retry import _failure, _is_hard_host_error, _is_non_retryable_http
 
 _BLOCK_SIZE = 64 * 1024**2
+_DIRECT_MIN = 32 * 1024**2
 _RANGE_PROBE_RE = re.compile(r"^bytes 0-0/(\d+|\*)$")
 
 
@@ -192,10 +195,11 @@ class _Segments:
     add_bucket: Callable[[str, int], None] | None
     if_range_cache: dict[str, str] | None
     health: HostHealthTracker | None
+    direct: RangeFile | None = None
     transferred: int = field(default=0, init=False)
     used_mirrors: list[str] = field(default_factory=list, init=False)
 
-    async def _request(self, seg_url, seg_path, start, end, cur, on_bytes) -> None:
+    async def _request(self, idx, seg_url, seg_path, start, end, cur, on_bytes) -> None:
         target_len = end - start + 1
         per_seg_min = (
             min(
@@ -213,6 +217,12 @@ class _Segments:
 
         seg_resp_hdrs: dict[str, str] = {}
 
+        direct = self.direct
+
+        def checkpoint(n):
+            if direct:
+                direct.save(idx, cur + n)
+
         async def request_range():
             seg_resp_hdrs.clear()
             await _stream_to_file(
@@ -221,6 +231,8 @@ class _Segments:
                 seg_path,
                 headers=seg_headers,
                 append=cur > 0,
+                position=start + cur if direct else None,
+                checkpoint=checkpoint if direct else None,
                 expected_start=start + cur,
                 expected_end=end,
                 expected_total=self.expected_size,
@@ -253,7 +265,11 @@ class _Segments:
     async def fetch(self, idx: int, start: int, end: int, mirror_pos: int) -> Path:
         is_multi = len(self.url_list) > 1
 
-        seg_path = self.dest.with_name(f"{self.dest.name}.part.{start}-{end}.seg")
+        seg_path = (
+            self.direct.path
+            if self.direct
+            else self.dest.with_name(f"{self.dest.name}.part.{start}-{end}.seg")
+        )
         _assert_not_symlink(seg_path)
         bkey = f"{self.item.dest_path}#seg{idx}"
         target_len = end - start + 1
@@ -273,7 +289,12 @@ class _Segments:
                     self.set_bucket(bkey, 0)
             prev_url = seg_url
 
-            cur = seg_path.stat().st_size if seg_path.is_file() else 0
+            def completed():
+                if self.direct:
+                    return self.direct.offset(idx, target_len)
+                return seg_path.stat().st_size if seg_path.is_file() else 0
+
+            cur = completed()
             if cur == target_len:
                 if self.set_bucket is not None:
                     self.set_bucket(bkey, cur)
@@ -295,8 +316,8 @@ class _Segments:
                     self.add_bucket(k, nb)
 
             try:
-                await self._request(seg_url, seg_path, start, end, cur, _on_seg_bytes)
-                if seg_path.stat().st_size == target_len:
+                await self._request(idx, seg_url, seg_path, start, end, cur, _on_seg_bytes)
+                if completed() == target_len:
                     if self.health is not None and seg_bytes > 0:
                         self.health.record_success(
                             seg_url,
@@ -306,9 +327,7 @@ class _Segments:
                     if seg_url not in self.used_mirrors:
                         self.used_mirrors.append(seg_url)
                     return seg_path
-                raise RuntimeError(
-                    f"Segment {idx} incomplete: {seg_path.stat().st_size}/{target_len}"
-                )
+                raise RuntimeError(f"Segment {idx} incomplete: {completed()}/{target_len}")
             except (_CancelledError, asyncio.CancelledError):
                 raise
             except _RangeUnsupportedError as exc:
@@ -385,6 +404,12 @@ async def _download_segmented(
     ranges = _segment_layout(dest, expected_size, n, saved)
     expected_sha = item.sha256.lower() if item.sha256 else None
 
+    # Existing segment files retain their original recovery path.
+    direct = None
+    if not saved and config.verify_checksum and expected_sha and expected_size >= _DIRECT_MIN:
+        direct = RangeFile(dest, expected_size, expected_sha, len(ranges))
+        if direct.count != len(ranges):
+            ranges = _ranges(expected_size, direct.count)
     segments = _Segments(
         client,
         url_list,
@@ -398,10 +423,10 @@ async def _download_segmented(
         add_bucket,
         if_range_cache,
         health,
+        direct,
     )
     try:
         queue = iter(enumerate(ranges))
-        seg_paths = [dest.with_name(f"{dest.name}.part.{a}-{b}.seg") for a, b in ranges]
 
         async def worker(mirror):
             for i, (a, b) in queue:
@@ -416,6 +441,18 @@ async def _download_segmented(
             clear_segments_buckets(item.dest_path)
 
         return await single()
+    if direct:
+        actual = await _disk_digest(direct.path, cancel_event)
+        _check_cancel(cancel_event)
+        part = dest.with_name(dest.name + ".part")
+        _assert_not_symlink(part)
+        direct.path.replace(part)
+        direct.table.unlink(missing_ok=True)
+        if actual != expected_sha:
+            _quarantine(part, f"SHA-256 mismatch: {actual}")
+            raise _ChecksumError(f"SHA-256 mismatch: got {actual}, expected {expected_sha}")
+        return part, segments.transferred, segments.used_mirrors or [primary_url]
+    seg_paths = [dest.with_name(f"{dest.name}.part.{a}-{b}.seg") for a, b in ranges]
     part = await _merge_segments(
         dest, seg_paths, expected_size, expected_sha if config.verify_checksum else None
     )

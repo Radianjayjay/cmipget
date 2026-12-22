@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cmipget"
-version = "0.1.3"
+version = "0.1.4"
 description = "Agent-ready CMIP7 & CMIP6 data downloader (Python SDK, CLI, MCP server, and Agent Skill)"
 readme = "README.md"
 license = "LicenseRef-MITNC-1.0"

@@ -40,6 +40,7 @@ from cmipget.transfer.errors import (
 )
 from cmipget.transfer.health import HostHealthTracker
 from cmipget.transfer.http import _download_single, _quarantine
+from cmipget.transfer.ranges import RangeFile
 from cmipget.transfer.retry import _failure, _is_hard_host_error, _is_non_retryable_http
 from cmipget.transfer.segmented import _download_segmented, _probe_range
 from cmipget.validation.checksum import compute_sha256
@@ -169,6 +170,8 @@ class _FileTransfer:
                 )
         self.dest.parent.mkdir(parents=True, exist_ok=True)
         os.replace(part, self.dest)
+        if self.config.verify_checksum and self.item.sha256 and self.item.size_bytes:
+            RangeFile.cleanup(self.dest, self.item.size_bytes, self.item.sha256.lower())
         return outcome
 
     async def lookup_more_replicas(self, seen: set[str]) -> list[str]:

@@ -2,6 +2,15 @@
 
 All notable changes to `cmipget` will be documented in this file.
 
+## [0.1.4] - 2026-12-22
+
+- Batch small writes and check the saved file against its published SHA-256. Allow cancellation during the final read.
+- Write large verified ranges directly to a shared temporary file, with a separate progress map for recovery. Preserve saved range boundaries when concurrency changes. Refuse unrecognized progress maps and clean up verified fallbacks.
+- Limit concurrent connections, load modules on demand, stream manifest output and batch journal updates.
+- Guide users through data selection, review and approval. Separate active, completed and interrupted transfers, and label directory-wide statistics separately from job progress.
+- Add a standalone bilingual download preview, page dashboard file lists, skip unchanged responses and suspend polling in hidden tabs.
+- Add a [resource benchmark](docs/benchmarks/README.md) for CPU time, peak memory and process I/O.
+
 ## [0.1.3] - 2026-12-21
 
 - Change the project license from MIT to [MITNC-1.0](LICENSE) using the [MIT + NO CLAUDE template](https://github.com/the-shop/mitnc).

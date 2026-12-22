@@ -1,0 +1,544 @@
+h2,
+#current,
+#destination,
+#location,
+#problem,
+.reason {
+  overflow-wrap: anywhere;
+}
+#steps,
+#tools {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(194, 217, 238, 0.78);
+  border-radius: 13px;
+  box-shadow: var(--shadow-sm);
+  font-weight: 550;
+  color: var(--muted);
+}
+#steps button,
+#tools button {
+  background: transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+}
+#steps button:hover,
+#tools button:hover {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+#steps span {
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 13.5px;
+}
+#steps .active,
+#tools .active {
+  background: var(--blue);
+  color: #fff;
+}
+#filters {
+  margin: 18px 0;
+  padding: 12px 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--blue);
+}
+#filters[open] summary {
+  margin-bottom: 14px;
+}
+#metrics button {
+  text-align: left;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.94);
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid rgba(194, 217, 238, 0.75);
+  border-radius: 16px;
+  box-shadow: var(--edge);
+  padding: 16px 20px;
+}
+#metrics button:hover {
+  border-color: #8db9ee;
+  background: #fff;
+  box-shadow: 0 8px 24px -14px rgba(10, 102, 210, 0.28);
+}
+#metrics button::before {
+  content: "↗";
+  float: right;
+  font-size: 14px;
+  color: #6b9cd4;
+  transition: color 0.15s ease;
+}
+#metrics button:hover::before {
+  color: var(--blue);
+}
+#metrics b {
+  display: block;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-top: 8px;
+  color: var(--ink);
+  line-height: 1.25;
+}
+#metrics article b,
+#percent {
+  color: var(--blue);
+}
+#storage {
+  padding: 14px 20px;
+  margin-top: 14px;
+  border-radius: 16px;
+  gap: 12px 20px;
+}
+#storage > div {
+  min-width: 0;
+}
+#storage small {
+  display: block;
+  font-size: 12px;
+  font-weight: 550;
+  margin-bottom: 2px;
+}
+#location {
+  display: block;
+  font: 13.5px/1.5 var(--mono);
+  color: var(--ink);
+}
+#space {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0757b8;
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  padding: 5px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+#queue nav,
+#jobHeading nav {
+  margin: 0;
+}
+#bulk {
+  gap: 6px;
+}
+#bulk button {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+#bulk button:hover:not(:disabled) {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+#jobHeading {
+  margin-bottom: 16px;
+}
+#back,
+#controls button {
+  height: 34px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+#back {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+#back:hover {
+  background: #fff;
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+#jobs {
+  display: flex;
+  flex-direction: column;
+}
+.jobHead {
+  display: grid;
+  grid-template-columns: var(--job-cols);
+  column-gap: 16px;
+  align-items: center;
+  padding: 9px 14px;
+  margin-bottom: 4px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.jobHeadActions {
+  text-align: right;
+}
+.jobRow {
+  display: grid;
+  grid-template-columns: var(--job-cols);
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: center;
+  padding: 15px 14px;
+  border-bottom: 1px solid var(--line);
+  transition: background 0.15s ease;
+}
+.jobRow:last-child {
+  border-bottom: 0;
+}
+.jobRow:hover {
+  background: #f8fbff;
+}
+.jobRow.has-issue {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 245, 244, 0.45) 100%);
+}
+.jobRow.has-issue:hover {
+  background: rgba(255, 245, 244, 0.7);
+}
+.jobRow .badge {
+  justify-self: start;
+}
+.jobLink {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.jobLink:hover {
+  background: transparent;
+  color: var(--blue);
+}
+.jobTitle {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: inherit;
+}
+.jobProject {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.45;
+  padding: 1px 6px;
+  margin-right: 7px;
+  border-radius: 5px;
+  background: var(--blue-soft);
+  color: #0655b3;
+  border: 1px solid var(--blue-border);
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.jobSeg {
+  display: inline;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.jobSep {
+  color: #8ea8c2;
+  font-weight: 400;
+  margin-left: 4px;
+}
+.jobMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.jobId {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #4b6580;
+  background: #eef4fa;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.jobProgress {
+  min-width: 0;
+  width: 100%;
+}
+.jobProgressMeta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.jobPct {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.jobFiles {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.jobRow progress {
+  width: 100%;
+  display: block;
+  margin: 0;
+}
+.jobRow nav {
+  width: 100%;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.jobRow nav button {
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none;
+}
+.jobRow nav button.jobDetailBtn {
+  background: #f4f8fc;
+  border-color: #d4e3f0;
+  color: var(--ink-2);
+}
+.jobRow nav button.jobDetailBtn:hover {
+  background: #e7f0fa;
+  border-color: #b7d2eb;
+  color: var(--ink);
+}
+.jobRow nav button.primary {
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(10, 102, 210, 0.2);
+}
+.reason {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 12px;
+  margin-top: 1px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 3px solid #d93c32;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #9e2219;
+}
+.reason::before {
+  content: "!";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #d93c32;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#total {
+  width: 100%;
+  display: block;
+  height: 10px;
+  margin: 10px 0 14px;
+}
+#percent {
+  font-size: 22px;
+  font-weight: 700;
+}
+#jobName {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#jobName .jobTitle {
+  font-size: 18px;
+  font-weight: 650;
+}
+#destination,
+#current {
+  font: 13px/1.65 var(--mono);
+  color: var(--muted);
+}
+#current:not(:empty) {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+}
+#problem {
+  color: #9e2219;
+}
+#problem:not(:empty) {
+  padding: 12px 14px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 3px solid #d93c32;
+  border-radius: 10px;
+  margin: 12px 0;
+  font-size: 13.5px;
+}
+#followup:empty,
+#tabs:empty {
+  display: none;
+}
+#advanced {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  padding: 14px 16px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+#detail {
+  margin-bottom: 10px;
+}
+#priority select {
+  margin-left: 10px;
+}
+#speed canvas {
+  margin-bottom: 22px;
+}
+#content td:first-child {
+  white-space: normal;
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}
+.empty {
+  padding: 40px 16px;
+  background: linear-gradient(145deg, #f3fbff, #eef5ff);
+  border: 1px solid #d8e9f8;
+  border-radius: 16px;
+  text-align: center;
+}
+.empty h2 {
+  margin: 0;
+}
+#jobHeading #controls:empty {
+  display: none;
+}
+@media (max-width: 1080px) {
+  .jobHead {
+    display: none;
+  }
+  .jobRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 10px;
+    padding: 16px 6px;
+  }
+  .jobRow .badge {
+    justify-self: end;
+    align-self: start;
+  }
+  .jobProgress,
+  .jobRow nav {
+    grid-column: 1 / -1;
+  }
+  .jobRow .reason {
+    order: 4;
+  }
+  .jobRow nav {
+    order: 5;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 690px) {
+  #metrics button,
+  #storage {
+    padding: 14px;
+  }
+  #metrics b {
+    font-size: 22px;
+  }
+  #tools,
+  #steps {
+    display: flex;
+    width: 100%;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #tools button,
+  #steps button,
+  #steps span {
+    flex: 1 1 auto;
+    text-align: center;
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+  .jobRow {
+    padding: 14px 2px;
+  }
+  .jobRow nav {
+    justify-content: flex-start;
+  }
+  .jobRow nav button {
+    height: 30px;
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  #content td:first-child {
+    min-width: 40vw;
+    max-width: 44vw;
+  }
+}
+@media (max-width: 420px) {
+  .jobRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .jobRow .badge {
+    justify-self: start;
+  }
+  .jobSeg.nowrap {
+    white-space: normal;
+  }
+  .jobYears.nowrap {
+    white-space: nowrap;
+  }
+}

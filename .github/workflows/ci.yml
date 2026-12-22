@@ -40,3 +40,15 @@ jobs:
           cmipget --version
           cmipget skill show --json >/dev/null
           python -c "from cmipget.skill_helper import skill_source_dir; assert (skill_source_dir() / 'SKILL.md').is_file()"
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/maintenance/check_preview.py
+      - run: python scripts/maintenance/check_overview.py

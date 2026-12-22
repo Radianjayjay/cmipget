@@ -14,36 +14,7 @@ import httpx
 from cmipget.jobs.manager import control, get_job
 from cmipget.validation.science import scientific_audit
 from cmipget.web.api import make_workspace, snapshot
-
-
-def static_assets() -> dict[str, tuple[str, str]]:
-    """Assemble the fixed asset list once, without a Node build or user-supplied paths."""
-    root = Path(__file__).with_name("static")
-    scripts = (
-        "state",
-        "i18n",
-        "components",
-        "api",
-        "views/queue",
-        "navigation",
-        "views/library",
-        "views/plan",
-        "views/settings",
-        "views/search",
-        "app",
-    )
-    styles = ("tokens", "layout", "components", "responsive", "forms")
-    return {
-        "/": ((root / "index.html").read_text(encoding="utf8"), "text/html"),
-        "/center.js": (
-            "\n".join((root / "js" / f"{name}.js").read_text(encoding="utf8") for name in scripts),
-            "text/javascript",
-        ),
-        "/center.css": (
-            "\n".join((root / "css" / f"{name}.css").read_text(encoding="utf8") for name in styles),
-            "text/css",
-        ),
-    }
+from cmipget.web.assets import static_assets
 
 
 def dashboard_server(path: Path | None, port: int, token: str):
@@ -94,7 +65,14 @@ def dashboard_server(path: Path | None, port: int, token: str):
                     query = parse_qs(url.query)
                     self.send_body(
                         snapshot(
-                            scope, query.get("job", [""])[0], int(query.get("offset", ["0"])[0])
+                            scope,
+                            query.get("job", [""])[0],
+                            int(query.get("offset", ["0"])[0]),
+                            int(query["page"][0]) if "page" in query else None,
+                            query.get("revision", [""])[0],
+                            home=query.get("home") == ["1"],
+                            summary=query.get("summary") == ["1"],
+                            advanced=query.get("advanced") != ["0"],
                         )
                     )
                     return

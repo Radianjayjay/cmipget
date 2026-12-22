@@ -26,21 +26,22 @@ body {
   position: absolute;
   z-index: -1;
   inset: 0 0 auto;
-  height: 440px;
+  height: 410px;
   overflow: hidden;
-  background: linear-gradient(105deg, #dbf8fc, #e3f4ff 45%, #c5d7ff);
+  background: linear-gradient(108deg, #dcf8fc, #e4f3ff 46%, #cadbff);
 }
 .sea svg {
   width: 100%;
   height: 100%;
+  opacity: 0.92;
 }
 .sea:after {
   content: "";
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(transparent 66%, var(--pale)),
-    linear-gradient(100deg, #ecfaff 3%, #eff8fff2 29%, transparent 74%);
+    linear-gradient(transparent 58%, var(--pale)),
+    linear-gradient(100deg, rgba(242, 250, 255, 0.95) 4%, rgba(242, 248, 255, 0.88) 32%, transparent 74%);
 }
 header,
 .line,
@@ -56,27 +57,32 @@ header {
   top: 12px;
   z-index: 5;
   margin: 12px auto 0;
-  width: min(1340px, 100% - 32px);
-  min-height: 58px;
+  width: min(1180px, 100% - 40px);
+  min-height: 56px;
   justify-content: space-between;
-  padding: 9px 16px;
-  background: linear-gradient(165deg, #fffffff0, #f1f9ffdb);
-  border: 1px solid #fff;
-  border-radius: 32px;
-  box-shadow: 0 6px 28px #16456e1a;
-  backdrop-filter: blur(24px) saturate(160%);
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 18px;
+  box-shadow:
+    0 1px 2px rgba(15, 35, 56, 0.04),
+    0 10px 28px -14px rgba(10, 74, 148, 0.22);
+  backdrop-filter: blur(22px) saturate(160%);
 }
 .brand {
-  font-size: 19px;
-  letter-spacing: -0.6px;
-  gap: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  gap: 9px;
 }
 .brand svg {
-  width: 32px;
-  filter: drop-shadow(0 2px 3px #04214222);
+  width: 30px;
+  height: 30px;
+  filter: drop-shadow(0 2px 4px rgba(7, 82, 174, 0.2));
 }
 main {
-  width: min(1300px, 100% - 64px);
+  width: min(1180px, 100% - 48px);
   margin: 0 auto;
-  padding: 42px 0 72px;
+  padding: 28px 0 72px;
 }

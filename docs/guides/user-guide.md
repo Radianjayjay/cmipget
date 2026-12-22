@@ -276,6 +276,10 @@ Supports `http://`, `https://`, `socks5://`, and `socks5h://` via `--proxy`. Whe
 
 Many ESGF servers honor `Range: bytes=...` (`206 Partial Content`) even when they omit `Accept-Ranges: bytes` from headers. With `--segmented`, files at or above `--segment-min-mb` (default `32` MB) are probed with `Range: bytes=0-0` first; if `206` matches the expected size, `--segments` (default `4`) parallel workers fill the target file, falling back to single-stream download on error.
 
+For new segmented transfers of at least 32 MiB with SHA-256 verification, workers write to separate regions of one `.part.ranges` file. Its apparent size includes unfinished regions. Keep the adjacent `.part.ranges.map` to resume. Changing the worker count keeps the saved boundaries. If the map is damaged or belongs to another file, move both files aside together before restarting. The downloader verifies the entire file before publishing it. Existing `.seg` files still use the merge path.
+
+With checksum verification enabled, single-stream downloads reread the saved file and verify its published SHA-256 before committing it. Run `cmipget verify OUTPUT --json` to reread the saved files independently.
+
 ## 6. Python SDK
 
 `CMIPClient` supports `async with CMIPClient(...)` and blocking `*_sync(...)` wrappers.
@@ -464,9 +468,10 @@ Job JSON includes runtime, authorization scope and handoff commands. Session byt
 
 Run `cmipget dashboard ./cmip_data` and open the full private terminal link. A directory argument scopes both new downloads and visible jobs. Without one, plans use `./cmip_data` and the workspace lists all job directories.
 
-1. Search by model, experiment, variable and years. Searching prepares a plan only. Narrow broad queries to stay within the default 50-dataset limit.
-2. Review files, members, grids and disk space in Plan. Resolve ambiguity before approval. Transfers above 10 GiB or with unknown sizes require an extra confirmation. Approve, then start the job separately. Refreshing the same tab restores the last plan. Search again after restarting the server.
-3. Manage jobs, mirrors, events and snapshots in Transfers. Select a directory under Local data to verify checksums or check versions online. Audit and Reports export HTML.
+1. In New download, search by model, experiment, variable and years. Searching prepares a plan only. Narrow broad queries to stay within the default 50-dataset limit.
+2. Review files, members, grids and disk space in Review files. Resolve ambiguity before approval. Transfers above 10 GiB or with unknown sizes require an extra confirmation. Approve, then start the job separately. Refreshing the same tab restores the last plan. Search again after restarting the server.
+3. Use Active → Details to monitor one job. The chart and file list cover the whole directory. Advanced details provides mirrors, segments, events, priority and snapshot export. Retry failed or cancelled jobs under Issues & cancelled.
+4. Select a directory under Completed → Local data to verify checksums or check versions online. Audit and Reports on the same page export HTML.
 4. Settings checks endpoints and disk space. Saved transfer preferences also apply to future `cmipget run` invocations without an explicit config.
 
 ```bash

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import subprocess
 import sys
 import time
@@ -10,7 +9,6 @@ from pathlib import Path
 from cmipget.core.filesystem import file_lock
 from cmipget.core.storage import _atomic_write_json
 from cmipget.jobs.manager import _job_dir
-from cmipget.jobs.worker import _run_worker
 from cmipget.models import JobRecord
 
 
@@ -19,6 +17,10 @@ def main() -> int:
         return 2
     job_id, root = sys.argv[1], Path(sys.argv[2])
     if sys.argv[3:] == ["--child"]:
+        import asyncio
+
+        from cmipget.jobs.worker import _run_worker
+
         return asyncio.run(_run_worker(job_id, root))
 
     # Keep a detached parent alive across hard worker exits. A handled error,
