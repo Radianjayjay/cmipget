@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 278" width="960" height="278" role="img" aria-labelledby="title desc">
+  <title id="title">Transfer engine efficiency · 64 MiB verified download</title>
+  <desc id="desc">Linux 5-run median with full disk SHA-256 verification. Direct-write segmented: 0.868 s elapsed, 0.420 s CPU, 67.4 MB written. Legacy merge segmented: 1.856 s elapsed, 1.602 s CPU, 134.6 MB written. Batched single-stream: 0.937 s elapsed, 0.324 s CPU, 67.3 MB written. Legacy single-stream: 1.386 s elapsed, 0.815 s CPU, 67.3 MB written.</desc>
+  <rect x="1" y="1" width="958" height="276" rx="19" fill="#f8fbff" stroke="#d8e5f3"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" fill="#142c48">
+    <text x="24" y="34" font-size="19" font-weight="700">Transfer engine efficiency · 64 MiB verified download</text>
+    <text x="936" y="33" text-anchor="end" font-size="14.5" fill="#4b637d">Linux · 5-run median · full SHA-256 disk check</text>
+    <path d="M24 51h912" stroke="#d8e5f3"/>
+    <text x="24" y="79" font-size="15.5" fill="#48617b" font-weight="600">Transfer mode</text>
+    <text x="292" y="79" font-size="15.5" fill="#48617b" font-weight="600">Elapsed time (s)</text>
+    <text x="634" y="79" font-size="15.5" fill="#48617b" font-weight="600">CPU time (s) / Written</text>
+
+    <!-- Row 1: Segmented (Direct-write) -->
+    <text x="24" y="114" font-size="17" font-weight="700" fill="#045bbe">Segmented · direct-write</text>
+    <rect x="292" y="101" width="212" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="292" y="101" width="99.15" height="13" rx="4" fill="#1479e6"/>
+    <text x="598" y="114" font-size="16.5" text-anchor="end" font-weight="700" fill="#045bbe">0.868 s</text>
+    <rect x="634" y="101" width="132" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="634" y="101" width="34.61" height="13" rx="4" fill="#008882"/>
+    <text x="936" y="114" font-size="16" text-anchor="end" font-weight="700" fill="#00746e">0.420 s · 67.4 MB</text>
+
+    <!-- Row 2: Segmented (Legacy merge) -->
+    <text x="24" y="158" font-size="17" font-weight="500" fill="#304761">Segmented · legacy merge</text>
+    <rect x="292" y="145" width="212" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="292" y="145" width="212.00" height="13" rx="4" fill="#829ab5"/>
+    <text x="598" y="158" font-size="16.5" text-anchor="end" font-weight="500" fill="#304761">1.856 s</text>
+    <rect x="634" y="145" width="132" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="634" y="145" width="132.00" height="13" rx="4" fill="#829ab5"/>
+    <text x="936" y="158" font-size="16" text-anchor="end" font-weight="500" fill="#304761">1.602 s · 134.6 MB</text>
+
+    <!-- Row 3: Single-stream (Batched) -->
+    <text x="24" y="202" font-size="17" font-weight="700" fill="#045bbe">Single-stream · batched</text>
+    <rect x="292" y="189" width="212" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="292" y="189" width="107.03" height="13" rx="4" fill="#1479e6"/>
+    <text x="598" y="202" font-size="16.5" text-anchor="end" font-weight="700" fill="#045bbe">0.937 s</text>
+    <rect x="634" y="189" width="132" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="634" y="189" width="26.70" height="13" rx="4" fill="#008882"/>
+    <text x="936" y="202" font-size="16" text-anchor="end" font-weight="700" fill="#00746e">0.324 s · 67.3 MB</text>
+
+    <!-- Row 4: Single-stream (Legacy) -->
+    <text x="24" y="246" font-size="17" font-weight="500" fill="#304761">Single-stream · legacy</text>
+    <rect x="292" y="233" width="212" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="292" y="233" width="158.32" height="13" rx="4" fill="#829ab5"/>
+    <text x="598" y="246" font-size="16.5" text-anchor="end" font-weight="500" fill="#304761">1.386 s</text>
+    <rect x="634" y="233" width="132" height="13" rx="4" fill="#e2eaf3"/>
+    <rect x="634" y="233" width="67.15" height="13" rx="4" fill="#829ab5"/>
+    <text x="936" y="246" font-size="16" text-anchor="end" font-weight="500" fill="#304761">0.815 s · 67.3 MB</text>
+  </g>
+</svg>

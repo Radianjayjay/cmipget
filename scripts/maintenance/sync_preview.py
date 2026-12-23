@@ -20,7 +20,7 @@ def build() -> str:
     html = html.replace(
         '<link rel="stylesheet" href="/center.css" />',
         '<meta http-equiv="Content-Security-Policy" '
-        """content="default-src 'none'; style-src 'unsafe-inline'; """
+        """content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; """
         """script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
     <style>#status { display: none; }
 """ + css + "</style>",

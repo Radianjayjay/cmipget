@@ -76,10 +76,13 @@ header {
   color: var(--ink);
   gap: 9px;
 }
-.brand svg {
+.brand svg,
+.brand img {
   width: 30px;
   height: 30px;
-  filter: drop-shadow(0 2px 4px rgba(7, 82, 174, 0.2));
+  border-radius: 8px;
+  display: block;
+  filter: drop-shadow(0 2px 4px rgba(5, 22, 56, 0.22));
 }
 main {
   width: min(1180px, 100% - 48px);

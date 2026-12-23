@@ -2,248 +2,1435 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>cmipget · CMIP6 &amp; CMIP7 downloads</title>
-<meta name="description" content="Find and download CMIP6 and CMIP7 climate data with Python, a terminal or an AI assistant. Explore a 2,031-file sea surface temperature download.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>cmipget · CMIP7 &amp; CMIP6 climate data downloads</title>
+<meta name="description" content="Find CMIP7 and CMIP6 climate model data via ESGF-NG STAC and Solr, review disk space before downloading, and verify every NetCDF file on disk.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="cmipget · CMIP7 &amp; CMIP6 climate data downloads">
+<meta property="og:description" content="Plan, resume, and verify CMIP7 and CMIP6 NetCDF downloads with a local web dashboard, CLI, Python SDK, or MCP server.">
+<meta property="og:image" content="https://raw.githubusercontent.com/Radianjayjay/cmipget/main/docs/figures/hero-overview-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f2f5fa">
+<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
 <style>
-:root{--ink:#112340;--blue:#134fda;--rule:#cdd4dc;--paper:#f8f9f5;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 Arial,'Noto Sans CJK SC',sans-serif}
-:lang(zh-CN){line-break:strict}
-html[lang=en] .zh,html[lang=zh-CN] .en,[hidden]{display:none!important}
-a{color:inherit;text-decoration:none}
-button{font:inherit;background:none;border:0;padding:0;color:inherit;cursor:pointer}
-button:hover,a:hover{color:var(--blue)}
-:focus-visible{outline:3px solid #e45d18;outline-offset:5px}
-.wrap{width:min(1160px,90%);margin:auto}
-header,.row,nav,.links,.brand,.actions{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
-header,.row{justify-content:space-between}
-header{min-height:78px;border-bottom:1px solid var(--rule);font-size:15px}
-.brand{font-size:23px;font-weight:750;letter-spacing:-1px;gap:9px}
-.brand svg{width:30px;height:30px}
-nav{gap:34px}
-.links{gap:19px;font-size:15px}
-#lang{border-right:1px solid var(--rule);padding-right:19px}
-.hero,.split{display:grid;grid-template-columns:1fr 1fr;align-items:center}
-.hero{padding:32px 0 48px}
-.eyebrow,small,figcaption,.num,.date{font:13px/1.6 var(--mono);letter-spacing:.04em}
-.eyebrow{color:var(--blue);display:flex;align-items:center;gap:10px}
-.eyebrow:before{content:"";background:#ff632f;width:9px;height:9px;border-radius:50%}
-h1,h2,h3,p,figure{margin:0}
-h1{font-size:clamp(74px,10.1vw,136px);letter-spacing:-.069em;line-height:1.14;margin:10px 0 22px -0.05em}
-h2{font-size:clamp(32px,4vw,53px);letter-spacing:-.045em;line-height:1.15;text-wrap:balance}
-h3{font-size:21px;line-height:1.45;letter-spacing:-.025em}
-html[lang=zh-CN] h2{letter-spacing:-.035em;line-height:1.32}
-p{max-width:57ch;color:#43516a}
-.lead{font-size:clamp(21px,2vw,27px);line-height:1.42;max-width:22em;margin-bottom:14px;font-weight:600;letter-spacing:-.025em}
-.intro p{max-width:460px}
-.actions{gap:20px;margin-top:30px}
-.primary{display:inline-flex;gap:22px;background:var(--blue);color:white;font-size:16px;padding:12px 21px;border-radius:7px;font-weight:bold}
-.primary:hover{color:white;background:#0b3ba8}
-.install{display:flex;gap:14px;align-items:center;font:14px var(--mono)}
-.install svg{width:17px}
-.map{position:relative}
-.map svg{width:100%;display:block}
-figcaption{position:absolute;bottom:0;right:0;font-size:11px;color:#4e6281}
-section{padding:78px 0;border-top:1px solid var(--rule)}
-.num{color:var(--blue);margin-bottom:17px;text-transform:uppercase}
-.split{gap:7%;align-items:start}
-.split p{margin-top:18px}
-.tabs{display:flex;gap:22px;font-size:15px;align-items:center;border-bottom:1px solid #3c4962}
-.tabs button{padding:15px 0 12px;color:#c3ccdf;border-bottom:3px solid transparent}
-.tabs [aria-pressed=true]{border-color:#ff7844;color:white}
-.panel{background:var(--ink);color:white;border-radius:12px;padding:0 26px 22px;min-width:0}
-pre{font:15px/1.8 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;min-height:120px;margin:20px 0;color:#edf4ff}
-.panel .row{font-size:13px;color:#c3ccdf;gap:8px}
-.panel button:hover,.dark a:hover{color:#ffb18c}
-.panel .copy{color:white;border:1px solid #8392ad;border-radius:6px;padding:5px 14px}
-.steps{margin-top:54px;display:grid;grid-template-columns:repeat(3,1fr);gap:36px}
-.steps article{border-top:1px solid var(--rule);padding-top:22px}
-.steps p{font-size:16px;margin:10px 0 16px}
-.more{font-weight:bold;font-size:15px;color:var(--blue);text-decoration:underline;text-underline-offset:5px}
-.dark{background:#102341;color:white;border:none}
-.dark .num,.dark small{color:#9fcbff}
-.dark p{color:#c9d5e9}
-.dark .split{grid-template-columns: .85fr 1.15fr}
-.dark strong{color:white}
-.counter{font-weight:bold;font-size:clamp(53px,6vw,82px);letter-spacing:-.055em;line-height:1.2;margin:28px 0 4px}
-.counter span+span{font-size:24px;color:#a9bad6;letter-spacing:0}
-#stage{width:100%;accent-color:#ff8957;cursor:pointer;margin:22px 0 0;height:32px}
-#matrix{display:grid;grid-template-columns:1.6fr repeat(4,1fr);gap:4px;align-items:center;font:12px/1.6 var(--mono)}
-#matrix b{font-weight:normal}
-#matrix i{text-align:center;font-style:normal;background:#24486a;color:#e6f4ff;border-radius:3px}
-#matrix i.open{background:#ff9866;color:#142844;font-weight:bold}
-#detail{min-height:5em;font-size:15px}
-.date{display:block;margin-top:26px}
-.legend{font-size:14px;margin-bottom:13px;color:#ffb994}
-.bars{display:grid;gap:15px;grid-template-columns:auto 1fr auto;align-items:center;font:14px var(--mono)}
-.bars div{background:#e0e7ef;height:19px}
-.bars i{display:block;height:100%;background:var(--blue)}
-.bars small{color:#546581}
-footer{padding:32px 0 48px;border-top:1px solid var(--rule);font-size:14px}
-footer small{display:block;margin-top:18px;color:#56657c;font-size:12px}
-#feedback{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#16294a;color:white;border-radius:8px;font-size:14px}
-#feedback:not(:empty){padding:10px 20px}
-@media(max-width:960px){
- nav{gap:18px}.hero{padding:46px 0}.split{gap:4%}.panel{padding:0 17px 16px}.tabs{gap:15px}.actions{gap:15px}.install{font-size:13px}
- #matrix{font-size:10px}.dark .split{grid-template-columns: .75fr 1.25fr}
-}
-@media(max-width:780px){
- nav{display:none}header{min-height:63px;font-size:14px}.brand{font-size:21px}.hero,.split,.dark .split,.steps{grid-template-columns:100%;gap:29px}
- .hero{padding:45px 0 32px}.hero h1{font-size:clamp(72px,21.5vw,110px);margin:8px 0 18px -.05em}
- .map{width:min(100%,460px);margin:auto}figcaption{font-size:10px}
- .intro p{max-width:100%}section{padding:49px 0}.steps{margin-top:36px}.primary{padding:10px 14px;gap:12px}
- .actions{margin-top:22px}.tabs{font-size:14px;gap:18px}pre{font-size:14px}
- body{font-size:16px}.links{gap:14px;font-size:14px}#lang{padding-right:14px}
- #matrix{font-size:clamp(9px,2.5vw,12px);grid-template-columns:1.75fr repeat(4,1fr);gap:3px}
- #detail{min-height:0}.bars{gap:10px;font-size:12px}.bars small{font-size:11px}
-}
-@media(max-width:390px){.install{font-size:12px;gap:7px}.primary{font-size:14px}.tabs{gap:11px}#matrix{font-size:8.5px}.brand{gap:5px}header{gap:8px}}
+  :root {
+    --ios-blue: #007aff;
+    --ios-blue-hover: #0066d6;
+    --ios-teal: #0b8783;
+    --ios-coral: #ff632f;
+    --ios-green: #248a3d;
+    --ok-green-dark: #30d158;
+    --bg-white: #ffffff;
+    --bg-gray: #f2f5fa;
+    --bg-dark: #050b16;
+    --bg-dark-card: #0e1c30;
+    --bg-dark-bar: #162942;
+    --ink: #1d1d1f;
+    --ink-muted: #515864;
+    --ink-subtle: #6e6e73;
+    --ink-dark: #f5f5f7;
+    --ink-dark-muted: #b8cbe0;
+    --line-light: rgba(60, 60, 67, 0.11);
+    --line-soft: rgba(60, 60, 67, 0.06);
+    --line-dark: rgba(255, 255, 255, 0.11);
+    --lg-surface: linear-gradient(155deg, rgba(255,255,255,0.80), rgba(255,255,255,0.56));
+    --lg-surface-strong: linear-gradient(155deg, rgba(255,255,255,0.92), rgba(247,251,255,0.74));
+    --lg-border: 1px solid rgba(255, 255, 255, 0.86);
+    --lg-shadow:
+      inset 0 1.5px 1px rgba(255,255,255,0.96),
+      inset 0 -1px 2px rgba(15,35,66,0.06),
+      0 14px 36px -18px rgba(15,35,66,0.18),
+      0 2px 8px rgba(15,35,66,0.05);
+    --lg-blur: blur(26px) saturate(185%);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+    --max-w: 1120px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 90px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--bg-gray);
+    color: var(--ink);
+    font-size: 16.5px;
+    line-height: 1.55;
+    letter-spacing: -0.011em;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  :lang(zh-CN) { letter-spacing: 0; line-break: strict; }
+  html[lang="en"] .zh, html[lang="zh-CN"] .en, [hidden] { display: none !important; }
+  a { color: var(--ios-blue); text-decoration: none; transition: color 160ms var(--ease), opacity 160ms var(--ease); }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  button { font: inherit; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; touch-action: manipulation; }
+  a:focus-visible, button:focus-visible, input:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3.5px rgba(0, 122, 255, 0.30);
+  }
+
+  .wrap { width: min(100% - 44px, var(--max-w)); margin-inline: auto; }
+  @media (max-width: 640px) { .wrap { width: min(100% - 28px, var(--max-w)); } }
+
+  /* Floating iOS 26 Liquid Glass Navigation */
+  .nav {
+    position: sticky;
+    top: 12px;
+    z-index: 100;
+    width: min(calc(100% - 24px), 1164px);
+    margin: 12px auto 0;
+    border-radius: 999px;
+    background: var(--lg-surface);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    backdrop-filter: var(--lg-blur);
+    -webkit-backdrop-filter: var(--lg-blur);
+  }
+  .nav__bar {
+    height: 58px;
+    padding: 0 12px 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .nav__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 16.5px;
+    letter-spacing: -0.025em;
+    flex-shrink: 0;
+  }
+  .nav__brand:hover { text-decoration: none; opacity: 0.85; }
+  .nav__mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: block;
+    filter: drop-shadow(0 2px 4px rgba(5, 22, 56, 0.20));
+  }
+  .nav__links {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    background: rgba(118, 118, 128, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.70);
+    box-shadow: inset 0 1px 2px rgba(15, 35, 66, 0.05);
+    border-radius: 999px;
+    padding: 6px 16px;
+  }
+  .nav__link {
+    color: #2c2c2e;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .nav__link:hover { color: var(--ios-blue); text-decoration: none; }
+  .nav__right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .lang-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #2c2c2e;
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(60, 60, 67, 0.12);
+    box-shadow: 0 1px 4px rgba(15, 35, 66, 0.08), inset 0 1px 0 #ffffff;
+    white-space: nowrap;
+    transition: background-color 150ms var(--ease), color 150ms var(--ease), transform 100ms ease-out;
+  }
+  .lang-pill:hover { background: #ffffff; color: var(--ios-blue); }
+  .lang-pill:active { transform: scale(0.96); }
+
+  /* Capsule Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 14.5px;
+    line-height: 1;
+    padding: 12px 22px;
+    border: 1px solid transparent;
+    text-decoration: none !important;
+    white-space: nowrap;
+    transition: background 170ms var(--ease), transform 100ms ease-out, box-shadow 170ms var(--ease), color 170ms var(--ease);
+  }
+  .btn--sm { font-size: 12.5px; padding: 9px 15px; height: 34px; }
+  .btn--primary {
+    background: linear-gradient(180deg, #1a8cff 0%, #007aff 100%);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.35);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.40), 0 8px 20px -6px rgba(0,122,255,0.42);
+  }
+  .btn--primary:hover { background: linear-gradient(180deg, #0d82ff 0%, #0066d6 100%); color: #ffffff; }
+  .btn--primary:active { transform: scale(0.975); }
+  .btn--ghost {
+    background: var(--lg-surface-strong);
+    color: var(--ink);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+  .btn--ghost:hover { background: rgba(255, 255, 255, 0.96); color: var(--ios-blue); }
+  .btn--ghost:active { transform: scale(0.975); }
+  .btn--outline {
+    background: transparent;
+    color: var(--ios-blue);
+    border-color: rgba(0, 122, 255, 0.45);
+  }
+  .btn--outline:hover { background: rgba(0, 122, 255, 0.08); }
+  .btn__chev { width: 14px; height: 14px; transition: transform 160ms var(--ease); }
+  .btn:hover .btn__chev { transform: translateX(2px); }
+
+  .nav__toggle {
+    display: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink);
+    background: rgba(118, 118, 128, 0.10);
+  }
+  .nav__drawer {
+    display: none;
+    border-top: 1px solid var(--line-light);
+    background: rgba(255, 255, 255, 0.96);
+    border-radius: 0 0 24px 24px;
+    padding: 14px 20px 18px;
+  }
+  .nav.is-open { border-radius: 24px; }
+  .nav.is-open .nav__drawer { display: block; }
+  .nav__drawer-links { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .nav__drawer-links a {
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 500;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  @media (max-width: 980px) {
+    .nav__links { display: none; }
+    .nav__toggle { display: inline-flex; }
+  }
+  @media (max-width: 540px) {
+    .nav__cta { display: none; }
+    .nav__bar { padding: 0 10px 0 12px; gap: 6px; }
+    .nav__brand { font-size: 15.5px; gap: 8px; }
+  }
+
+  /* Atmospheric iOS 26 Hero */
+  .hero {
+    margin-top: -70px;
+    padding: clamp(106px, 11vw, 138px) 0 clamp(48px, 5vw, 68px);
+    text-align: center;
+    background:
+      radial-gradient(52% 48% at 14% 12%, rgba(56, 217, 255, 0.25), transparent 68%),
+      radial-gradient(48% 46% at 86% 14%, rgba(255, 115, 65, 0.14), transparent 68%),
+      radial-gradient(56% 44% at 50% 42%, rgba(0, 122, 255, 0.12), transparent 72%),
+      linear-gradient(180deg, #eef4fc 0%, #f5f8fc 68%, #ffffff 100%);
+  }
+  .hero__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #3a3a3c;
+    background: var(--lg-surface-strong);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 20px;
+  }
+  .hero__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ios-blue);
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.18);
+  }
+  .hero__h1 {
+    margin: 0 auto;
+    max-width: 26ch;
+    font-size: clamp(32px, 5vw, 58px);
+    font-weight: 700;
+    line-height: 1.09;
+    letter-spacing: -0.036em;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+  html[lang="zh-CN"] .hero__h1 { font-size: clamp(27px, 7.6vw, 58px); line-height: 1.2; letter-spacing: -0.02em; }
+  .hero__sub {
+    margin: 18px auto 0;
+    max-width: 660px;
+    font-size: clamp(16px, 1.75vw, 19px);
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+  .hero__cta {
+    margin-top: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 14px;
+    flex-wrap: wrap;
+  }
+  .install-row {
+    margin-top: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--ink-subtle);
+    font-family: var(--font-mono);
+  }
+  .install-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: #0d3a75;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(0, 122, 255, 0.22);
+    box-shadow: 0 2px 10px -4px rgba(15, 35, 66, 0.12), inset 0 1px 0 #ffffff;
+    transition: background-color 150ms var(--ease), border-color 150ms var(--ease), transform 100ms ease-out;
+  }
+  .install-btn:hover { background: #ffffff; border-color: var(--ios-blue); color: var(--ios-blue); }
+  .install-btn:active { transform: scale(0.97); }
+  .install-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .hero__tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .hero__tag {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #3a3a3c;
+    background: var(--lg-surface-strong);
+    border: var(--lg-border);
+    box-shadow: inset 0 1px 0 #ffffff, 0 4px 12px -6px rgba(15, 35, 66, 0.12);
+    border-radius: 999px;
+    padding: 4.5px 12px;
+  }
+
+  /* Liquid Glass Hero Showcase Sheet */
+  .wb-wrap { margin-top: clamp(28px, 3.8vw, 44px); text-align: left; }
+  .wb-card {
+    background: var(--lg-surface);
+    backdrop-filter: var(--lg-blur);
+    -webkit-backdrop-filter: var(--lg-blur);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    border-radius: 28px;
+    padding: clamp(16px, 2.4vw, 24px);
+  }
+  .wb-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+  @media (max-width: 880px) { .wb-grid { grid-template-columns: 1fr; } }
+  .wb-pane {
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.94);
+    box-shadow: inset 0 1px 0 #ffffff, 0 6px 18px -12px rgba(15, 35, 66, 0.14);
+    border-radius: 20px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .wb-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .wb-title { font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: -0.015em; }
+  .wb-badge {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #0759bc;
+    background: #edf5ff;
+    border: 1px solid #cbe0fb;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .globe-box { position: relative; max-width: 470px; width: 100%; margin: 0 auto; }
+  .globe-box svg { width: 100%; height: auto; display: block; }
+  .globe-caption {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .wb-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-box {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: inset 0 1px 0 #ffffff, 0 6px 16px -12px rgba(15, 35, 66, 0.13);
+    border-radius: 16px;
+    padding: 12px 14px;
+  }
+  .kpi-box__l { font-size: 11.5px; font-weight: 600; color: var(--ink-muted); }
+  .kpi-box__v {
+    margin-top: 3px;
+    font-size: clamp(20px, 2.2vw, 24px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .kpi-box__v.is-blue { color: #0060cc; }
+  .kpi-box__v.is-teal { color: #00746e; }
+  .kpi-box__v.is-warm { color: #c44115; }
+  .kpi-box__s { font-size: 11.5px; color: var(--ink-subtle); margin-top: 2px; }
+
+  .flow-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .flow-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 12px;
+    background: rgba(242, 246, 252, 0.88);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-muted);
+  }
+  .flow-item b { color: var(--ink); display: block; font-size: 13.5px; margin-bottom: 1px; }
+  .flow-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--ios-blue);
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* Sections */
+  .sec { padding: clamp(64px, 8vw, 102px) 0; }
+  .sec--white { background: var(--bg-white); }
+  .sec--gray { background: var(--bg-gray); }
+  .sec--dark {
+    background:
+      radial-gradient(60% 42% at 50% 0%, rgba(0, 122, 255, 0.24), transparent 70%),
+      var(--bg-dark);
+    color: var(--ink-dark);
+  }
+  .sec-head { max-width: 760px; margin-bottom: clamp(28px, 3.6vw, 42px); }
+  .sec-eyebrow {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ios-blue);
+    margin-bottom: 10px;
+  }
+  .sec--dark .sec-eyebrow { color: #64d2ff; }
+  .sec-head h2 {
+    margin: 0;
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  html[lang="zh-CN"] .sec-head h2 { line-height: 1.24; letter-spacing: -0.015em; }
+  .sec-head h2 .muted { color: var(--ink-muted); font-weight: 600; }
+  .sec--dark .sec-head h2 .muted { color: var(--ink-dark-muted); }
+  .sec-head p { margin: 14px 0 0; font-size: 17px; color: var(--ink-muted); }
+  .sec--dark .sec-head p { color: var(--ink-dark-muted); }
+
+  /* Quick Start Split & macOS Terminal */
+  .qs-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 880px) { .qs-grid { grid-template-columns: 1fr; } }
+  .mac-win {
+    background: linear-gradient(165deg, #132238, #0c1728);
+    color: var(--ink-dark);
+    border-radius: 22px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 28px 60px -24px rgba(8, 22, 46, 0.40);
+    min-width: 0;
+  }
+  .mac-win__bar {
+    padding: 10px 16px;
+    background: var(--bg-dark-bar);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .mac-dots { display: inline-flex; gap: 7px; flex-shrink: 0; }
+  .mac-dots i { width: 10.5px; height: 10.5px; border-radius: 50%; display: block; }
+  .mac-dots i:nth-child(1) { background: #ff5f57; }
+  .mac-dots i:nth-child(2) { background: #febc2e; }
+  .mac-dots i:nth-child(3) { background: #28c840; }
+  .tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 3px;
+    border-radius: 999px;
+  }
+  .tabs button {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #b7cadf;
+    padding: 6px 12px;
+    border-radius: 999px;
+    transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  }
+  .tabs button:hover { color: #ffffff; }
+  .tabs [aria-pressed="true"] {
+    background: #ffffff;
+    color: #0e1c30;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.20);
+  }
+  .mac-win__body { padding: 18px 22px 18px; }
+  pre#code {
+    margin: 0;
+    min-height: 126px;
+    font: 13.8px/1.72 var(--font-mono);
+    color: #eef5ff;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .mac-win__foot {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    font-family: var(--font-mono);
+    color: #9cb4cf;
+  }
+  .copy-btn {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 5px 14px;
+    transition: background-color 140ms var(--ease);
+  }
+  .copy-btn:hover { background: rgba(255, 255, 255, 0.20); }
+
+  /* Bento Cards */
+  .bento-3 {
+    margin-top: 30px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+  @media (max-width: 860px) { .bento-3 { grid-template-columns: 1fr; } }
+  .bento-card {
+    background: var(--lg-surface-strong);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    border-radius: 24px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    transition: transform 200ms var(--ease);
+  }
+  .bento-card:hover { transform: translateY(-2px); }
+  .bento-num {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ios-blue);
+    background: rgba(0, 122, 255, 0.10);
+    padding: 3px 10px;
+    border-radius: 999px;
+    width: fit-content;
+    margin-bottom: 10px;
+  }
+  .bento-card h3 { margin: 0 0 8px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+  .bento-card p { margin: 0; font-size: 14.5px; color: var(--ink-muted); line-height: 1.6; }
+  .bento-link { font-size: 14px; font-weight: 600; color: var(--ios-blue); display: inline-flex; align-items: center; gap: 4px; }
+
+  /* Section 02: Dark Pro Field Replay */
+  .replay-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 920px) { .replay-grid { grid-template-columns: 1fr; } }
+  .dark-card {
+    background: var(--bg-dark-card);
+    border: 1px solid var(--line-dark);
+    border-radius: 26px;
+    padding: clamp(20px, 2.8vw, 28px);
+    box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.65);
+    min-width: 0;
+  }
+  .counter {
+    font-size: clamp(44px, 5.5vw, 68px);
+    font-weight: 700;
+    letter-spacing: -0.045em;
+    line-height: 1.08;
+    font-variant-numeric: tabular-nums;
+    margin: 22px 0 6px;
+    color: #ffffff;
+  }
+  .counter span + span { font-size: 22px; color: #8da5c2; letter-spacing: 0; font-weight: 500; }
+  .slider-label { display: block; font-size: 14px; color: var(--ink-dark-muted); margin-bottom: 10px; }
+  #stage {
+    width: 100%;
+    height: 30px;
+    accent-color: #ff7b47;
+    cursor: pointer;
+    margin: 0;
+  }
+  .stage-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: #8ea7c4;
+    margin-top: 2px;
+  }
+  .stage-meta {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .stage-date { font-family: var(--font-mono); font-size: 12.5px; color: #64d2ff; font-weight: 600; }
+  #detail { margin: 6px 0 0; font-size: 14.5px; color: #e7f0fa; min-height: 2.6em; }
+  .stage-foot { display: block; margin-top: 14px; font-family: var(--font-mono); font-size: 12px; color: #8da5c2; }
+  .matrix-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: #ffb894;
+    margin-bottom: 12px;
+  }
+  #matrix {
+    display: grid;
+    grid-template-columns: 1.65fr repeat(4, 1fr);
+    gap: 4px;
+    align-items: center;
+    font: 11.5px/1.65 var(--font-mono);
+  }
+  #matrix b { font-weight: 500; color: #dce8f6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #matrix b.hdr { color: #8eb4dc; font-weight: 700; text-align: center; }
+  #matrix b.hdr:first-child { text-align: left; }
+  #matrix i {
+    text-align: center;
+    font-style: normal;
+    background: rgba(56, 189, 248, 0.16);
+    color: #d8f1ff;
+    border: 1px solid rgba(56, 189, 248, 0.18);
+    border-radius: 5px;
+    padding: 1px 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  #matrix i.open {
+    background: #ff8c52;
+    border-color: #ffad80;
+    color: #132238;
+    font-weight: 700;
+  }
+  @media (max-width: 560px) {
+    #matrix { font-size: 9.5px; gap: 3px; grid-template-columns: 1.85fr repeat(4, 1fr); }
+  }
+  @media (max-width: 360px) {
+    #matrix { font-size: 8.5px; gap: 2px; }
+  }
+
+  /* Section 03: Benchmarks */
+  .bench-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  @media (max-width: 900px) { .bench-grid { grid-template-columns: 1fr; } }
+  .bench-card {
+    background: var(--lg-surface-strong);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    border-radius: 26px;
+    padding: clamp(20px, 2.8vw, 28px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .bench-card h3 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+  .bench-sub { margin: 6px 0 20px; font-size: 14px; color: var(--ink-muted); }
+  .bars { display: grid; gap: 14px; }
+  .bar { display: grid; gap: 5px; }
+  .bar__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+  }
+  .bar__row b { font-weight: 600; color: var(--ink); }
+  .bar__row span { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .bar__track { height: 10px; border-radius: 999px; background: #e1ebf5; overflow: hidden; }
+  .bar__track i { display: block; height: 100%; width: var(--v); border-radius: inherit; background: #8da4be; }
+  .bar--us .bar__row b { color: #0555b5; }
+  .bar--us .bar__row span { color: #0555b5; font-weight: 700; }
+  .bar--us .bar__track i { background: linear-gradient(90deg, #007aff, #29b6f6); }
+  .bar--teal .bar__row b { color: #00746e; }
+  .bar--teal .bar__row span { color: #00746e; font-weight: 700; }
+  .bar--teal .bar__track i { background: linear-gradient(90deg, #0b8783, #2dd4bf); }
+  .bar--warn .bar__track i { background: linear-gradient(90deg, #ff8c52, #e85d2a); }
+  .check-list {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-light);
+    display: grid;
+    gap: 9px;
+  }
+  .check-item { display: flex; align-items: baseline; gap: 9px; font-size: 13.5px; color: var(--ink-muted); }
+  .check-item b { color: var(--ink); }
+  .check-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(36, 138, 61, 0.14);
+    color: var(--ios-green);
+    display: inline-grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  /* Section 04: Specs / Compatibility */
+  .spec-card {
+    background: var(--lg-surface-strong);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    border-radius: 26px;
+    padding: 6px clamp(18px, 3vw, 28px);
+  }
+  .spec-row {
+    padding: 18px 0;
+    display: grid;
+    grid-template-columns: 185px 210px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 18px;
+  }
+  .spec-row + .spec-row { border-top: 1px solid var(--line-light); }
+  .spec-row__name { font-family: var(--font-mono); font-size: 14.5px; font-weight: 700; color: var(--ink); }
+  .spec-row__pill {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #0759bc;
+    background: #edf5ff;
+    border: 1px solid #cbe0fb;
+    padding: 4px 11px;
+    border-radius: 999px;
+    justify-self: start;
+    white-space: nowrap;
+  }
+  .spec-row__desc { margin: 0; font-size: 14.5px; color: var(--ink-muted); }
+  @media (max-width: 820px) {
+    .spec-row { grid-template-columns: 1fr; gap: 6px; }
+  }
+
+  /* Closing CTA Box */
+  .cta-box {
+    margin-top: clamp(44px, 6vw, 68px);
+    background: var(--lg-surface-strong);
+    border: var(--lg-border);
+    box-shadow: var(--lg-shadow);
+    border-radius: 28px;
+    padding: clamp(32px, 5vw, 52px) clamp(20px, 4vw, 40px);
+    text-align: center;
+  }
+  .cta-box h2 { margin: 0; font-size: clamp(26px, 3.6vw, 38px); font-weight: 700; letter-spacing: -0.025em; }
+  .cta-box p { margin: 12px auto 0; max-width: 560px; font-size: 16.5px; color: var(--ink-muted); }
+  .cta-box__btns { margin-top: 24px; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+
+  /* Footer */
+  .footer {
+    background: var(--bg-gray);
+    border-top: 1px solid var(--line-light);
+    padding: 48px 0 38px;
+    font-size: 13.5px;
+    color: var(--ink-muted);
+  }
+  .footer__grid {
+    display: grid;
+    grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr));
+    gap: 28px;
+  }
+  @media (max-width: 780px) { .footer__grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 480px) { .footer__grid { grid-template-columns: 1fr; } }
+  .footer__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .footer__brand:hover { text-decoration: none; }
+  .footer__lede { margin: 10px 0 0; max-width: 320px; line-height: 1.6; }
+  .footer__col h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--ink); }
+  .footer__col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+  .footer__col a { color: var(--ink-muted); }
+  .footer__col a:hover { color: var(--ios-blue); }
+  .footer__legal {
+    margin-top: 32px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line-light);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px 18px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+  }
+
+  #feedback {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #10233d;
+    color: #ffffff;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 12px 28px rgba(8, 22, 46, 0.35);
+    z-index: 200;
+  }
+  #feedback:not(:empty) { padding: 9px 18px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .bento-card:hover, .btn:hover .btn__chev { transform: none; }
+  }
 </style>
 </head>
-<body id="top">
-<header class="wrap">
-<a href="#top" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#134fda"/><path d="M5 20Q10 16 16 20T27 20M8 25Q12 22 16 24T24 25M16 5v10m-5-5 5 5 5-5" fill="none" stroke="white" stroke-width="2"/></svg>cmipget</a>
-<nav><a href="#quickstart"><span class="en">Start here</span><span class="zh">快速上手</span></a><a href="#replay"><span class="en">Field notes</span><span class="zh">下载记录</span></a><a href="#bench"><span class="en">Benchmarks</span><span class="zh">测速</span></a><a id="guide" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/guides/user-guide.md"><span class="en">Docs</span><span class="zh">使用手册</span> ↗</a></nav>
-<div class="links"><button id="lang"><span class="en">中文</span><span class="zh">English</span></button><a href="https://github.com/Radianjayjay/cmipget">GitHub ↗</a></div>
+<body>
+
+<header class="nav" id="site-nav">
+  <div class="nav__bar">
+    <a class="nav__brand" href="#top">
+      <img class="nav__mark" width="32" height="32" alt="" src="data:image/png;base64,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">
+      <span>cmipget</span>
+    </a>
+
+    <nav class="nav__links" aria-label="Main navigation">
+      <a class="nav__link" href="#quickstart"><span class="en">Start here</span><span class="zh">快速上手</span></a>
+      <a class="nav__link" href="#replay"><span class="en">Field notes</span><span class="zh">下载记录</span></a>
+      <a class="nav__link" href="#bench"><span class="en">Benchmarks</span><span class="zh">测速实测</span></a>
+      <a class="nav__link" href="#compat"><span class="en">Capabilities</span><span class="zh">核心能力</span></a>
+      <a class="nav__link" id="guide" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/guides/user-guide.md" target="_blank" rel="noopener"><span class="en">Docs</span><span class="zh">使用手册</span> ↗</a>
+      <a class="nav__link" href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+
+    <div class="nav__right">
+      <button type="button" class="lang-pill" id="lang"><span class="en">中文</span><span class="zh">English</span></button>
+      <a class="btn btn--primary btn--sm nav__cta demo-link" href="https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=en">
+        <span class="en">Download demo</span><span class="zh">下载中心演示</span>
+      </a>
+      <button type="button" class="nav__toggle" id="nav-toggle" aria-expanded="false" aria-label="Menu">
+        <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 5.5h13M2.5 12.5h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="nav__drawer" id="nav-drawer">
+    <div class="nav__drawer-links">
+      <a href="#quickstart"><span class="en">Start here</span><span class="zh">快速上手</span></a>
+      <a href="#replay"><span class="en">Field notes · 2,031 files</span><span class="zh">下载记录 · 2,031 文件</span></a>
+      <a href="#bench"><span class="en">Benchmarks</span><span class="zh">性能与并发实测</span></a>
+      <a href="#compat"><span class="en">Capabilities</span><span class="zh">核心能力</span></a>
+      <a id="guide-m" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/guides/user-guide.md" target="_blank" rel="noopener"><span class="en">User guide</span><span class="zh">使用手册</span> ↗</a>
+      <a href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+    <a class="btn btn--primary btn--sm demo-link" href="https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=en">
+      <span class="en">Open download center demo</span><span class="zh">打开下载中心演示</span>
+    </a>
+  </div>
 </header>
-<main>
-<div class="wrap hero">
-<div class="intro">
-<div class="eyebrow">CMIP6 / CMIP7 &nbsp; · &nbsp; Python ≥ 3.10</div>
-<h1>cmipget</h1>
-<div class="lead"><span class="en">Download climate model data from ESGF.</span><span class="zh">从 ESGF 下载气候模式数据。</span></div>
-<p><span class="en">See which models have the years you need and how much space the files will take. If a server drops the connection, cmipget picks up where it left off.</span><span class="zh">先查哪些模式有你要的年份，再看要占多少硬盘空间。中途断了，cmipget 会从上次停下的地方继续下载。</span></p>
-<div class="actions"><a class="primary" href="#quickstart"><span class="en">Try a search</span><span class="zh">查看示例</span> <span>↓</span></a>
-<button class="install" id="install" title="Copy · 复制">pip install cmipget<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="6" y="6" width="10" height="10" rx="2"/><path d="M3 12H2V2H12V3"/></svg></button></div>
-</div>
-<figure class="map"><svg viewBox="0 0 600 540" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-<defs>
-<radialGradient id="sea" cx=".36" cy=".28" r=".75"><stop stop-color="#458cff"/><stop offset=".6" stop-color="#175be7"/><stop offset="1" stop-color="#083599"/></radialGradient>
-<pattern id="grain" width="3.4" height="3.4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".64" fill="#293f69" opacity=".33"/></pattern>
-<clipPath id="edge"><circle cx="300" cy="270" r="233"/></clipPath>
-<path id="land" d="M236.4,493.5 239.6,494.3 232.3,492.5 236.4,493.5ZM521.6,342.1 521.6,341.9 521.6,342.0 521.6,342.1ZM192.6,339.1 189.0,338.1 190.1,337.4 190.2,335.9 193.0,336.3 192.6,339.1ZM180.9,303.1 179.9,303.8 175.5,302.5 175.7,300.7 176.2,300.3 178.8,301.3 180.9,303.1ZM148.3,291.5 145.3,290.8 143.9,289.4 142.7,287.2 143.2,286.5 146.8,288.6 148.3,291.5ZM158.7,287.7 162.9,290.3 163.4,289.8 165.8,290.8 168.2,292.7 168.5,294.3 170.2,294.8 169.8,296.0 171.2,296.6 172.4,298.6 171.0,299.7 169.6,298.3 167.2,297.4 165.3,297.7 165.0,296.5 163.9,296.7 162.1,298.8 161.6,296.7 159.7,295.2 156.5,293.9 155.0,294.0 153.7,292.1 154.2,291.0 158.9,294.0 160.2,293.6 159.2,291.3 159.5,289.9 157.8,288.4 158.7,287.7ZM141.9,265.5 144.5,270.0 147.0,270.9 150.5,278.4 152.9,280.3 152.4,281.3 154.5,282.4 156.2,285.0 155.7,285.7 145.8,281.8 148.2,280.6 145.7,277.9 145.0,273.9 143.5,273.2 140.9,269.7 137.8,267.2 137.2,266.0 138.4,265.6 136.0,263.9 133.7,264.8 132.7,264.3 132.0,264.9 129.9,263.6 133.8,262.1 137.9,262.8 141.9,265.5ZM150.6,267.3 149.9,267.1 149.3,263.0 150.6,260.9 151.4,261.4 150.6,267.3ZM153.3,256.2 150.3,255.3 150.6,253.8 153.6,255.1 153.3,256.2ZM155.5,257.2 154.1,259.7 154.0,254.4 155.5,257.2ZM474.5,190.1 474.6,192.5 475.3,193.3 474.8,196.2 473.9,196.6 472.7,195.6 474.5,190.1ZM457.7,206.3 459.4,206.7 462.1,204.5 462.4,205.1 463.1,203.9 463.5,205.1 461.1,207.5 460.8,206.9 458.3,208.0 457.7,206.3ZM436.7,208.1 438.8,214.5 431.1,214.1 430.5,212.0 433.3,211.0 436.7,208.1ZM417.4,204.5 420.0,206.5 422.1,211.5 420.9,211.7 420.5,213.4 419.2,212.8 415.5,206.6 416.8,206.2 417.4,204.5ZM416.4,200.7 417.1,203.9 415.7,203.6 414.0,201.4 414.5,197.8 416.4,200.7ZM218.6,195.2 220.2,196.2 222.5,196.8 219.7,197.9 217.2,195.4 217.1,194.0 218.5,193.1 218.6,195.2ZM226.8,187.0 223.2,184.8 221.9,182.4 225.3,184.2 227.0,186.4 226.8,187.0ZM146.3,119.2 145.9,118.8 147.5,115.5 151.5,109.7 154.0,107.7 152.0,112.2 146.3,119.2ZM245.1,181.6 239.6,187.4 241.6,186.5 242.9,187.7 241.7,188.8 243.5,190.3 244.9,189.6 247.0,191.2 245.5,193.8 247.4,193.5 247.3,198.1 245.3,201.3 242.6,200.1 244.1,197.1 243.5,196.5 239.6,199.2 238.1,198.7 240.4,197.3 238.3,195.9 230.8,194.2 230.8,193.0 232.8,192.1 232.1,190.8 234.9,189.1 239.5,183.8 241.6,182.0 244.1,181.2 245.1,181.6ZM166.5,95.3 165.8,97.1 162.2,98.7 159.3,101.3 164.0,96.7 166.5,95.3ZM362.7,177.1 359.5,180.3 356.0,180.4 356.5,176.2 354.1,172.8 356.9,167.3 358.6,166.7 361.7,168.3 361.6,171.0 363.0,173.5 362.7,177.1ZM393.6,151.8 394.6,154.9 391.5,154.0 390.3,152.8 391.9,150.5 393.6,151.8ZM191.1,69.5 191.1,68.9 194.0,67.5 193.0,69.1 191.1,69.5ZM360.2,152.8 360.1,157.0 363.8,155.4 364.8,158.3 364.6,161.9 366.7,161.5 370.9,165.4 372.5,165.5 377.1,170.2 379.9,170.0 380.8,172.3 380.3,173.7 382.0,175.2 381.1,177.8 374.9,180.8 373.5,180.4 372.8,182.6 370.5,182.8 369.5,184.6 368.0,184.2 369.7,179.5 371.4,178.1 367.6,178.5 366.4,177.2 368.2,175.5 366.2,173.9 365.6,171.4 368.9,170.9 368.2,168.7 365.8,166.9 363.0,167.0 362.1,166.2 362.2,164.4 361.1,163.7 360.7,165.6 359.1,162.3 357.3,160.8 356.4,157.0 356.6,153.9 360.2,152.8ZM214.6,56.4 215.0,56.0 217.9,54.8 215.7,56.1 214.6,56.4ZM222.0,131.5 220.1,132.7 219.7,132.2 221.7,130.4 222.0,131.5ZM220.7,127.5 217.2,128.7 216.4,128.2 216.9,127.2 219.1,126.5 220.7,127.5ZM232.6,51.0 230.8,51.7 227.3,52.9 231.3,51.1 232.6,51.0ZM224.8,117.8 223.7,119.1 224.7,119.0 225.2,123.4 224.0,124.8 225.1,125.0 225.0,126.4 223.1,126.7 221.9,125.0 222.5,123.4 216.8,124.5 218.2,122.6 216.4,121.9 218.8,121.2 224.3,117.1 224.8,117.8ZM329.3,131.7 329.7,133.8 332.3,135.7 331.1,138.6 325.6,142.4 318.0,141.7 319.4,140.0 315.4,138.7 318.3,137.8 318.0,136.8 314.4,136.4 315.1,134.1 317.4,133.4 320.4,135.4 322.4,133.3 324.6,134.0 326.6,131.9 329.3,131.7ZM239.0,119.5 237.6,119.0 238.6,117.6 240.5,116.3 241.9,116.4 242.0,117.6 241.0,118.7 239.0,119.5ZM254.9,47.5 242.1,49.5 244.1,49.5 235.7,51.9 237.7,50.4 235.4,50.4 236.7,49.6 247.3,47.3 248.4,46.7 246.8,46.5 254.9,47.5ZM226.9,102.6 225.3,103.0 225.5,101.4 224.6,101.1 225.4,99.3 228.9,98.8 226.9,102.6ZM258.8,48.4 259.9,48.0 260.7,48.1 260.2,48.8 258.8,48.4ZM256.9,49.5 258.8,48.4 260.2,48.8 256.9,49.5ZM205.2,482.9 192.1,476.1 189.9,474.0 193.0,475.6 190.4,473.1 188.4,472.1 189.9,473.6 188.3,472.8 179.5,463.6 180.5,464.0 178.0,456.8 173.2,449.1 173.4,446.9 169.3,432.3 165.9,423.7 146.3,405.7 131.6,376.7 127.2,370.9 127.9,369.9 126.3,366.0 127.0,364.1 129.1,363.2 130.4,361.4 129.8,359.6 128.8,360.6 127.1,358.2 127.6,357.5 127.1,354.1 128.0,354.1 129.5,350.5 129.4,349.0 132.9,348.7 132.5,347.4 133.6,347.7 133.5,345.8 134.2,344.9 135.6,345.4 138.1,342.4 137.1,341.0 137.8,339.2 137.4,335.6 138.1,334.9 137.9,331.6 135.7,325.2 136.5,324.6 134.1,320.7 132.9,320.3 132.2,321.3 130.0,322.0 131.1,324.7 128.5,324.6 128.3,322.1 127.9,322.5 127.0,321.8 126.7,320.0 123.9,317.6 123.7,318.4 122.2,315.9 122.1,313.5 119.3,307.6 118.7,309.3 117.6,307.0 118.1,304.0 117.5,303.0 118.1,302.7 114.8,292.7 115.2,292.3 115.6,293.0 115.5,291.6 113.1,290.4 107.8,282.9 103.1,268.5 99.2,267.2 95.2,257.7 91.6,244.9 91.3,235.4 91.7,233.2 92.2,233.5 93.6,230.6 94.3,226.9 96.1,209.0 97.6,206.0 100.0,192.4 104.0,183.6 104.4,178.8 101.0,184.1 92.8,210.7 92.3,216.2 90.9,216.9 92.4,206.4 94.5,201.9 96.0,191.2 96.3,192.1 98.1,190.1 99.4,184.5 107.2,167.7 108.8,160.1 119.3,142.7 122.9,138.0 129.6,131.5 137.4,125.6 145.4,118.3 146.0,118.0 144.9,120.8 142.0,123.8 147.8,119.0 154.0,108.8 158.8,105.3 160.5,102.8 170.4,94.4 180.0,87.9 183.1,83.4 197.3,71.4 197.5,70.6 195.1,71.5 195.9,68.8 201.5,67.9 198.9,66.5 196.6,67.6 195.5,67.3 195.8,66.0 194.8,66.2 195.3,65.2 194.4,65.3 197.5,62.2 200.1,60.6 197.4,63.3 197.9,64.6 201.0,64.1 202.0,62.7 206.4,60.0 215.8,56.3 220.4,55.3 221.9,55.8 219.8,56.9 220.2,57.3 219.2,58.3 222.2,57.9 223.1,56.7 225.9,55.2 232.8,53.0 231.2,55.1 227.0,57.0 238.5,53.8 239.4,54.1 237.8,55.1 237.9,55.8 239.6,56.6 238.1,58.7 238.6,59.5 234.9,60.8 233.9,62.1 231.6,63.1 219.2,73.4 221.3,74.3 220.4,75.5 222.4,77.1 220.7,78.0 223.3,78.0 219.2,80.7 221.7,80.9 218.8,81.9 220.6,82.5 217.7,87.3 217.7,89.2 216.1,91.0 213.9,90.7 213.6,92.4 215.7,94.6 213.9,96.5 216.1,96.4 217.3,94.9 218.8,94.8 220.1,96.0 218.1,98.8 219.0,99.4 218.3,101.6 220.6,103.5 222.7,102.1 223.8,102.4 223.7,104.2 220.5,106.2 223.6,104.9 224.1,105.5 227.7,103.6 229.7,100.0 233.6,97.9 236.7,97.1 237.0,98.2 236.1,99.7 233.3,102.9 231.1,103.4 231.8,105.0 228.5,107.3 232.1,106.4 231.0,108.6 228.5,110.2 227.3,112.5 233.7,109.7 237.0,107.1 238.9,109.2 238.7,111.2 235.1,113.4 232.8,116.4 228.8,117.0 227.0,116.5 226.8,115.1 220.0,118.6 216.8,119.5 215.2,118.6 213.1,119.0 211.1,120.6 209.6,120.0 205.9,121.1 198.5,124.7 194.9,127.7 195.9,129.5 191.8,135.0 194.0,135.8 195.0,138.8 194.8,142.9 196.1,147.1 199.7,150.1 195.2,156.2 193.7,160.4 193.9,164.9 196.0,164.6 199.3,161.7 202.2,156.1 202.3,153.8 206.0,153.7 212.0,150.6 214.4,145.3 214.5,142.0 218.8,139.7 223.9,131.8 225.4,131.6 228.2,134.5 230.0,134.3 231.1,138.4 230.7,139.8 233.3,141.1 229.4,148.0 230.6,149.1 230.7,151.5 234.3,150.5 240.0,146.3 240.0,159.3 238.2,161.3 240.9,166.4 243.8,168.2 244.7,169.6 244.4,172.9 246.0,173.7 246.4,175.3 245.1,179.4 240.9,181.3 236.6,181.7 232.6,184.0 228.5,183.5 224.0,181.4 218.3,179.8 215.3,181.7 211.7,182.3 202.0,188.2 204.2,188.3 210.1,184.9 216.1,183.6 219.6,184.3 220.8,186.8 217.6,188.5 216.2,195.7 218.6,198.5 222.9,199.2 226.9,195.7 226.1,198.4 227.2,200.2 223.2,201.8 213.8,203.3 209.9,205.1 208.2,204.2 209.4,201.0 214.9,199.3 208.1,197.7 208.0,199.0 198.7,200.5 195.7,202.8 194.7,204.8 194.6,207.0 195.6,207.5 195.9,206.1 196.3,207.2 195.6,208.2 188.0,206.9 185.6,207.1 189.3,207.9 189.7,208.9 185.9,208.6 184.4,207.9 184.7,207.5 183.5,208.2 184.1,208.7 182.3,211.1 179.3,213.2 178.8,210.4 178.0,215.0 173.9,218.4 175.7,216.0 175.1,214.0 176.3,210.8 175.1,212.2 174.5,214.8 173.3,213.5 174.3,215.4 172.8,219.0 173.3,219.6 171.7,224.9 169.0,226.9 166.0,226.8 163.5,228.2 162.2,227.8 160.4,228.5 159.5,229.6 155.9,230.6 151.8,233.2 149.6,238.5 148.1,252.0 145.1,257.9 144.2,257.9 143.1,256.8 142.7,253.5 142.6,246.0 144.3,242.2 144.5,239.7 143.4,234.4 140.5,234.7 139.0,230.0 133.2,226.2 132.1,226.1 131.4,229.9 130.8,230.0 130.3,228.9 129.3,229.1 127.9,227.8 127.5,224.8 125.7,223.9 124.8,221.9 121.7,220.6 118.9,221.8 116.6,221.7 113.7,223.7 111.6,229.4 108.2,234.1 105.2,240.3 103.9,248.0 103.8,256.9 105.4,259.7 105.7,261.9 112.3,264.4 114.1,264.0 117.2,258.5 121.4,259.5 124.7,261.7 124.3,264.6 121.2,267.8 121.4,268.8 119.2,272.6 118.5,271.0 118.7,271.9 116.3,278.2 114.5,279.6 116.1,281.7 116.7,281.4 118.9,283.4 121.2,284.0 123.6,285.6 126.9,290.8 127.3,292.2 126.7,294.7 125.2,297.0 124.5,301.3 122.8,305.7 125.8,316.0 127.1,316.6 127.7,318.0 132.1,318.3 133.2,317.8 136.1,320.1 139.0,324.5 140.5,325.4 143.0,323.8 144.2,324.0 145.4,319.9 147.3,319.0 149.2,319.8 149.6,319.1 151.9,320.5 157.6,318.1 159.4,320.1 158.4,322.0 156.5,321.6 157.3,323.8 157.0,325.7 155.3,327.3 156.2,330.8 157.6,331.1 158.6,328.7 157.8,327.0 157.9,324.1 162.1,324.1 161.9,322.1 163.1,321.4 163.9,324.5 166.2,325.4 168.0,328.3 168.0,329.6 174.6,331.5 176.3,333.8 178.8,335.1 180.9,334.5 181.0,333.6 189.5,335.8 186.4,336.1 187.4,338.2 190.2,339.3 192.7,341.9 193.0,345.1 194.9,345.5 198.5,348.7 200.6,351.7 200.6,353.7 201.9,354.1 205.2,358.0 209.6,359.7 210.0,359.1 213.1,359.5 217.1,361.3 221.1,363.4 225.1,367.2 225.7,368.8 227.0,368.9 229.9,377.7 232.0,378.6 232.1,381.1 229.2,383.5 230.4,384.8 237.3,386.4 237.4,389.9 240.4,388.0 251.9,392.8 253.9,395.0 253.3,396.9 257.9,396.3 265.7,398.8 271.7,399.0 277.7,402.2 282.9,406.1 289.5,407.4 291.0,408.5 293.0,414.6 291.5,419.9 283.9,426.0 281.4,429.3 278.6,431.7 277.6,431.7 276.5,433.8 277.0,439.2 275.8,445.1 274.6,446.1 274.2,449.6 270.6,452.7 270.2,455.2 267.2,456.0 266.5,457.4 256.9,457.4 246.6,459.7 244.1,461.6 243.9,463.2 244.8,464.5 244.1,467.5 242.0,468.2 239.4,471.2 235.1,472.7 234.4,474.2 231.9,475.7 228.8,476.0 224.8,475.0 217.2,471.7 217.5,472.6 222.1,475.0 222.4,476.1 224.7,477.3 225.0,478.1 223.5,479.4 219.9,479.2 211.3,477.0 214.2,480.0 206.9,478.1 208.7,479.7 213.3,481.6 210.3,481.4 211.7,483.0 208.4,482.3 209.0,482.9 215.7,486.1 214.1,486.3 205.2,482.9ZM233.9,84.0 232.0,84.3 233.6,85.2 232.0,86.8 234.3,86.7 229.9,89.8 235.2,87.4 236.0,87.7 235.7,88.5 228.8,93.2 227.0,97.3 225.3,98.0 224.2,97.1 221.7,98.7 221.6,95.4 219.0,94.0 216.7,91.2 218.4,90.0 219.1,88.6 218.5,88.1 221.3,86.1 223.8,89.0 224.3,87.3 223.5,85.0 224.8,84.1 226.7,85.1 226.4,84.1 227.2,82.7 231.8,82.3 234.5,83.1 233.9,84.0ZM237.7,89.1 234.9,89.7 237.0,87.7 238.2,88.3 237.7,89.1ZM254.1,101.7 253.4,104.5 250.4,103.3 251.0,101.3 252.6,100.5 254.1,101.7ZM246.3,99.1 244.9,100.8 248.1,99.5 251.2,99.7 249.5,102.9 247.5,104.3 251.8,104.0 252.5,108.0 251.5,109.2 253.9,109.4 253.4,111.5 255.0,113.6 255.1,115.1 254.2,118.1 251.0,118.6 252.5,121.5 254.0,122.8 254.2,126.2 256.2,127.0 254.5,129.0 249.8,131.8 248.9,130.0 248.6,126.3 246.6,126.1 245.3,127.7 246.6,133.1 245.6,136.5 243.7,138.6 240.2,133.3 240.5,140.3 237.1,137.6 235.1,134.6 234.5,132.4 235.7,131.7 234.1,127.1 233.4,127.9 229.3,126.6 229.2,125.1 231.9,123.4 237.1,125.3 237.5,124.1 243.1,120.8 244.2,118.3 242.4,114.3 243.7,113.9 244.3,111.8 243.6,111.2 243.8,109.9 242.4,110.4 240.4,109.7 237.8,107.2 236.1,104.0 236.6,102.8 238.9,102.4 237.8,101.6 240.9,99.2 246.3,97.3 248.8,98.0 246.3,99.1ZM240.9,90.7 240.7,91.7 242.0,92.4 241.1,93.1 238.9,93.4 238.2,95.1 235.0,96.7 232.7,96.5 232.5,95.8 235.1,91.8 236.3,91.2 236.8,92.6 238.6,90.9 240.9,90.7ZM303.9,44.4 305.7,44.5 308.2,44.8 305.5,45.1 303.9,44.4ZM246.0,95.7 237.6,97.4 237.1,96.7 243.3,93.2 244.7,93.2 245.7,94.3 246.0,95.7ZM226.6,82.2 224.6,81.0 228.4,78.1 235.3,77.6 237.7,76.5 238.3,78.2 237.6,80.7 235.1,82.7 231.0,81.6 226.6,82.2ZM296.1,46.4 297.3,45.9 300.9,46.4 300.6,46.8 296.1,46.4ZM248.1,92.0 246.5,92.5 246.3,90.6 249.8,90.2 248.1,92.0ZM301.9,46.9 302.8,46.1 308.5,46.1 310.2,47.0 307.8,47.9 301.9,46.9ZM252.0,86.7 246.0,89.8 244.9,89.2 245.1,88.4 247.2,87.4 246.3,86.8 249.1,85.5 252.0,86.7ZM249.0,81.7 245.8,83.8 246.7,84.5 243.0,85.7 238.9,82.6 240.1,82.1 242.2,82.7 241.0,80.4 241.6,79.5 245.6,79.2 246.8,79.3 243.9,82.7 244.0,83.6 247.4,81.7 249.0,81.7ZM376.1,80.9 375.8,83.5 374.1,83.1 372.9,83.9 370.8,83.4 364.8,79.7 364.3,80.1 361.0,77.8 359.2,77.6 350.9,70.1 353.6,70.4 362.2,76.7 369.7,80.4 373.0,81.2 376.1,80.9ZM254.9,87.7 254.2,88.7 255.2,89.5 253.1,91.1 252.5,92.8 253.7,94.2 257.8,95.8 257.4,97.0 255.2,98.4 253.5,98.3 249.2,95.7 248.2,92.8 252.5,89.4 252.0,88.3 252.6,87.3 254.2,86.7 254.9,87.7ZM251.2,77.8 246.8,78.4 244.0,76.9 244.9,76.0 247.8,76.2 250.5,76.6 251.2,77.8ZM394.9,57.2 394.6,57.1 394.8,57.1 394.9,57.2ZM394.1,56.9 416.5,68.2 437.0,81.5 455.9,96.8 473.2,114.1 488.5,133.0 501.8,153.5 509.2,168.1 509.2,168.6 507.4,166.1 510.1,176.4 509.6,182.0 507.4,179.0 507.0,179.3 508.1,184.7 507.3,186.0 505.6,185.4 504.7,186.3 499.7,181.6 499.8,183.1 498.8,183.1 499.4,185.1 499.0,186.0 503.9,191.8 506.4,192.6 510.1,197.6 507.9,192.3 508.6,192.8 511.7,198.2 512.1,193.6 508.6,181.9 512.2,187.8 512.8,187.9 513.2,186.4 514.7,187.6 520.2,203.4 522.6,215.8 523.6,229.1 523.2,242.3 522.3,250.2 521.0,253.4 516.0,240.5 510.9,234.2 509.3,233.1 508.5,233.4 506.4,231.3 504.5,226.9 502.1,224.1 499.9,223.9 497.1,220.3 490.5,214.9 489.8,215.8 487.6,210.3 489.6,218.4 487.1,217.1 483.5,213.3 483.5,213.8 492.4,223.4 498.2,228.3 499.2,231.5 502.6,233.0 508.0,243.8 509.9,244.3 513.3,250.0 516.9,251.4 520.6,254.0 521.4,256.1 521.0,258.1 522.1,258.2 523.3,259.9 525.1,253.5 526.6,240.2 527.7,245.1 529.3,261.8 528.9,281.7 524.8,306.5 520.1,328.1 519.9,329.9 520.5,329.9 519.4,336.0 519.4,341.1 515.2,356.3 512.6,362.5 502.8,380.7 498.4,390.8 485.1,410.6 469.2,429.4 462.9,435.3 450.8,444.5 454.3,439.2 455.0,434.6 454.4,432.6 458.4,421.0 457.4,418.9 457.3,414.9 456.0,413.2 456.7,409.4 461.5,398.8 465.6,392.5 466.5,388.3 465.1,384.5 466.4,382.0 465.9,379.3 465.6,377.4 464.4,376.0 463.9,372.3 457.0,366.1 455.3,363.3 457.4,354.9 456.8,354.7 458.1,347.1 456.8,345.3 455.4,345.4 453.9,343.9 453.8,342.8 448.4,347.2 445.9,348.2 442.9,344.4 440.4,342.9 432.4,346.4 419.7,356.0 410.2,357.1 406.0,358.9 399.9,362.8 398.3,363.1 394.4,362.3 385.0,357.1 381.2,356.0 379.1,354.4 377.8,350.4 374.4,347.3 372.4,346.4 371.3,344.0 368.0,342.3 366.4,342.3 364.2,340.1 363.1,336.5 363.5,334.7 361.7,331.9 359.7,330.8 361.3,329.8 363.7,324.6 363.2,322.5 364.0,320.4 364.2,316.6 362.7,310.9 362.9,308.8 359.7,305.6 359.6,302.0 361.9,298.5 361.5,297.1 362.4,294.1 365.1,290.4 366.4,283.0 368.5,281.2 370.0,276.7 371.5,274.7 374.5,273.7 380.2,265.1 378.3,260.3 378.8,254.4 380.2,251.2 384.6,246.5 385.8,239.2 388.0,238.7 390.2,239.9 392.9,238.8 397.4,238.4 399.4,235.5 402.2,233.8 405.6,229.6 414.0,225.3 415.5,225.3 417.3,222.8 419.9,221.7 421.3,222.1 424.8,218.4 426.7,218.1 427.5,220.0 428.8,217.6 429.0,220.7 429.7,222.4 431.0,222.9 432.1,226.3 431.3,228.9 432.6,230.8 433.9,230.2 435.3,231.7 436.4,231.8 439.8,231.6 442.9,230.3 446.7,230.3 449.2,232.9 455.4,232.1 458.5,232.4 459.3,228.4 457.5,225.9 457.4,223.7 459.1,219.5 462.1,218.3 463.6,219.4 467.3,217.9 468.3,218.7 470.7,216.6 476.1,215.4 476.9,211.4 478.1,209.7 479.4,209.0 480.7,210.3 480.4,208.8 483.2,207.2 483.2,203.9 478.5,191.2 476.1,187.1 474.7,186.2 474.3,184.4 473.7,185.6 472.2,186.2 472.6,189.1 470.9,191.8 468.6,191.3 467.0,192.8 467.5,194.5 466.8,196.0 464.2,195.6 462.5,197.3 459.4,194.7 457.0,193.9 456.1,190.6 454.0,189.8 453.6,185.1 455.8,182.8 454.6,179.7 457.5,177.5 458.2,171.2 460.1,168.7 466.2,167.4 467.9,164.2 467.6,160.9 464.5,157.7 453.2,156.9 453.5,155.4 452.0,151.8 450.3,151.4 450.5,148.3 449.8,147.7 448.7,156.1 450.4,157.9 451.6,158.0 452.5,156.4 453.3,157.7 452.6,163.4 451.5,163.5 450.5,161.8 448.4,162.3 448.3,159.2 447.4,158.9 444.9,160.2 443.8,159.2 443.0,160.7 445.7,167.0 445.6,168.3 444.9,168.4 447.6,172.6 449.1,177.4 452.0,180.0 454.0,179.8 454.4,180.9 452.7,182.7 452.7,187.3 450.7,185.4 448.6,186.5 447.2,189.0 449.6,190.0 449.1,191.2 448.2,192.0 446.2,190.9 448.0,193.7 449.9,194.6 449.7,195.9 453.1,197.0 454.4,199.0 452.2,199.3 453.8,200.7 452.8,201.9 455.3,204.5 454.1,205.5 451.7,205.1 447.7,200.7 442.2,196.6 440.5,196.1 437.6,190.8 435.2,189.7 427.1,188.8 423.9,187.2 424.2,186.7 421.6,184.6 420.0,184.8 420.4,186.6 419.1,185.8 418.7,183.9 416.8,184.2 415.9,186.3 417.4,189.1 419.1,190.6 422.0,191.3 424.7,193.7 428.6,195.3 430.2,194.3 431.1,194.8 431.0,195.9 435.5,196.2 438.9,197.5 439.2,199.0 437.2,198.1 435.2,198.6 435.6,201.4 437.8,201.8 438.6,203.8 437.9,204.5 438.4,208.3 437.7,209.1 436.6,204.8 433.0,201.7 427.0,199.7 425.4,200.3 422.8,199.6 417.0,196.9 414.5,193.7 410.8,193.4 407.8,200.2 402.8,201.1 399.9,203.6 401.7,208.1 400.4,211.4 397.5,213.4 397.2,220.8 399.0,222.6 398.1,224.9 398.4,227.6 396.6,229.0 395.6,232.6 389.3,234.4 387.2,238.1 385.7,238.1 382.8,235.0 379.9,235.1 379.0,236.4 377.3,236.2 375.9,237.0 374.7,231.5 373.3,231.4 372.2,230.1 371.7,227.5 372.5,225.8 371.7,220.0 369.6,214.7 368.0,213.3 370.9,209.6 380.9,208.5 387.1,206.5 387.5,203.9 384.9,196.3 378.4,191.9 374.2,191.5 372.9,188.9 375.6,187.2 379.8,187.0 377.3,183.1 380.1,184.0 383.9,179.4 383.0,176.3 386.3,172.3 385.1,166.5 386.9,164.1 388.5,163.5 388.4,162.6 389.8,161.8 390.6,162.4 390.7,160.2 386.2,155.8 383.9,152.5 383.4,150.3 384.7,149.5 385.2,146.8 386.7,149.7 388.8,150.6 389.0,154.8 391.4,157.4 393.7,157.3 394.5,158.4 396.1,155.6 400.4,156.5 403.1,149.8 405.0,149.4 405.7,150.1 407.2,149.2 406.3,147.6 407.4,145.3 402.8,140.8 401.6,138.5 401.8,136.7 404.9,138.1 405.8,137.3 402.3,133.2 402.2,133.8 400.5,133.4 398.7,131.9 400.2,128.5 402.8,126.9 402.2,124.4 399.7,124.2 398.2,126.0 396.2,130.5 391.9,129.4 389.3,126.5 386.1,124.5 384.0,120.2 382.8,114.8 381.4,113.8 378.7,113.6 378.0,115.6 379.1,118.0 381.1,119.5 382.1,126.5 385.1,131.0 390.7,133.3 392.6,137.3 391.8,138.8 397.3,147.5 395.2,148.3 396.3,151.2 394.6,152.4 380.7,141.6 380.4,146.6 378.8,148.3 375.4,147.7 366.9,137.5 366.8,134.9 368.5,130.8 368.6,126.6 364.6,115.0 362.9,107.4 363.3,105.1 364.8,104.3 363.2,101.6 364.6,100.7 365.1,99.2 369.5,98.8 369.7,100.1 372.5,100.7 371.9,99.4 374.9,99.5 377.2,98.1 385.1,97.8 387.5,99.0 388.9,100.9 389.0,102.7 383.8,104.6 383.8,105.4 387.3,105.7 392.5,108.8 395.7,108.3 392.2,106.7 391.4,105.4 394.9,104.7 394.4,103.5 391.5,102.6 389.1,98.8 391.3,98.0 389.0,96.3 382.0,94.0 384.0,92.4 386.3,92.9 386.4,94.1 388.4,95.1 389.9,95.0 389.5,93.4 387.2,92.2 383.1,85.9 383.3,85.4 385.6,87.0 386.0,86.2 383.1,82.1 385.3,81.9 382.7,80.3 380.6,80.5 379.3,79.7 380.1,77.9 384.4,75.6 382.3,74.6 379.8,74.8 379.8,75.5 373.9,74.4 366.4,71.6 365.5,71.0 365.7,69.6 379.6,71.8 381.4,71.5 389.9,75.0 390.0,74.2 383.1,70.9 378.7,70.2 378.9,70.9 377.0,70.7 373.0,69.6 370.5,70.0 367.3,68.5 364.8,68.3 370.0,68.6 370.3,68.0 367.8,68.0 365.7,66.9 364.6,65.6 365.7,64.7 359.4,64.8 355.3,61.6 351.1,61.5 338.9,56.5 333.1,56.2 332.9,55.4 334.4,55.7 333.3,54.9 334.3,54.4 331.0,53.5 330.5,51.9 338.3,52.1 335.5,50.7 336.4,50.1 333.6,49.8 330.8,48.7 331.4,48.3 327.2,47.0 326.0,47.7 322.3,46.7 321.2,45.9 322.7,45.0 320.5,43.5 318.3,44.2 309.1,43.0 309.5,43.9 307.7,44.2 292.1,42.3 284.3,43.0 280.5,42.2 271.4,43.8 267.8,43.8 266.6,44.3 268.7,44.9 254.9,47.5 246.8,46.5 249.8,45.2 242.7,46.0 254.0,41.9 274.2,38.6 299.9,37.0 324.4,38.3 348.4,42.1 372.0,48.4 394.1,56.9ZM256.7,87.3 255.9,86.3 256.8,85.8 257.5,86.6 256.7,87.3ZM252.3,80.3 250.9,79.8 251.9,78.8 253.9,79.3 252.3,80.3ZM340.8,87.9 341.1,89.5 339.5,89.7 337.7,88.5 338.0,87.4 340.8,87.9ZM255.9,79.5 255.0,79.2 254.7,78.5 256.6,78.5 255.9,79.5ZM259.1,85.1 256.5,85.4 259.7,83.3 260.0,84.2 259.1,85.1ZM258.8,82.6 255.9,84.4 256.5,82.4 256.0,81.5 259.5,80.2 258.8,82.6ZM331.1,56.5 335.4,57.9 329.9,58.2 329.8,56.7 331.1,56.5ZM330.3,86.3 335.8,87.0 335.8,88.5 340.2,92.7 339.6,93.2 336.5,92.7 336.0,91.6 330.9,90.2 328.3,88.8 328.6,87.4 330.6,87.5 329.7,86.7 330.3,86.3ZM330.7,83.5 334.3,83.2 335.7,84.6 334.9,85.7 333.1,86.3 329.6,85.7 330.0,84.3 331.3,84.3 330.7,83.5ZM337.3,74.9 338.0,75.8 339.2,76.5 336.9,76.2 336.5,76.9 336.2,75.6 337.3,75.8 335.8,74.9 337.3,74.9ZM332.4,58.4 333.8,59.0 334.3,60.0 331.7,61.9 327.0,61.3 329.6,59.0 332.4,58.4ZM268.6,84.4 266.2,86.8 261.4,87.7 259.9,86.2 260.9,85.2 263.4,84.4 262.7,83.8 264.9,82.0 269.3,81.0 270.1,81.6 268.7,82.8 268.6,84.4ZM280.4,81.3 285.7,84.2 285.4,85.6 280.8,86.7 281.9,87.0 274.9,89.7 270.6,89.4 271.0,90.0 269.3,91.5 263.0,93.0 262.4,93.6 263.6,94.0 262.9,94.6 259.5,95.0 258.7,93.4 256.5,92.6 255.2,90.9 256.7,90.0 258.4,90.3 260.5,88.7 261.0,88.8 261.0,90.6 262.3,88.8 262.2,87.9 266.6,87.0 268.7,84.8 269.7,86.1 271.5,85.8 269.3,84.1 272.6,80.8 276.9,81.0 276.6,82.0 280.4,81.3ZM302.6,84.6 306.1,86.3 305.4,87.4 300.6,88.0 300.9,88.4 302.8,88.1 304.6,88.8 305.5,88.0 306.2,88.8 306.0,90.4 309.5,88.0 311.4,88.1 312.3,89.1 310.7,92.0 308.7,92.7 310.3,92.6 310.3,96.4 311.3,99.4 313.0,101.0 310.4,102.4 312.6,103.7 313.6,106.0 312.6,106.4 314.7,108.7 312.4,109.2 314.0,110.3 313.9,111.3 310.8,112.1 312.8,114.0 313.1,115.3 310.4,114.3 310.0,115.1 313.8,117.5 314.9,119.9 312.7,120.7 309.5,117.9 310.3,120.0 309.0,121.7 314.5,121.6 307.8,127.4 301.8,128.7 298.1,133.4 294.5,135.6 288.6,137.1 286.9,139.1 285.3,143.6 281.9,146.1 282.2,148.8 279.2,154.9 276.4,154.9 274.1,151.7 270.3,151.2 269.1,149.0 268.8,145.5 267.2,140.8 268.0,135.6 267.0,132.2 268.5,130.0 268.0,128.7 270.9,125.3 273.5,124.5 275.7,121.0 271.5,122.3 270.3,121.0 272.4,117.5 275.8,118.9 273.9,115.4 272.5,115.6 271.8,114.6 274.5,112.2 275.0,105.6 274.4,104.3 275.2,103.2 273.9,101.0 267.9,99.2 267.9,96.1 272.1,96.4 269.7,94.7 269.3,93.1 270.4,92.3 277.2,91.8 278.2,91.1 277.5,89.7 283.2,88.0 283.9,86.9 287.3,86.6 288.9,86.9 289.0,87.8 291.0,86.7 293.4,89.0 292.6,87.5 293.1,86.5 295.2,85.2 296.8,85.4 297.5,84.5 299.1,84.4 302.6,84.6Z"/>
-</defs>
-<circle cx="300" cy="270" r="252" fill="none" stroke="#8a9ab3" stroke-dasharray="1 6"/>
-<circle cx="300" cy="270" r="244" stroke="#b9c5d3" fill="none" stroke-width=".8"/>
-<g clip-path="url(#edge)"><circle cx="300" cy="270" r="233" fill="url(#sea)"/>
-<use href="#land" fill="#f4f5ec"/><use href="#land" fill="url(#grain)"/>
-<path stroke="#a5c4ea" opacity=".65" stroke-width=".85" d="M227.7,48.5 237.0,46.7 242.8,46.4 248.8,46.7 255.0,47.6 261.2,49.1 267.6,51.2 274.0,53.9 280.5,57.2 287.1,61.1 300.0,70.3M193.3,63.2 198.8,61.0 206.3,58.6 214.0,56.8 222.0,55.5 230.2,54.9 238.5,54.8 247.1,55.3 255.8,56.4 264.6,58.1 273.4,60.3 282.4,63.2 291.4,66.5 300.0,70.3M141.7,99.2 153.8,89.9 161.7,84.8 170.0,80.2 178.6,76.1 187.6,72.6 196.9,69.6 206.5,67.2 216.3,65.3 226.3,63.9 236.6,63.2 247.0,63.0 257.5,63.4 268.2,64.3 278.9,65.8 289.7,67.8 300.0,70.3M86.9,175.8 87.6,174.4M92.8,164.1 97.2,156.6 103.0,148.0 109.3,139.8 116.1,131.9 123.4,124.4 131.2,117.3 139.5,110.7 148.2,104.4 157.3,98.7 166.8,93.4 176.6,88.6 186.8,84.3 197.3,80.5 208.1,77.2 219.1,74.4 230.3,72.2 241.8,70.5 253.4,69.4 265.1,68.8 276.9,68.8 288.7,69.3 300.0,70.3M67.3,276.1 67.6,265.7 68.6,255.2 70.2,244.8 72.5,234.3 75.4,224.0 78.9,213.9 83.0,203.9 87.7,194.0 93.0,184.4 98.9,175.0 105.3,165.9 112.2,157.1 119.7,148.6 127.7,140.5 136.1,132.7 145.0,125.2 154.3,118.2 164.0,111.6 174.0,105.5 184.5,99.8 195.2,94.5 206.2,89.8 217.4,85.5 228.9,81.8 240.6,78.5 252.4,75.8 264.3,73.6 276.4,72.0 288.5,70.8 300.0,70.3M98.9,387.6 93.3,376.6 89.4,367.3 86.1,357.8 83.3,348.1 81.2,338.1 79.6,327.9 78.7,317.6 78.4,307.1 78.7,296.5 79.6,285.9 81.2,275.2 83.3,264.5 86.1,253.8 89.4,243.1 93.3,232.6 97.8,222.1 102.8,211.8 108.4,201.7 114.5,191.7 121.2,182.0 128.3,172.5 135.9,163.3 143.9,154.4 152.4,145.8 161.2,137.5 170.5,129.6 180.0,122.1 190.0,115.1 200.2,108.4 210.6,102.2 221.4,96.4 232.3,91.2 243.4,86.4 254.6,82.1 266.0,78.3 277.5,75.1 289.0,72.4 300.0,70.3M147.7,446.1 142.3,440.7 136.5,434.0 131.1,426.9 126.1,419.3 121.7,411.3 117.7,403.0 114.3,394.2 111.3,385.1 108.9,375.7 107.0,366.0 105.7,356.0 104.9,345.8 104.6,335.4 104.9,324.7 105.7,314.0 107.0,303.1 108.9,292.1 111.3,281.1 114.3,270.0 117.7,259.0 121.7,247.9 126.1,237.0 131.1,226.1 136.5,215.4 148.6,194.4 155.3,184.2 169.8,164.6 177.6,155.2 194.2,137.5 212.0,121.1 221.2,113.6 240.3,99.8 250.1,93.6 260.0,87.9 270.0,82.7 280.2,78.0 290.3,73.8 300.0,70.3M194.4,477.3 184.5,470.2 179.2,465.4 174.2,459.9 169.5,454.0 165.2,447.5 161.3,440.5 157.7,433.1 154.6,425.2 151.8,416.9 149.5,408.1 147.5,399.0 145.0,379.7 144.3,369.6 144.3,348.5 145.0,337.7 147.5,315.4 149.5,304.1 154.6,281.2 161.3,258.2 165.2,246.7 174.2,224.0 179.2,212.9 190.2,191.1 196.1,180.5 208.9,160.1 215.6,150.3 229.8,131.9 237.1,123.2 252.4,107.1 260.2,99.7 276.1,86.3 284.2,80.4 300.0,70.3M236.2,493.8 229.5,490.2 225.5,487.1 221.7,483.4 218.0,479.1 214.6,474.2 208.6,462.8 205.9,456.3 201.3,441.7 199.5,433.7 196.6,416.4 195.5,407.0 194.4,387.3 194.2,376.9 194.4,366.3 195.5,344.1 196.6,332.8 199.5,309.5 201.3,297.7 205.9,274.0 208.6,262.0 214.6,238.3 218.0,226.6 225.5,203.6 229.5,192.3 238.2,170.5 242.7,159.9 252.3,139.9 257.3,130.4 267.7,112.5 273.0,104.2 283.8,89.0 289.3,82.2 300.0,70.3M273.4,501.4 269.7,499.2 265.9,494.4 262.5,487.2 260.9,482.7 258.1,471.9 256.9,465.6 254.0,443.7 252.2,417.4 251.6,387.4 252.2,354.5 254.0,319.5 256.9,283.3 260.9,246.8 265.9,210.9 271.7,176.6 278.2,144.6 285.2,115.7 292.6,90.6 300.0,70.3M306.8,502.6 307.6,500.8 308.6,496.2 309.8,484.7 310.8,467.8 311.6,446.0 312.2,389.8 311.6,321.8 309.8,248.8 307.1,178.0 303.7,116.5 300.0,70.3M341.4,499.0 345.1,497.2 348.0,495.0 350.7,492.2 355.8,484.7 358.1,480.1 362.2,469.1 364.1,462.7 367.2,448.5 368.4,440.6 371.1,414.2 372.0,384.1 371.1,351.3 368.4,316.4 364.1,280.4 358.1,244.2 350.7,208.6 342.1,174.7 332.4,143.1 322.0,114.7 311.0,90.1 307.3,82.9 300.0,70.3M379.6,488.7 384.5,486.0 389.4,482.7 394.0,478.7 398.3,474.2 402.4,469.2 406.2,463.5 409.7,457.4 412.9,450.7 415.8,443.5 420.6,427.8 422.5,419.2 425.3,400.8 426.2,391.1 426.9,370.6 426.7,360.0 425.3,337.9 424.1,326.6 420.6,303.6 418.4,291.9 412.9,268.4 409.7,256.6 402.4,233.3 398.3,221.7 389.4,199.1 384.5,188.1 374.2,166.8 368.7,156.6 357.2,137.0 351.2,127.8 338.8,110.6 332.4,102.6 319.5,88.1 312.9,81.5 300.0,70.3M416.5,471.8 416.5,471.8M423.9,467.0 434.2,458.5 439.7,452.7 444.9,446.5 449.7,439.8 454.1,432.6 458.0,425.0 461.5,416.9 464.6,408.4 467.2,399.5 469.3,390.3 471.0,380.7 472.2,370.9 472.9,360.7 473.2,350.3 472.2,328.8 471.0,317.8 467.2,295.5 464.6,284.2 458.0,261.6 449.7,239.0 444.9,227.9 434.2,206.0 428.2,195.3 415.4,174.6 408.4,164.6 393.7,145.5 378.0,127.9 369.8,119.6 352.9,104.4 344.2,97.4 326.6,85.0 317.6,79.5 300.0,70.3M471.5,427.6 479.5,417.5 484.7,409.6 489.4,401.4 493.6,392.8 497.3,383.9 500.4,374.6 503.0,365.1 505.0,355.3 506.5,345.2 507.3,334.9 507.6,324.5 507.3,313.9 506.5,303.2 505.0,292.4 503.0,281.5 500.4,270.6 497.3,259.7 493.6,248.8 489.4,238.0 484.7,227.3 479.5,216.7 473.7,206.3 467.5,196.0 460.9,186.0 453.8,176.2 446.2,166.6 438.3,157.4 430.0,148.4 421.4,139.8 412.4,131.6 403.1,123.7 393.5,116.2 383.7,109.2 373.7,102.6 363.4,96.5 353.0,90.8 342.5,85.7 331.8,81.0 321.1,76.8 310.3,73.2 300.0,70.3M520.2,345.7 522.9,336.2 525.1,326.1 526.6,315.8 527.6,305.4 527.9,295.0 527.6,284.4 526.6,273.8 525.1,263.2 522.9,252.6 520.0,242.1 516.6,231.6 512.6,221.3 508.0,211.1 502.8,201.0 497.0,191.2 490.7,181.6 483.9,172.2 476.6,163.1 468.8,154.3 460.5,145.8 451.8,137.7 442.7,129.9 433.2,122.5 423.4,115.6 413.2,109.0 402.7,102.9 391.9,97.3 380.9,92.1 369.7,87.5 358.2,83.3 346.6,79.6 334.9,76.5 323.1,73.8 311.3,71.8 300.0,70.3M529.0,228.4 524.6,211.9 521.1,201.9 517.0,192.1 512.3,182.6 507.0,173.2 501.1,164.2 494.7,155.4 487.8,147.0 480.3,138.9 472.3,131.2 463.9,123.8 455.0,116.9 445.7,110.4 436.0,104.3 426.0,98.7 415.5,93.5 404.8,88.9 393.8,84.7 382.6,81.1 371.1,77.9 359.4,75.3 347.6,73.2 335.7,71.7 323.6,70.7 311.5,70.2 300.0,70.3M490.3,135.9 485.5,129.6 478.8,122.1 471.7,115.0 464.1,108.3 456.1,102.1 447.6,96.4 438.8,91.1 429.5,86.3 420.0,82.0 410.0,78.2 399.8,75.0 389.4,72.3 378.6,70.1 367.7,68.5 356.6,67.4 345.4,66.9 334.0,67.0 322.5,67.5 311.0,68.7 300.0,70.3M438.8,83.0 430.2,77.5 422.4,73.4 414.2,69.8 405.8,66.7 397.0,64.2 388.0,62.3 378.8,60.9 369.4,60.1 359.7,59.9 349.9,60.2 340.0,61.1 330.0,62.6 319.8,64.7 309.7,67.3 300.0,70.3M395.4,57.5 384.4,53.8 377.4,52.4 370.2,51.5 362.9,51.3 355.3,51.6 347.6,52.6 339.8,54.1 331.9,56.3 323.9,59.0 315.8,62.3 300.0,70.3M354.7,43.8 347.7,43.5 342.7,44.1 337.5,45.3 332.3,47.2 327.0,49.6 316.2,56.2 310.7,60.5 300.0,70.3M324.8,38.3 321.8,38.8 319.5,39.9 317.2,41.6 312.4,46.9 307.4,54.6 300.0,70.3M294.2,37.3 295.7,40.7 296.9,46.3 300.0,70.3M264.9,40.0 267.6,40.3 271.0,41.2 274.4,42.8 281.6,47.7 289.0,55.1 292.7,59.7 300.0,70.3M179.2,469.0 190.2,474.6 203.5,480.1 217.9,485.0 233.2,489.0 249.3,492.2 265.9,494.4 282.8,495.8 300.0,496.3 317.2,495.8 334.1,494.4 350.7,492.2 366.8,489.0 382.1,485.0 396.5,480.1 409.8,474.6 420.8,469.0M116.9,413.7 125.6,422.3 131.1,426.9 143.5,435.7 150.3,439.8 157.6,443.7 173.2,451.0 190.3,457.4 208.6,462.8 218.1,465.2 237.8,469.1 247.9,470.6 258.1,471.9 278.9,473.6 300.0,474.1 310.5,474.0 331.5,472.9 341.9,471.9 362.2,469.1 372.2,467.2 391.4,462.8 409.7,457.4 418.4,454.3 434.8,447.5 449.7,439.8 463.0,431.4 468.9,426.9 474.4,422.3 483.1,413.7M78.4,341.9 78.5,342.2M80.3,346.8 82.7,352.0 86.1,357.8 90.0,363.5 94.5,369.1 99.6,374.6 111.3,385.1 118.0,390.1 132.8,399.5 140.9,403.9 158.4,412.1 167.8,415.8 187.5,422.4 197.9,425.3 219.4,430.2 241.8,433.9 253.2,435.3 276.5,437.2 300.0,437.9 311.8,437.7 335.2,436.5 358.2,433.9 380.6,430.2 391.5,427.9 412.5,422.4 432.2,415.8 441.6,412.1 450.5,408.1 467.2,399.5 474.8,394.9 488.7,385.1 500.4,374.6 505.5,369.1 510.0,363.5 513.9,357.8 517.3,352.0 519.7,346.8M521.5,342.2 521.6,341.9M67.3,276.5 68.3,282.5 69.9,288.8 72.1,295.0 74.9,301.1 78.4,307.1 82.5,313.0 87.1,318.8 92.4,324.5 98.2,330.0 111.5,340.5 126.8,350.3 144.1,359.2 163.0,367.1 183.5,373.9 205.2,379.6 216.5,382.0 239.7,385.9 251.6,387.4 275.6,389.3 300.0,390.0 324.4,389.3 336.4,388.5 360.3,385.9 383.5,382.0 405.8,376.9 426.9,370.6 437.0,367.1 455.9,359.2 473.2,350.3 488.5,340.5 495.4,335.4 501.8,330.0 507.6,324.5 512.9,318.8 517.5,313.0 521.6,307.1 525.1,301.1 527.9,295.0 530.1,288.8 531.7,282.5 532.7,276.5M76.2,206.2 75.4,211.9 75.0,218.0 75.4,224.0 76.3,230.1 77.8,236.1 80.0,242.1 82.7,248.0 86.1,253.8 90.0,259.5 94.5,265.1 99.6,270.6 105.2,275.9 118.0,286.1 132.8,295.5 149.5,304.1 167.8,311.7 187.5,318.3 208.5,323.8 230.5,328.2 253.2,331.3 276.5,333.2 300.0,333.8 323.5,333.2 346.8,331.3 369.5,328.2 391.5,323.8 412.5,318.3 432.2,311.7 450.5,304.1 467.2,295.5 482.0,286.1 494.8,275.9 500.4,270.6 505.5,265.1 510.0,259.5 513.9,253.8 517.3,248.0 520.0,242.1 522.2,236.1 523.7,230.1 524.6,224.0 525.0,218.0 524.6,211.9 523.8,206.2M106.7,140.4 103.0,148.0 101.1,153.4 99.7,158.8 98.9,164.2 98.6,169.6 98.9,175.0 99.7,180.5 101.1,185.8 103.0,191.2 105.4,196.5 108.4,201.7 116.0,211.8 125.6,221.5 137.0,230.6 150.3,239.0 165.2,246.7 181.6,253.5 190.3,256.6 208.6,262.0 218.1,264.4 237.8,268.3 258.1,271.1 278.9,272.8 300.0,273.4 321.1,272.8 331.5,272.1 352.1,269.8 372.2,266.5 391.4,262.0 409.7,256.6 418.4,253.5 434.8,246.7 449.7,239.0 463.0,230.6 474.4,221.5 484.0,211.8 491.6,201.7 494.6,196.5 497.0,191.2 498.9,185.8 500.3,180.5 501.1,175.0 501.4,169.6 501.1,164.2 500.3,158.8 498.9,153.4 497.0,148.0 493.3,140.4M164.3,80.7 157.9,86.0 153.8,89.9 150.1,93.9 143.9,102.1 139.5,110.7 137.9,115.0 136.1,123.8 136.1,132.7 137.9,141.5 139.5,145.8 141.5,150.1 146.8,158.5 153.8,166.6 162.4,174.3 167.2,177.9 178.0,184.8 183.9,188.0 196.7,193.9 210.6,199.1 225.5,203.6 233.2,205.5 249.3,208.6 257.5,209.9 282.8,212.3 300.0,212.8 325.7,211.7 342.5,209.9 358.8,207.2 374.5,203.6 382.1,201.4 396.5,196.6 403.3,193.9 409.8,191.1 422.0,184.8 432.8,177.9 437.6,174.3 446.2,166.6 449.9,162.6 456.1,154.4 460.5,145.8 463.2,137.1 464.1,128.2 463.9,123.8 463.2,119.4 460.5,110.7 456.1,102.1 453.2,97.9 446.2,89.9 442.1,86.0 435.7,80.7M327.0,38.7 322.3,38.2M301.0,37.1 299.0,37.1M277.7,38.2 273.0,38.7M259.1,40.9 242.1,45.0 227.2,50.3 218.2,54.5 210.1,59.1 199.8,66.8 196.9,69.6 192.0,75.3 190.0,78.2 186.8,84.3 184.9,90.4 184.3,96.6 184.5,99.8 185.7,106.0 186.8,109.0 190.0,115.1 194.3,120.9 199.8,126.4 206.4,131.7 214.0,136.5 227.2,143.0 237.0,146.6 247.5,149.7 264.2,153.3 281.9,155.5 300.0,156.2 318.1,155.5 335.8,153.3 352.5,149.7 363.0,146.6 372.8,143.0 381.8,138.8 389.9,134.1 400.2,126.4 405.7,120.9 408.0,118.0 411.8,112.1 414.3,106.0 415.5,99.8 415.5,93.5 415.1,90.4 413.2,84.3 410.0,78.2 408.0,75.3 405.7,72.4 400.2,66.8 393.6,61.6 386.0,56.8 372.8,50.3 357.9,45.0 340.9,40.9M267.6,51.2 265.0,52.1 262.5,53.1 257.9,55.2 253.7,57.6 248.4,61.6 244.4,65.9 242.5,69.0 241.2,72.1 240.5,76.9 240.8,80.1 242.5,84.8 245.6,89.4 248.4,92.2 255.8,97.4 260.2,99.7 267.6,102.6 275.8,104.9 281.6,106.1 290.7,107.2 296.9,107.5 303.1,107.5 312.4,106.9 324.2,104.9 332.4,102.6 337.5,100.7 344.2,97.4 348.2,94.9 351.6,92.2 355.6,87.9 357.5,84.8 358.8,81.7 359.5,76.9 358.8,72.1 356.6,67.4 354.4,64.4 351.6,61.6 346.3,57.6 339.8,54.1 332.4,51.2 324.2,48.9 318.4,47.7 309.3,46.6 300.0,46.2 290.7,46.6 281.6,47.7 275.8,48.9 270.2,50.4 267.6,51.2" fill="none"/></g>
-<circle cx="300" cy="270" r="233" fill="none" stroke="#133770" stroke-width=".9"/>
-<g fill="none" stroke="#ff612d" stroke-width="2.7">
-<path d="M153.3,212.6 Q255 25 394.0,160.9 M182.3,208.4 Q264 96 375.7,176.2 M153.3,212.6 Q285 147 388.3,183.2"/>
-</g><circle cx="153.3" cy="212.6" r="6" fill="#ff5722" stroke="white" stroke-width="2"/><circle cx="182.3" cy="208.4" r="6" fill="#ff5722" stroke="white" stroke-width="2"/><circle cx="375.7" cy="176.2" r="6" fill="#ff5722" stroke="white" stroke-width="2"/><circle cx="394.0" cy="160.9" r="6" fill="#ff5722" stroke="white" stroke-width="2"/><circle cx="388.3" cy="183.2" r="6" fill="#ff5722" stroke="white" stroke-width="2"/><g fill="#122645" font-family="monospace" font-size="14" font-weight="bold"><path d="M153.3,212.6H66L48 211H8 M394.0,160.9L470 105H578" stroke="#152b4a" fill="none"/><text x="8" y="204">ORNL</text><text x="545" y="98">DKRZ</text></g></svg><figcaption><span class="en">ESGF nodes · schematic</span><span class="zh">ESGF 节点示意图</span></figcaption></figure>
-</div>
-<section class="wrap" id="quickstart">
-<div class="split" id="workflow">
-<div><div class="num">01 / <span class="en">Example</span><span class="zh">示例</span></div>
-<h2><span class="en">Which models have daily sea surface temperatures?</span><span class="zh">哪些模式有逐日海表温度？</span></h2>
-<p><span class="en">Start with the CMIP6 historical experiment. The variable is tos, in the Oday table. This example checks the file list and disk space without starting a download.</span><span class="zh">以 CMIP6 历史试验为例。海表温度的变量名是 tos，逐日数据在 Oday 表里。先看看能找到哪些文件、需要多少空间。这一步不会下载数据。</span></p>
-<p><span class="en">Already using an AI assistant? Connect the MCP server, then copy the request under “Ask”.</span><span class="zh">习惯用 AI 助手的话，先用 MCP 配置连接 cmipget，再把「提问」里的话发给助手。</span></p>
-</div>
-<div class="panel"><div class="tabs" id="choices"><button aria-pressed="true">CLI</button><button aria-pressed="false">Python</button><button aria-pressed="false">MCP</button><button aria-pressed="false"><span class="en">Ask</span><span class="zh">提问</span></button></div>
-<pre id="code"></pre><div class="row"><span id="hint"></span><button class="copy" id="copy"><span class="en">Copy</span><span class="zh">复制</span></button></div></div>
-</div>
-<div class="steps" id="engine">
-<article><h3><span class="en">Choose a member</span><span class="zh">选哪个成员？</span></h3><p><span class="en">A model may have several runs of the same experiment. Check the member and grid before comparing it with a future scenario.</span><span class="zh">同一个模式可能把历史试验跑了很多次。要接着分析未来情景，先核对两边的成员编号和网格。</span></p><a class="more" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agents/prompts.md"><span class="en">Sample requests</span><span class="zh">看看提问示例</span> ↗</a></article>
-<article><h3><span class="en">Leave it running</span><span class="zh">关掉终端还能下吗？</span></h3><p><span class="en">Add --background to the download command. You can close the terminal and check the job later with cmipget jobs list.</span><span class="zh">下载命令加上 --background 就能在后台运行。下次登录服务器，用 cmipget jobs list 查看进度。</span></p><a class="more" href="#replay"><span class="en">See a real run</span><span class="zh">看一次实际下载</span> ↓</a></article>
-<article id="outputs"><h3><span class="en">Check what arrived</span><span class="zh">文件下全了吗？</span></h3><p><span class="en">Run cmipget verify ./data to check files against the manifest. A matching checksum alone won’t tell you whether an entire year is missing.</span><span class="zh">用 cmipget verify ./data 对照清单检查文件。即使每个文件的校验值都对，也要看看时间轴中间有没有少一年。</span></p><a class="more" href="https://github.com/Radianjayjay/cmipget/blob/main/CHANGELOG.md"><span class="en">Changelog</span><span class="zh">查看更新记录</span> ↗</a></article>
-</div>
-</section>
-<section class="dark" id="replay"><div class="wrap split">
-<div><div class="num">02 / CMIP6 · Oday · tos</div>
-<h2><span class="en">The last 72 files took another week.</span><span class="zh">最后 72 个文件，又下了一个星期。</span></h2>
-<p><span class="en">We wanted daily sea surface temperatures from 26 models across four experiments. The original script finished 1,529 files. cmipget took over the other 502, about 1.465 TB.</span><span class="zh">这次要下 26 个模式、4 个试验的逐日海表温度。原来的脚本下完了 1,529 个文件，剩下的 502 个交给 cmipget，光这部分就有 1.465 TB。</span></p>
-<p><span class="en">On December 8, only 72 files were left to verify. They still accounted for 448 GB. It took five rounds of manual intervention to finish the job.</span><span class="zh">12 月 8 日，清单上只剩 72 个文件没通过验收。一加起来，还有 448 GB。我们先后手动处理了五轮，才把这批数据下完。</span></p>
-<div class="counter" aria-live="polite"><span id="run-count"></span><span> / 2,031</span></div>
-<label for="stage"><span class="en">Files verified. Move the slider to see each round.</span><span class="zh">已验收的文件数。拖动滑块查看每轮结果。</span></label>
-<input type="range" min="0" max="5" value="0" id="stage">
-<div class="row"><small>12/08</small><small>12/15</small></div>
-<div class="date" id="stage-date"></div><p id="detail"></p>
-<small><span class="en">Nov 23 – Dec 15, 2026 · 1.838 TB</span><span class="zh">2026 年 11 月 23 日至 12 月 15 日 · 1.838 TB</span></small>
-</div>
-<div><div class="legend"><span class="en">Verified / expected files · orange marks gaps</span><span class="zh">已验收 / 计划文件数 · 橙色表示还有缺口</span></div><div id="matrix"></div></div>
-</div></section>
-<section class="wrap split" id="bench">
-<div><div class="num">03 / ORNL · HTTP Range</div>
-<h2><span class="en">How many connections?</span><span class="zh">开多少条连接合适？</span></h2>
-<p><span class="en">In this short curl test, all 16 requests succeeded. With 24 connections, seven failed. These figures describe one server during one test. They won’t predict the speed of your download.</span><span class="zh">在 ORNL 节点上用 curl 测速时，开 16 条连接，全部成功。加到 24 条，有 7 条没连上。换个节点或换个时间，结果都可能不同。</span></p></div>
-<div class="bars"><small><span class="en">Connections</span><span class="zh">连接数</span></small><small>MB/s</small><small><span class="en">Responses</span><span class="zh">收到响应</span></small>
-<b>1</b><div><i style="width:3.33%"></i></div><span>0.02 · 1/1</span>
-<b>8</b><div><i style="width:41.67%"></i></div><span>0.25 · 7/8</span>
-<b>16</b><div><i style="width:86.67%"></i></div><span>0.52 · 16/16</span>
-<b>24</b><div><i style="width:100%"></i></div><span>0.60 · 17/24</span></div>
-</section>
+
+<main id="top">
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero__eyebrow">
+        <span class="hero__dot" aria-hidden="true"></span>
+        <span>CMIP7 &amp; CMIP6 · ESGF-NG STAC · Python ≥ 3.10</span>
+      </div>
+      <h1 class="hero__h1">
+        <span class="en">Download climate model data.<br>Planned, verified, resilient.</span>
+        <span class="zh">气候模式数据下载，<br>先规划，可续传，全校验。</span>
+      </h1>
+      <p class="hero__sub">
+        <span class="en">Check which CMIP7 and CMIP6 models cover your years and how much disk space they need before transferring a single byte. Resume cleanly when ESGF nodes drop, and verify every NetCDF file on disk.</span>
+        <span class="zh">下载前先核对哪些 CMIP7 和 CMIP6 模式覆盖目标年份、占用多少空间。节点中途断开自动断点续传，落盘后逐一校验 SHA-256 与 NetCDF 时间轴。</span>
+      </p>
+      <div class="hero__cta">
+        <a class="btn btn--primary demo-link" href="https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=en">
+          <span class="en">Try download center demo</span><span class="zh">体验下载中心演示</span>
+          <svg class="btn__chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a class="btn btn--ghost" href="#quickstart">
+          <span class="en">Try a search example</span><span class="zh">查看检索示例</span>
+          <svg class="btn__chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </div>
+
+      <div class="install-row">
+        <button type="button" class="install-btn" id="install" title="Copy · 复制">pip install cmipget<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="6" width="10" height="10" rx="2"/><path d="M3 12H2V2H12V3"/></svg></button>
+      </div>
+
+      <div class="hero__tags" aria-label="Core features">
+        <span class="hero__tag">ESGF-NG STAC</span>
+        <span class="hero__tag"><span class="en">CMIP6 Solr Fallback</span><span class="zh">CMIP6 Solr 自动补查</span></span>
+        <span class="hero__tag"><span class="en">Direct-Write Range</span><span class="zh">分段直接写入</span></span>
+        <span class="hero__tag"><span class="en">SHA-256 &amp; NetCDF Audit</span><span class="zh">SHA-256 与科学审计</span></span>
+        <span class="hero__tag"><span class="en">19 MCP Tools</span><span class="zh">19 个 MCP 工具</span></span>
+        <span class="hero__tag">Pangeo Zarr</span>
+      </div>
+
+      <!-- Liquid Glass Hero Overview Card -->
+      <div class="wb-wrap">
+        <div class="wb-card">
+          <div class="wb-grid">
+            <div class="wb-pane">
+              <div class="wb-head">
+                <span class="wb-title"><span class="en">ESGF-NG Federated Nodes</span><span class="zh">ESGF-NG 联邦数据节点</span></span>
+                <span class="wb-badge">ORNL · DKRZ · CEDA · IPSL</span>
+              </div>
+              <div class="globe-box">
+                <svg viewBox="0 0 600 540" role="img" aria-label="ESGF global nodes schematic">
+                  <defs>
+                    <radialGradient id="sea" cx=".36" cy=".28" r=".75"><stop stop-color="#4893ff"/><stop offset=".6" stop-color="#155be2"/><stop offset="1" stop-color="#07318a"/></radialGradient>
+                    <pattern id="grain" width="3.4" height="3.4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".64" fill="#293f69" opacity=".28"/></pattern>
+                    <clipPath id="edge"><circle cx="300" cy="270" r="233"/></clipPath>
+                    <path id="land" d="M236.4,493.5 239.6,494.3 232.3,492.5 236.4,493.5ZM521.6,342.1 521.6,341.9 521.6,342.0 521.6,342.1ZM192.6,339.1 189.0,338.1 190.1,337.4 190.2,335.9 193.0,336.3 192.6,339.1ZM180.9,303.1 179.9,303.8 175.5,302.5 175.7,300.7 176.2,300.3 178.8,301.3 180.9,303.1ZM148.3,291.5 145.3,290.8 143.9,289.4 142.7,287.2 143.2,286.5 146.8,288.6 148.3,291.5ZM158.7,287.7 162.9,290.3 163.4,289.8 165.8,290.8 168.2,292.7 168.5,294.3 170.2,294.8 169.8,296.0 171.2,296.6 172.4,298.6 171.0,299.7 169.6,298.3 167.2,297.4 165.3,297.7 165.0,296.5 163.9,296.7 162.1,298.8 161.6,296.7 159.7,295.2 156.5,293.9 155.0,294.0 153.7,292.1 154.2,291.0 158.9,294.0 160.2,293.6 159.2,291.3 159.5,289.9 157.8,288.4 158.7,287.7ZM141.9,265.5 144.5,270.0 147.0,270.9 150.5,278.4 152.9,280.3 152.4,281.3 154.5,282.4 156.2,285.0 155.7,285.7 145.8,281.8 148.2,280.6 145.7,277.9 145.0,273.9 143.5,273.2 140.9,269.7 137.8,267.2 137.2,266.0 138.4,265.6 136.0,263.9 133.7,264.8 132.7,264.3 132.0,264.9 129.9,263.6 133.8,262.1 137.9,262.8 141.9,265.5ZM150.6,267.3 149.9,267.1 149.3,263.0 150.6,260.9 151.4,261.4 150.6,267.3ZM153.3,256.2 150.3,255.3 150.6,253.8 153.6,255.1 153.3,256.2ZM155.5,257.2 154.1,259.7 154.0,254.4 155.5,257.2ZM474.5,190.1 474.6,192.5 475.3,193.3 474.8,196.2 473.9,196.6 472.7,195.6 474.5,190.1ZM457.7,206.3 459.4,206.7 462.1,204.5 462.4,205.1 463.1,203.9 463.5,205.1 461.1,207.5 460.8,206.9 458.3,208.0 457.7,206.3ZM436.7,208.1 438.8,214.5 431.1,214.1 430.5,212.0 433.3,211.0 436.7,208.1ZM417.4,204.5 420.0,206.5 422.1,211.5 420.9,211.7 420.5,213.4 419.2,212.8 415.5,206.6 416.8,206.2 417.4,204.5ZM416.4,200.7 417.1,203.9 415.7,203.6 414.0,201.4 414.5,197.8 416.4,200.7ZM218.6,195.2 220.2,196.2 222.5,196.8 219.7,197.9 217.2,195.4 217.1,194.0 218.5,193.1 218.6,195.2ZM226.8,187.0 223.2,184.8 221.9,182.4 225.3,184.2 227.0,186.4 226.8,187.0ZM146.3,119.2 145.9,118.8 147.5,115.5 151.5,109.7 154.0,107.7 152.0,112.2 146.3,119.2ZM245.1,181.6 239.6,187.4 241.6,186.5 242.9,187.7 241.7,188.8 243.5,190.3 244.9,189.6 247.0,191.2 245.5,193.8 247.4,193.5 247.3,198.1 245.3,201.3 242.6,200.1 244.1,197.1 243.5,196.5 239.6,199.2 238.1,198.7 240.4,197.3 238.3,195.9 230.8,194.2 230.8,193.0 232.8,192.1 232.1,190.8 234.9,189.1 239.5,183.8 241.6,182.0 244.1,181.2 245.1,181.6ZM166.5,95.3 165.8,97.1 162.2,98.7 159.3,101.3 164.0,96.7 166.5,95.3ZM362.7,177.1 359.5,180.3 356.0,180.4 356.5,176.2 354.1,172.8 356.9,167.3 358.6,166.7 361.7,168.3 361.6,171.0 363.0,173.5 362.7,177.1ZM393.6,151.8 394.6,154.9 391.5,154.0 390.3,152.8 391.9,150.5 393.6,151.8ZM191.1,69.5 191.1,68.9 194.0,67.5 193.0,69.1 191.1,69.5ZM360.2,152.8 360.1,157.0 363.8,155.4 364.8,158.3 364.6,161.9 366.7,161.5 370.9,165.4 372.5,165.5 377.1,170.2 379.9,170.0 380.8,172.3 380.3,173.7 382.0,175.2 381.1,177.8 374.9,180.8 373.5,180.4 372.8,182.6 370.5,182.8 369.5,184.6 368.0,184.2 369.7,179.5 371.4,178.1 367.6,178.5 366.4,177.2 368.2,175.5 366.2,173.9 365.6,171.4 368.9,170.9 368.2,168.7 365.8,166.9 363.0,167.0 362.1,166.2 362.2,164.4 361.1,163.7 360.7,165.6 359.1,162.3 357.3,160.8 356.4,157.0 356.6,153.9 360.2,152.8ZM214.6,56.4 215.0,56.0 217.9,54.8 215.7,56.1 214.6,56.4ZM222.0,131.5 220.1,132.7 219.7,132.2 221.7,130.4 222.0,131.5ZM220.7,127.5 217.2,128.7 216.4,128.2 216.9,127.2 219.1,126.5 220.7,127.5ZM232.6,51.0 230.8,51.7 227.3,52.9 231.3,51.1 232.6,51.0ZM224.8,117.8 223.7,119.1 224.7,119.0 225.2,123.4 224.0,124.8 225.1,125.0 225.0,126.4 223.1,126.7 221.9,125.0 222.5,123.4 216.8,124.5 218.2,122.6 216.4,121.9 218.8,121.2 224.3,117.1 224.8,117.8ZM329.3,131.7 329.7,133.8 332.3,135.7 331.1,138.6 325.6,142.4 318.0,141.7 319.4,140.0 315.4,138.7 318.3,137.8 318.0,136.8 314.4,136.4 315.1,134.1 317.4,133.4 320.4,135.4 322.4,133.3 324.6,134.0 326.6,131.9 329.3,131.7ZM239.0,119.5 237.6,119.0 238.6,117.6 240.5,116.3 241.9,116.4 242.0,117.6 241.0,118.7 239.0,119.5ZM254.9,47.5 242.1,49.5 244.1,49.5 235.7,51.9 237.7,50.4 235.4,50.4 236.7,49.6 247.3,47.3 248.4,46.7 246.8,46.5 254.9,47.5ZM226.9,102.6 225.3,103.0 225.5,101.4 224.6,101.1 225.4,99.3 228.9,98.8 226.9,102.6ZM258.8,48.4 259.9,48.0 260.7,48.1 260.2,48.8 258.8,48.4ZM256.9,49.5 258.8,48.4 260.2,48.8 256.9,49.5ZM205.2,482.9 192.1,476.1 189.9,474.0 193.0,475.6 190.4,473.1 188.4,472.1 189.9,473.6 188.3,472.8 179.5,463.6 180.5,464.0 178.0,456.8 173.2,449.1 173.4,446.9 169.3,432.3 165.9,423.7 146.3,405.7 131.6,376.7 127.2,370.9 127.9,369.9 126.3,366.0 127.0,364.1 129.1,363.2 130.4,361.4 129.8,359.6 128.8,360.6 127.1,358.2 127.6,357.5 127.1,354.1 128.0,354.1 129.5,350.5 129.4,349.0 132.9,348.7 132.5,347.4 133.6,347.7 133.5,345.8 134.2,344.9 135.6,345.4 138.1,342.4 137.1,341.0 137.8,339.2 137.4,335.6 138.1,334.9 137.9,331.6 135.7,325.2 136.5,324.6 134.1,320.7 132.9,320.3 132.2,321.3 130.0,322.0 131.1,324.7 128.5,324.6 128.3,322.1 127.9,322.5 127.0,321.8 126.7,320.0 123.9,317.6 123.7,318.4 122.2,315.9 122.1,313.5 119.3,307.6 118.7,309.3 117.6,307.0 118.1,304.0 117.5,303.0 118.1,302.7 114.8,292.7 115.2,292.3 115.6,293.0 115.5,291.6 113.1,290.4 107.8,282.9 103.1,268.5 99.2,267.2 95.2,257.7 91.6,244.9 91.3,235.4 91.7,233.2 92.2,233.5 93.6,230.6 94.3,226.9 96.1,209.0 97.6,206.0 100.0,192.4 104.0,183.6 104.4,178.8 101.0,184.1 92.8,210.7 92.3,216.2 90.9,216.9 92.4,206.4 94.5,201.9 96.0,191.2 96.3,192.1 98.1,190.1 99.4,184.5 107.2,167.7 108.8,160.1 119.3,142.7 122.9,138.0 129.6,131.5 137.4,125.6 145.4,118.3 146.0,118.0 144.9,120.8 142.0,123.8 147.8,119.0 154.0,108.8 158.8,105.3 160.5,102.8 170.4,94.4 180.0,87.9 183.1,83.4 197.3,71.4 197.5,70.6 195.1,71.5 195.9,68.8 201.5,67.9 198.9,66.5 196.6,67.6 195.5,67.3 195.8,66.0 194.8,66.2 195.3,65.2 194.4,65.3 197.5,62.2 200.1,60.6 197.4,63.3 197.9,64.6 201.0,64.1 202.0,62.7 206.4,60.0 215.8,56.3 220.4,55.3 221.9,55.8 219.8,56.9 220.2,57.3 219.2,58.3 222.2,57.9 223.1,56.7 225.9,55.2 232.8,53.0 231.2,55.1 227.0,57.0 238.5,53.8 239.4,54.1 237.8,55.1 237.9,55.8 239.6,56.6 238.1,58.7 238.6,59.5 234.9,60.8 233.9,62.1 231.6,63.1 219.2,73.4 221.3,74.3 220.4,75.5 222.4,77.1 220.7,78.0 223.3,78.0 219.2,80.7 221.7,80.9 218.8,81.9 220.6,82.5 217.7,87.3 217.7,89.2 216.1,91.0 213.9,90.7 213.6,92.4 215.7,94.6 213.9,96.5 216.1,96.4 217.3,94.9 218.8,94.8 220.1,96.0 218.1,98.8 219.0,99.4 218.3,101.6 220.6,103.5 222.7,102.1 223.8,102.4 223.7,104.2 220.5,106.2 223.6,104.9 224.1,105.5 227.7,103.6 229.7,100.0 233.6,97.9 236.7,97.1 237.0,98.2 236.1,99.7 233.3,102.9 231.1,103.4 231.8,105.0 228.5,107.3 232.1,106.4 231.0,108.6 228.5,110.2 227.3,112.5 233.7,109.7 237.0,107.1 238.9,109.2 238.7,111.2 235.1,113.4 232.8,116.4 228.8,117.0 227.0,116.5 226.8,115.1 220.0,118.6 216.8,119.5 215.2,118.6 213.1,119.0 211.1,120.6 209.6,120.0 205.9,121.1 198.5,124.7 194.9,127.7 195.9,129.5 191.8,135.0 194.0,135.8 195.0,138.8 194.8,142.9 196.1,147.1 199.7,150.1 195.2,156.2 193.7,160.4 193.9,164.9 196.0,164.6 199.3,161.7 202.2,156.1 202.3,153.8 206.0,153.7 212.0,150.6 214.4,145.3 214.5,142.0 218.8,139.7 223.9,131.8 225.4,131.6 228.2,134.5 230.0,134.3 231.1,138.4 230.7,139.8 233.3,141.1 229.4,148.0 230.6,149.1 230.7,151.5 234.3,150.5 240.0,146.3 240.0,159.3 238.2,161.3 240.9,166.4 243.8,168.2 244.7,169.6 244.4,172.9 246.0,173.7 246.4,175.3 245.1,179.4 240.9,181.3 236.6,181.7 232.6,184.0 228.5,183.5 224.0,181.4 218.3,179.8 215.3,181.7 211.7,182.3 202.0,188.2 204.2,188.3 210.1,184.9 216.1,183.6 219.6,184.3 220.8,186.8 217.6,188.5 216.2,195.7 218.6,198.5 222.9,199.2 226.9,195.7 226.1,198.4 227.2,200.2 223.2,201.8 213.8,203.3 209.9,205.1 208.2,204.2 209.4,201.0 214.9,199.3 208.1,197.7 208.0,199.0 198.7,200.5 195.7,202.8 194.7,204.8 194.6,207.0 195.6,207.5 195.9,206.1 196.3,207.2 195.6,208.2 188.0,206.9 185.6,207.1 189.3,207.9 189.7,208.9 185.9,208.6 184.4,207.9 184.7,207.5 183.5,208.2 184.1,208.7 182.3,211.1 179.3,213.2 178.8,210.4 178.0,215.0 173.9,218.4 175.7,216.0 175.1,214.0 176.3,210.8 175.1,212.2 174.5,214.8 173.3,213.5 174.3,215.4 172.8,219.0 173.3,219.6 171.7,224.9 169.0,226.9 166.0,226.8 163.5,228.2 162.2,227.8 160.4,228.5 159.5,229.6 155.9,230.6 151.8,233.2 149.6,238.5 148.1,252.0 145.1,257.9 144.2,257.9 143.1,256.8 142.7,253.5 142.6,246.0 144.3,242.2 144.5,239.7 143.4,234.4 140.5,234.7 139.0,230.0 133.2,226.2 132.1,226.1 131.4,229.9 130.8,230.0 130.3,228.9 129.3,229.1 127.9,227.8 127.5,224.8 125.7,223.9 124.8,221.9 121.7,220.6 118.9,221.8 116.6,221.7 113.7,223.7 111.6,229.4 108.2,234.1 105.2,240.3 103.9,248.0 103.8,256.9 105.4,259.7 105.7,261.9 112.3,264.4 114.1,264.0 117.2,258.5 121.4,259.5 124.7,261.7 124.3,264.6 121.2,267.8 121.4,268.8 119.2,272.6 118.5,271.0 118.7,271.9 116.3,278.2 114.5,279.6 116.1,281.7 116.7,281.4 118.9,283.4 121.2,284.0 123.6,285.6 126.9,290.8 127.3,292.2 126.7,294.7 125.2,297.0 124.5,301.3 122.8,305.7 125.8,316.0 127.1,316.6 127.7,318.0 132.1,318.3 133.2,317.8 136.1,320.1 139.0,324.5 140.5,325.4 143.0,323.8 144.2,324.0 145.4,319.9 147.3,319.0 149.2,319.8 149.6,319.1 151.9,320.5 157.6,318.1 159.4,320.1 158.4,322.0 156.5,321.6 157.3,323.8 157.0,325.7 155.3,327.3 156.2,330.8 157.6,331.1 158.6,328.7 157.8,327.0 157.9,324.1 162.1,324.1 161.9,322.1 163.1,321.4 163.9,324.5 166.2,325.4 168.0,328.3 168.0,329.6 174.6,331.5 176.3,333.8 178.8,335.1 180.9,334.5 181.0,333.6 189.5,335.8 186.4,336.1 187.4,338.2 190.2,339.3 192.7,341.9 193.0,345.1 194.9,345.5 198.5,348.7 200.6,351.7 200.6,353.7 201.9,354.1 205.2,358.0 209.6,359.7 210.0,359.1 213.1,359.5 217.1,361.3 221.1,363.4 225.1,367.2 225.7,368.8 227.0,368.9 229.9,377.7 232.0,378.6 232.1,381.1 229.2,383.5 230.4,384.8 237.3,386.4 237.4,389.9 240.4,388.0 251.9,392.8 253.9,395.0 253.3,396.9 257.9,396.3 265.7,398.8 271.7,399.0 277.7,402.2 282.9,406.1 289.5,407.4 291.0,408.5 293.0,414.6 291.5,419.9 283.9,426.0 281.4,429.3 278.6,431.7 277.6,431.7 276.5,433.8 277.0,439.2 275.8,445.1 274.6,446.1 274.2,449.6 270.6,452.7 270.2,455.2 267.2,456.0 266.5,457.4 256.9,457.4 246.6,459.7 244.1,461.6 243.9,463.2 244.8,464.5 244.1,467.5 242.0,468.2 239.4,471.2 235.1,472.7 234.4,474.2 231.9,475.7 228.8,476.0 224.8,475.0 217.2,471.7 217.5,472.6 222.1,475.0 222.4,476.1 224.7,477.3 225.0,478.1 223.5,479.4 219.9,479.2 211.3,477.0 214.2,480.0 206.9,478.1 208.7,479.7 213.3,481.6 210.3,481.4 211.7,483.0 208.4,482.3 209.0,482.9 215.7,486.1 214.1,486.3 205.2,482.9ZM233.9,84.0 232.0,84.3 233.6,85.2 232.0,86.8 234.3,86.7 229.9,89.8 235.2,87.4 236.0,87.7 235.7,88.5 228.8,93.2 227.0,97.3 225.3,98.0 224.2,97.1 221.7,98.7 221.6,95.4 219.0,94.0 216.7,91.2 218.4,90.0 219.1,88.6 218.5,88.1 221.3,86.1 223.8,89.0 224.3,87.3 223.5,85.0 224.8,84.1 226.7,85.1 226.4,84.1 227.2,82.7 231.8,82.3 234.5,83.1 233.9,84.0ZM237.7,89.1 234.9,89.7 237.0,87.7 238.2,88.3 237.7,89.1ZM254.1,101.7 253.4,104.5 250.4,103.3 251.0,101.3 252.6,100.5 254.1,101.7ZM246.3,99.1 244.9,100.8 248.1,99.5 251.2,99.7 249.5,102.9 247.5,104.3 251.8,104.0 252.5,108.0 251.5,109.2 253.9,109.4 253.4,111.5 255.0,113.6 255.1,115.1 254.2,118.1 251.0,118.6 252.5,121.5 254.0,122.8 254.2,126.2 256.2,127.0 254.5,129.0 249.8,131.8 248.9,130.0 248.6,126.3 246.6,126.1 245.3,127.7 246.6,133.1 245.6,136.5 243.7,138.6 240.2,133.3 240.5,140.3 237.1,137.6 235.1,134.6 234.5,132.4 235.7,131.7 234.1,127.1 233.4,127.9 229.3,126.6 229.2,125.1 231.9,123.4 237.1,125.3 237.5,124.1 243.1,120.8 244.2,118.3 242.4,114.3 243.7,113.9 244.3,111.8 243.6,111.2 243.8,109.9 242.4,110.4 240.4,109.7 237.8,107.2 236.1,104.0 236.6,102.8 238.9,102.4 237.8,101.6 240.9,99.2 246.3,97.3 248.8,98.0 246.3,99.1ZM240.9,90.7 240.7,91.7 242.0,92.4 241.1,93.1 238.9,93.4 238.2,95.1 235.0,96.7 232.7,96.5 232.5,95.8 235.1,91.8 236.3,91.2 236.8,92.6 238.6,90.9 240.9,90.7ZM303.9,44.4 305.7,44.5 308.2,44.8 305.5,45.1 303.9,44.4ZM246.0,95.7 237.6,97.4 237.1,96.7 243.3,93.2 244.7,93.2 245.7,94.3 246.0,95.7ZM226.6,82.2 224.6,81.0 228.4,78.1 235.3,77.6 237.7,76.5 238.3,78.2 237.6,80.7 235.1,82.7 231.0,81.6 226.6,82.2ZM296.1,46.4 297.3,45.9 300.9,46.4 300.6,46.8 296.1,46.4ZM248.1,92.0 246.5,92.5 246.3,90.6 249.8,90.2 248.1,92.0ZM301.9,46.9 302.8,46.1 308.5,46.1 310.2,47.0 307.8,47.9 301.9,46.9ZM252.0,86.7 246.0,89.8 244.9,89.2 245.1,88.4 247.2,87.4 246.3,86.8 249.1,85.5 252.0,86.7ZM249.0,81.7 245.8,83.8 246.7,84.5 243.0,85.7 238.9,82.6 240.1,82.1 242.2,82.7 241.0,80.4 241.6,79.5 245.6,79.2 246.8,79.3 243.9,82.7 244.0,83.6 247.4,81.7 249.0,81.7ZM376.1,80.9 375.8,83.5 374.1,83.1 372.9,83.9 370.8,83.4 364.8,79.7 364.3,80.1 361.0,77.8 359.2,77.6 350.9,70.1 353.6,70.4 362.2,76.7 369.7,80.4 373.0,81.2 376.1,80.9ZM254.9,87.7 254.2,88.7 255.2,89.5 253.1,91.1 252.5,92.8 253.7,94.2 257.8,95.8 257.4,97.0 255.2,98.4 253.5,98.3 249.2,95.7 248.2,92.8 252.5,89.4 252.0,88.3 252.6,87.3 254.2,86.7 254.9,87.7ZM251.2,77.8 246.8,78.4 244.0,76.9 244.9,76.0 247.8,76.2 250.5,76.6 251.2,77.8ZM394.9,57.2 394.6,57.1 394.8,57.1 394.9,57.2ZM394.1,56.9 416.5,68.2 437.0,81.5 455.9,96.8 473.2,114.1 488.5,133.0 501.8,153.5 509.2,168.1 509.2,168.6 507.4,166.1 510.1,176.4 509.6,182.0 507.4,179.0 507.0,179.3 508.1,184.7 507.3,186.0 505.6,185.4 504.7,186.3 499.7,181.6 499.8,183.1 498.8,183.1 499.4,185.1 499.0,186.0 503.9,191.8 506.4,192.6 510.1,197.6 507.9,192.3 508.6,192.8 511.7,198.2 512.1,193.6 508.6,181.9 512.2,187.8 512.8,187.9 513.2,186.4 514.7,187.6 520.2,203.4 522.6,215.8 523.6,229.1 523.2,242.3 522.3,250.2 521.0,253.4 516.0,240.5 510.9,234.2 509.3,233.1 508.5,233.4 506.4,231.3 504.5,226.9 502.1,224.1 499.9,223.9 497.1,220.3 490.5,214.9 489.8,215.8 487.6,210.3 489.6,218.4 487.1,217.1 483.5,213.3 483.5,213.8 492.4,223.4 498.2,228.3 499.2,231.5 502.6,233.0 508.0,243.8 509.9,244.3 513.3,250.0 516.9,251.4 520.6,254.0 521.4,256.1 521.0,258.1 522.1,258.2 523.3,259.9 525.1,253.5 526.6,240.2 527.7,245.1 529.3,261.8 528.9,281.7 524.8,306.5 520.1,328.1 519.9,329.9 520.5,329.9 519.4,336.0 519.4,341.1 515.2,356.3 512.6,362.5 502.8,380.7 498.4,390.8 485.1,410.6 469.2,429.4 462.9,435.3 450.8,444.5 454.3,439.2 455.0,434.6 454.4,432.6 458.4,421.0 457.4,418.9 457.3,414.9 456.0,413.2 456.7,409.4 461.5,398.8 465.6,392.5 466.5,388.3 465.1,384.5 466.4,382.0 465.9,379.3 465.6,377.4 464.4,376.0 463.9,372.3 457.0,366.1 455.3,363.3 457.4,354.9 456.8,354.7 458.1,347.1 456.8,345.3 455.4,345.4 453.9,343.9 453.8,342.8 448.4,347.2 445.9,348.2 442.9,344.4 440.4,342.9 432.4,346.4 419.7,356.0 410.2,357.1 406.0,358.9 399.9,362.8 398.3,363.1 394.4,362.3 385.0,357.1 381.2,356.0 379.1,354.4 377.8,350.4 374.4,347.3 372.4,346.4 371.3,344.0 368.0,342.3 366.4,342.3 364.2,340.1 363.1,336.5 363.5,334.7 361.7,331.9 359.7,330.8 361.3,329.8 363.7,324.6 363.2,322.5 364.0,320.4 364.2,316.6 362.7,310.9 362.9,308.8 359.7,305.6 359.6,302.0 361.9,298.5 361.5,297.1 362.4,294.1 365.1,290.4 366.4,283.0 368.5,281.2 370.0,276.7 371.5,274.7 374.5,273.7 380.2,265.1 378.3,260.3 378.8,254.4 380.2,251.2 384.6,246.5 385.8,239.2 388.0,238.7 390.2,239.9 392.9,238.8 397.4,238.4 399.4,235.5 402.2,233.8 405.6,229.6 414.0,225.3 415.5,225.3 417.3,222.8 419.9,221.7 421.3,222.1 424.8,218.4 426.7,218.1 427.5,220.0 428.8,217.6 429.0,220.7 429.7,222.4 431.0,222.9 432.1,226.3 431.3,228.9 432.6,230.8 433.9,230.2 435.3,231.7 436.4,231.8 439.8,231.6 442.9,230.3 446.7,230.3 449.2,232.9 455.4,232.1 458.5,232.4 459.3,228.4 457.5,225.9 457.4,223.7 459.1,219.5 462.1,218.3 463.6,219.4 467.3,217.9 468.3,218.7 470.7,216.6 476.1,215.4 476.9,211.4 478.1,209.7 479.4,209.0 480.7,210.3 480.4,208.8 483.2,207.2 483.2,203.9 478.5,191.2 476.1,187.1 474.7,186.2 474.3,184.4 473.7,185.6 472.2,186.2 472.6,189.1 470.9,191.8 468.6,191.3 467.0,192.8 467.5,194.5 466.8,196.0 464.2,195.6 462.5,197.3 459.4,194.7 457.0,193.9 456.1,190.6 454.0,189.8 453.6,185.1 455.8,182.8 454.6,179.7 457.5,177.5 458.2,171.2 460.1,168.7 466.2,167.4 467.9,164.2 467.6,160.9 464.5,157.7 453.2,156.9 453.5,155.4 452.0,151.8 450.3,151.4 450.5,148.3 449.8,147.7 448.7,156.1 450.4,157.9 451.6,158.0 452.5,156.4 453.3,157.7 452.6,163.4 451.5,163.5 450.5,161.8 448.4,162.3 448.3,159.2 447.4,158.9 444.9,160.2 443.8,159.2 443.0,160.7 445.7,167.0 445.6,168.3 444.9,168.4 447.6,172.6 449.1,177.4 452.0,180.0 454.0,179.8 454.4,180.9 452.7,182.7 452.7,187.3 450.7,185.4 448.6,186.5 447.2,189.0 449.6,190.0 449.1,191.2 448.2,192.0 446.2,190.9 448.0,193.7 449.9,194.6 449.7,195.9 453.1,197.0 454.4,199.0 452.2,199.3 453.8,200.7 452.8,201.9 455.3,204.5 454.1,205.5 451.7,205.1 447.7,200.7 442.2,196.6 440.5,196.1 437.6,190.8 435.2,189.7 427.1,188.8 423.9,187.2 424.2,186.7 421.6,184.6 420.0,184.8 420.4,186.6 419.1,185.8 418.7,183.9 416.8,184.2 415.9,186.3 417.4,189.1 419.1,190.6 422.0,191.3 424.7,193.7 428.6,195.3 430.2,194.3 431.1,194.8 431.0,195.9 435.5,196.2 438.9,197.5 439.2,199.0 437.2,198.1 435.2,198.6 435.6,201.4 437.8,201.8 438.6,203.8 437.9,204.5 438.4,208.3 437.7,209.1 436.6,204.8 433.0,201.7 427.0,199.7 425.4,200.3 422.8,199.6 417.0,196.9 414.5,193.7 410.8,193.4 407.8,200.2 402.8,201.1 399.9,203.6 401.7,208.1 400.4,211.4 397.5,213.4 397.2,220.8 399.0,222.6 398.1,224.9 398.4,227.6 396.6,229.0 395.6,232.6 389.3,234.4 387.2,238.1 385.7,238.1 382.8,235.0 379.9,235.1 379.0,236.4 377.3,236.2 375.9,237.0 374.7,231.5 373.3,231.4 372.2,230.1 371.7,227.5 372.5,225.8 371.7,220.0 369.6,214.7 368.0,213.3 370.9,209.6 380.9,208.5 387.1,206.5 387.5,203.9 384.9,196.3 378.4,191.9 374.2,191.5 372.9,188.9 375.6,187.2 379.8,187.0 377.3,183.1 380.1,184.0 383.9,179.4 383.0,176.3 386.3,172.3 385.1,166.5 386.9,164.1 388.5,163.5 388.4,162.6 389.8,161.8 390.6,162.4 390.7,160.2 386.2,155.8 383.9,152.5 383.4,150.3 384.7,149.5 385.2,146.8 386.7,149.7 388.8,150.6 389.0,154.8 391.4,157.4 393.7,157.3 394.5,158.4 396.1,155.6 400.4,156.5 403.1,149.8 405.0,149.4 405.7,150.1 407.2,149.2 406.3,147.6 407.4,145.3 402.8,140.8 401.6,138.5 401.8,136.7 404.9,138.1 405.8,137.3 402.3,133.2 402.2,133.8 400.5,133.4 398.7,131.9 400.2,128.5 402.8,126.9 402.2,124.4 399.7,124.2 398.2,126.0 396.2,130.5 391.9,129.4 389.3,126.5 386.1,124.5 384.0,120.2 382.8,114.8 381.4,113.8 378.7,113.6 378.0,115.6 379.1,118.0 381.1,119.5 382.1,126.5 385.1,131.0 390.7,133.3 392.6,137.3 391.8,138.8 397.3,147.5 395.2,148.3 396.3,151.2 394.6,152.4 380.7,141.6 380.4,146.6 378.8,148.3 375.4,147.7 366.9,137.5 366.8,134.9 368.5,130.8 368.6,126.6 364.6,115.0 362.9,107.4 363.3,105.1 364.8,104.3 363.2,101.6 364.6,100.7 365.1,99.2 369.5,98.8 369.7,100.1 372.5,100.7 371.9,99.4 374.9,99.5 377.2,98.1 385.1,97.8 387.5,99.0 388.9,100.9 389.0,102.7 383.8,104.6 383.8,105.4 387.3,105.7 392.5,108.8 395.7,108.3 392.2,106.7 391.4,105.4 394.9,104.7 394.4,103.5 391.5,102.6 389.1,98.8 391.3,98.0 389.0,96.3 382.0,94.0 384.0,92.4 386.3,92.9 386.4,94.1 388.4,95.1 389.9,95.0 389.5,93.4 387.2,92.2 383.1,85.9 383.3,85.4 385.6,87.0 386.0,86.2 383.1,82.1 385.3,81.9 382.7,80.3 380.6,80.5 379.3,79.7 380.1,77.9 384.4,75.6 382.3,74.6 379.8,74.8 379.8,75.5 373.9,74.4 366.4,71.6 365.5,71.0 365.7,69.6 379.6,71.8 381.4,71.5 389.9,75.0 390.0,74.2 383.1,70.9 378.7,70.2 378.9,70.9 377.0,70.7 373.0,69.6 370.5,70.0 367.3,68.5 364.8,68.3 370.0,68.6 370.3,68.0 367.8,68.0 365.7,66.9 364.6,65.6 365.7,64.7 359.4,64.8 355.3,61.6 351.1,61.5 338.9,56.5 333.1,56.2 332.9,55.4 334.4,55.7 333.3,54.9 334.3,54.4 331.0,53.5 330.5,51.9 338.3,52.1 335.5,50.7 336.4,50.1 333.6,49.8 330.8,48.7 331.4,48.3 327.2,47.0 326.0,47.7 322.3,46.7 321.2,45.9 322.7,45.0 320.5,43.5 318.3,44.2 309.1,43.0 309.5,43.9 307.7,44.2 292.1,42.3 284.3,43.0 280.5,42.2 271.4,43.8 267.8,43.8 266.6,44.3 268.7,44.9 254.9,47.5 246.8,46.5 249.8,45.2 242.7,46.0 254.0,41.9 274.2,38.6 299.9,37.0 324.4,38.3 348.4,42.1 372.0,48.4 394.1,56.9ZM256.7,87.3 255.9,86.3 256.8,85.8 257.5,86.6 256.7,87.3ZM252.3,80.3 250.9,79.8 251.9,78.8 253.9,79.3 252.3,80.3ZM340.8,87.9 341.1,89.5 339.5,89.7 337.7,88.5 338.0,87.4 340.8,87.9ZM255.9,79.5 255.0,79.2 254.7,78.5 256.6,78.5 255.9,79.5ZM259.1,85.1 256.5,85.4 259.7,83.3 260.0,84.2 259.1,85.1ZM258.8,82.6 255.9,84.4 256.5,82.4 256.0,81.5 259.5,80.2 258.8,82.6ZM331.1,56.5 335.4,57.9 329.9,58.2 329.8,56.7 331.1,56.5ZM330.3,86.3 335.8,87.0 335.8,88.5 340.2,92.7 339.6,93.2 336.5,92.7 336.0,91.6 330.9,90.2 328.3,88.8 328.6,87.4 330.6,87.5 329.7,86.7 330.3,86.3ZM330.7,83.5 334.3,83.2 335.7,84.6 334.9,85.7 333.1,86.3 329.6,85.7 330.0,84.3 331.3,84.3 330.7,83.5ZM337.3,74.9 338.0,75.8 339.2,76.5 336.9,76.2 336.5,76.9 336.2,75.6 337.3,75.8 335.8,74.9 337.3,74.9ZM332.4,58.4 333.8,59.0 334.3,60.0 331.7,61.9 327.0,61.3 329.6,59.0 332.4,58.4ZM268.6,84.4 266.2,86.8 261.4,87.7 259.9,86.2 260.9,85.2 263.4,84.4 262.7,83.8 264.9,82.0 269.3,81.0 270.1,81.6 268.7,82.8 268.6,84.4ZM280.4,81.3 285.7,84.2 285.4,85.6 280.8,86.7 281.9,87.0 274.9,89.7 270.6,89.4 271.0,90.0 269.3,91.5 263.0,93.0 262.4,93.6 263.6,94.0 262.9,94.6 259.5,95.0 258.7,93.4 256.5,92.6 255.2,90.9 256.7,90.0 258.4,90.3 260.5,88.7 261.0,88.8 261.0,90.6 262.3,88.8 262.2,87.9 266.6,87.0 268.7,84.8 269.7,86.1 271.5,85.8 269.3,84.1 272.6,80.8 276.9,81.0 276.6,82.0 280.4,81.3ZM302.6,84.6 306.1,86.3 305.4,87.4 300.6,88.0 300.9,88.4 302.8,88.1 304.6,88.8 305.5,88.0 306.2,88.8 306.0,90.4 309.5,88.0 311.4,88.1 312.3,89.1 310.7,92.0 308.7,92.7 310.3,92.6 310.3,96.4 311.3,99.4 313.0,101.0 310.4,102.4 312.6,103.7 313.6,106.0 312.6,106.4 314.7,108.7 312.4,109.2 314.0,110.3 313.9,111.3 310.8,112.1 312.8,114.0 313.1,115.3 310.4,114.3 310.0,115.1 313.8,117.5 314.9,119.9 312.7,120.7 309.5,117.9 310.3,120.0 309.0,121.7 314.5,121.6 307.8,127.4 301.8,128.7 298.1,133.4 294.5,135.6 288.6,137.1 286.9,139.1 285.3,143.6 281.9,146.1 282.2,148.8 279.2,154.9 276.4,154.9 274.1,151.7 270.3,151.2 269.1,149.0 268.8,145.5 267.2,140.8 268.0,135.6 267.0,132.2 268.5,130.0 268.0,128.7 270.9,125.3 273.5,124.5 275.7,121.0 271.5,122.3 270.3,121.0 272.4,117.5 275.8,118.9 273.9,115.4 272.5,115.6 271.8,114.6 274.5,112.2 275.0,105.6 274.4,104.3 275.2,103.2 273.9,101.0 267.9,99.2 267.9,96.1 272.1,96.4 269.7,94.7 269.3,93.1 270.4,92.3 277.2,91.8 278.2,91.1 277.5,89.7 283.2,88.0 283.9,86.9 287.3,86.6 288.9,86.9 289.0,87.8 291.0,86.7 293.4,89.0 292.6,87.5 293.1,86.5 295.2,85.2 296.8,85.4 297.5,84.5 299.1,84.4 302.6,84.6Z"/>
+                  </defs>
+                  <circle cx="300" cy="270" r="252" fill="none" stroke="#9ab0c9" stroke-dasharray="1 6"/>
+                  <circle cx="300" cy="270" r="244" stroke="#c3d3e4" fill="none" stroke-width=".9"/>
+                  <g clip-path="url(#edge)">
+                    <circle cx="300" cy="270" r="233" fill="url(#sea)"/>
+                    <use href="#land" fill="#f4f6fa"/>
+                    <use href="#land" fill="url(#grain)"/>
+                    <path stroke="#a5c4ea" opacity=".62" stroke-width=".85" d="M227.7,48.5 237.0,46.7 242.8,46.4 248.8,46.7 255.0,47.6 261.2,49.1 267.6,51.2 274.0,53.9 280.5,57.2 287.1,61.1 300.0,70.3M193.3,63.2 198.8,61.0 206.3,58.6 214.0,56.8 222.0,55.5 230.2,54.9 238.5,54.8 247.1,55.3 255.8,56.4 264.6,58.1 273.4,60.3 282.4,63.2 291.4,66.5 300.0,70.3M141.7,99.2 153.8,89.9 161.7,84.8 170.0,80.2 178.6,76.1 187.6,72.6 196.9,69.6 206.5,67.2 216.3,65.3 226.3,63.9 236.6,63.2 247.0,63.0 257.5,63.4 268.2,64.3 278.9,65.8 289.7,67.8 300.0,70.3M86.9,175.8 87.6,174.4M92.8,164.1 97.2,156.6 103.0,148.0 109.3,139.8 116.1,131.9 123.4,124.4 131.2,117.3 139.5,110.7 148.2,104.4 157.3,98.7 166.8,93.4 176.6,88.6 186.8,84.3 197.3,80.5 208.1,77.2 219.1,74.4 230.3,72.2 241.8,70.5 253.4,69.4 265.1,68.8 276.9,68.8 288.7,69.3 300.0,70.3M67.3,276.1 67.6,265.7 68.6,255.2 70.2,244.8 72.5,234.3 75.4,224.0 78.9,213.9 83.0,203.9 87.7,194.0 93.0,184.4 98.9,175.0 105.3,165.9 112.2,157.1 119.7,148.6 127.7,140.5 136.1,132.7 145.0,125.2 154.3,118.2 164.0,111.6 174.0,105.5 184.5,99.8 195.2,94.5 206.2,89.8 217.4,85.5 228.9,81.8 240.6,78.5 252.4,75.8 264.3,73.6 276.4,72.0 288.5,70.8 300.0,70.3M98.9,387.6 93.3,376.6 89.4,367.3 86.1,357.8 83.3,348.1 81.2,338.1 79.6,327.9 78.7,317.6 78.4,307.1 78.7,296.5 79.6,285.9 81.2,275.2 83.3,264.5 86.1,253.8 89.4,243.1 93.3,232.6 97.8,222.1 102.8,211.8 108.4,201.7 114.5,191.7 121.2,182.0 128.3,172.5 135.9,163.3 143.9,154.4 152.4,145.8 161.2,137.5 170.5,129.6 180.0,122.1 190.0,115.1 200.2,108.4 210.6,102.2 221.4,96.4 232.3,91.2 243.4,86.4 254.6,82.1 266.0,78.3 277.5,75.1 289.0,72.4 300.0,70.3M147.7,446.1 142.3,440.7 136.5,434.0 131.1,426.9 126.1,419.3 121.7,411.3 117.7,403.0 114.3,394.2 111.3,385.1 108.9,375.7 107.0,366.0 105.7,356.0 104.9,345.8 104.6,335.4 104.9,324.7 105.7,314.0 107.0,303.1 108.9,292.1 111.3,281.1 114.3,270.0 117.7,259.0 121.7,247.9 126.1,237.0 131.1,226.1 136.5,215.4 148.6,194.4 155.3,184.2 169.8,164.6 177.6,155.2 194.2,137.5 212.0,121.1 221.2,113.6 240.3,99.8 250.1,93.6 260.0,87.9 270.0,82.7 280.2,78.0 290.3,73.8 300.0,70.3M194.4,477.3 184.5,470.2 179.2,465.4 174.2,459.9 169.5,454.0 165.2,447.5 161.3,440.5 157.7,433.1 154.6,425.2 151.8,416.9 149.5,408.1 147.5,399.0 145.0,379.7 144.3,369.6 144.3,348.5 145.0,337.7 147.5,315.4 149.5,304.1 154.6,281.2 161.3,258.2 165.2,246.7 174.2,224.0 179.2,212.9 190.2,191.1 196.1,180.5 208.9,160.1 215.6,150.3 229.8,131.9 237.1,123.2 252.4,107.1 260.2,99.7 276.1,86.3 284.2,80.4 300.0,70.3M236.2,493.8 229.5,490.2 225.5,487.1 221.7,483.4 218.0,479.1 214.6,474.2 208.6,462.8 205.9,456.3 201.3,441.7 199.5,433.7 196.6,416.4 195.5,407.0 194.4,387.3 194.2,376.9 194.4,366.3 195.5,344.1 196.6,332.8 199.5,309.5 201.3,297.7 205.9,274.0 208.6,262.0 214.6,238.3 218.0,226.6 225.5,203.6 229.5,192.3 238.2,170.5 242.7,159.9 252.3,139.9 257.3,130.4 267.7,112.5 273.0,104.2 283.8,89.0 289.3,82.2 300.0,70.3M273.4,501.4 269.7,499.2 265.9,494.4 262.5,487.2 260.9,482.7 258.1,471.9 256.9,465.6 254.0,443.7 252.2,417.4 251.6,387.4 252.2,354.5 254.0,319.5 256.9,283.3 260.9,246.8 265.9,210.9 271.7,176.6 278.2,144.6 285.2,115.7 292.6,90.6 300.0,70.3M306.8,502.6 307.6,500.8 308.6,496.2 309.8,484.7 310.8,467.8 311.6,446.0 312.2,389.8 311.6,321.8 309.8,248.8 307.1,178.0 303.7,116.5 300.0,70.3M341.4,499.0 345.1,497.2 348.0,495.0 350.7,492.2 355.8,484.7 358.1,480.1 362.2,469.1 364.1,462.7 367.2,448.5 368.4,440.6 371.1,414.2 372.0,384.1 371.1,351.3 368.4,316.4 364.1,280.4 358.1,244.2 350.7,208.6 342.1,174.7 332.4,143.1 322.0,114.7 311.0,90.1 307.3,82.9 300.0,70.3M379.6,488.7 384.5,486.0 389.4,482.7 394.0,478.7 398.3,474.2 402.4,469.2 406.2,463.5 409.7,457.4 412.9,450.7 415.8,443.5 420.6,427.8 422.5,419.2 425.3,400.8 426.2,391.1 426.9,370.6 426.7,360.0 425.3,337.9 424.1,326.6 420.6,303.6 418.4,291.9 412.9,268.4 409.7,256.6 402.4,233.3 398.3,221.7 389.4,199.1 384.5,188.1 374.2,166.8 368.7,156.6 357.2,137.0 351.2,127.8 338.8,110.6 332.4,102.6 319.5,88.1 312.9,81.5 300.0,70.3M416.5,471.8 416.5,471.8M423.9,467.0 434.2,458.5 439.7,452.7 444.9,446.5 449.7,439.8 454.1,432.6 458.0,425.0 461.5,416.9 464.6,408.4 467.2,399.5 469.3,390.3 471.0,380.7 472.2,370.9 472.9,360.7 473.2,350.3 472.2,328.8 471.0,317.8 467.2,295.5 464.6,284.2 458.0,261.6 449.7,239.0 444.9,227.9 434.2,206.0 428.2,195.3 415.4,174.6 408.4,164.6 393.7,145.5 378.0,127.9 369.8,119.6 352.9,104.4 344.2,97.4 326.6,85.0 317.6,79.5 300.0,70.3M471.5,427.6 479.5,417.5 484.7,409.6 489.4,401.4 493.6,392.8 497.3,383.9 500.4,374.6 503.0,365.1 505.0,355.3 506.5,345.2 507.3,334.9 507.6,324.5 507.3,313.9 506.5,303.2 505.0,292.4 503.0,281.5 500.4,270.6 497.3,259.7 493.6,248.8 489.4,238.0 484.7,227.3 479.5,216.7 473.7,206.3 467.5,196.0 460.9,186.0 453.8,176.2 446.2,166.6 438.3,157.4 430.0,148.4 421.4,139.8 412.4,131.6 403.1,123.7 393.5,116.2 383.7,109.2 373.7,102.6 363.4,96.5 353.0,90.8 342.5,85.7 331.8,81.0 321.1,76.8 310.3,73.2 300.0,70.3M520.2,345.7 522.9,336.2 525.1,326.1 526.6,315.8 527.6,305.4 527.9,295.0 527.6,284.4 526.6,273.8 525.1,263.2 522.9,252.6 520.0,242.1 516.6,231.6 512.6,221.3 508.0,211.1 502.8,201.0 497.0,191.2 490.7,181.6 483.9,172.2 476.6,163.1 468.8,154.3 460.5,145.8 451.8,137.7 442.7,129.9 433.2,122.5 423.4,115.6 413.2,109.0 402.7,102.9 391.9,97.3 380.9,92.1 369.7,87.5 358.2,83.3 346.6,79.6 334.9,76.5 323.1,73.8 311.3,71.8 300.0,70.3M529.0,228.4 524.6,211.9 521.1,201.9 517.0,192.1 512.3,182.6 507.0,173.2 501.1,164.2 494.7,155.4 487.8,147.0 480.3,138.9 472.3,131.2 463.9,123.8 455.0,116.9 445.7,110.4 436.0,104.3 426.0,98.7 415.5,93.5 404.8,88.9 393.8,84.7 382.6,81.1 371.1,77.9 359.4,75.3 347.6,73.2 335.7,71.7 323.6,70.7 311.5,70.2 300.0,70.3M490.3,135.9 485.5,129.6 478.8,122.1 471.7,115.0 464.1,108.3 456.1,102.1 447.6,96.4 438.8,91.1 429.5,86.3 420.0,82.0 410.0,78.2 399.8,75.0 389.4,72.3 378.6,70.1 367.7,68.5 356.6,67.4 345.4,66.9 334.0,67.0 322.5,67.5 311.0,68.7 300.0,70.3M438.8,83.0 430.2,77.5 422.4,73.4 414.2,69.8 405.8,66.7 397.0,64.2 388.0,62.3 378.8,60.9 369.4,60.1 359.7,59.9 349.9,60.2 340.0,61.1 330.0,62.6 319.8,64.7 309.7,67.3 300.0,70.3M395.4,57.5 384.4,53.8 377.4,52.4 370.2,51.5 362.9,51.3 355.3,51.6 347.6,52.6 339.8,54.1 331.9,56.3 323.9,59.0 315.8,62.3 300.0,70.3M354.7,43.8 347.7,43.5 342.7,44.1 337.5,45.3 332.3,47.2 327.0,49.6 316.2,56.2 310.7,60.5 300.0,70.3M324.8,38.3 321.8,38.8 319.5,39.9 317.2,41.6 312.4,46.9 307.4,54.6 300.0,70.3M294.2,37.3 295.7,40.7 296.9,46.3 300.0,70.3M264.9,40.0 267.6,40.3 271.0,41.2 274.4,42.8 281.6,47.7 289.0,55.1 292.7,59.7 300.0,70.3M179.2,469.0 190.2,474.6 203.5,480.1 217.9,485.0 233.2,489.0 249.3,492.2 265.9,494.4 282.8,495.8 300.0,496.3 317.2,495.8 334.1,494.4 350.7,492.2 366.8,489.0 382.1,485.0 396.5,480.1 409.8,474.6 420.8,469.0M116.9,413.7 125.6,422.3 131.1,426.9 143.5,435.7 150.3,439.8 157.6,443.7 173.2,451.0 190.3,457.4 208.6,462.8 218.1,465.2 237.8,469.1 247.9,470.6 258.1,471.9 278.9,473.6 300.0,474.1 310.5,474.0 331.5,472.9 341.9,471.9 362.2,469.1 372.2,467.2 391.4,462.8 409.7,457.4 418.4,454.3 434.8,447.5 449.7,439.8 463.0,431.4 468.9,426.9 474.4,422.3 483.1,413.7M78.4,341.9 78.5,342.2M80.3,346.8 82.7,352.0 86.1,357.8 90.0,363.5 94.5,369.1 99.6,374.6 111.3,385.1 118.0,390.1 132.8,399.5 140.9,403.9 158.4,412.1 167.8,415.8 187.5,422.4 197.9,425.3 219.4,430.2 241.8,433.9 253.2,435.3 276.5,437.2 300.0,437.9 311.8,437.7 335.2,436.5 358.2,433.9 380.6,430.2 391.5,427.9 412.5,422.4 432.2,415.8 441.6,412.1 450.5,408.1 467.2,399.5 474.8,394.9 488.7,385.1 500.4,374.6 505.5,369.1 510.0,363.5 513.9,357.8 517.3,352.0 519.7,346.8M521.5,342.2 521.6,341.9M67.3,276.5 68.3,282.5 69.9,288.8 72.1,295.0 74.9,301.1 78.4,307.1 82.5,313.0 87.1,318.8 92.4,324.5 98.2,330.0 111.5,340.5 126.8,350.3 144.1,359.2 163.0,367.1 183.5,373.9 205.2,379.6 216.5,382.0 239.7,385.9 251.6,387.4 275.6,389.3 300.0,390.0 324.4,389.3 336.4,388.5 360.3,385.9 383.5,382.0 405.8,376.9 426.9,370.6 437.0,367.1 455.9,359.2 473.2,350.3 488.5,340.5 495.4,335.4 501.8,330.0 507.6,324.5 512.9,318.8 517.5,313.0 521.6,307.1 525.1,301.1 527.9,295.0 530.1,288.8 531.7,282.5 532.7,276.5M76.2,206.2 75.4,211.9 75.0,218.0 75.4,224.0 76.3,230.1 77.8,236.1 80.0,242.1 82.7,248.0 86.1,253.8 90.0,259.5 94.5,265.1 99.6,270.6 105.2,275.9 118.0,286.1 132.8,295.5 149.5,304.1 167.8,311.7 187.5,318.3 208.5,323.8 230.5,328.2 253.2,331.3 276.5,333.2 300.0,333.8 323.5,333.2 346.8,331.3 369.5,328.2 391.5,323.8 412.5,318.3 432.2,311.7 450.5,304.1 467.2,295.5 482.0,286.1 494.8,275.9 500.4,270.6 505.5,265.1 510.0,259.5 513.9,253.8 517.3,248.0 520.0,242.1 522.2,236.1 523.7,230.1 524.6,224.0 525.0,218.0 524.6,211.9 523.8,206.2M106.7,140.4 103.0,148.0 101.1,153.4 99.7,158.8 98.9,164.2 98.6,169.6 98.9,175.0 99.7,180.5 101.1,185.8 103.0,191.2 105.4,196.5 108.4,201.7 116.0,211.8 125.6,221.5 137.0,230.6 150.3,239.0 165.2,246.7 181.6,253.5 190.3,256.6 208.6,262.0 218.1,264.4 237.8,268.3 258.1,271.1 278.9,272.8 300.0,273.4 321.1,272.8 331.5,272.1 352.1,269.8 372.2,266.5 391.4,262.0 409.7,256.6 418.4,253.5 434.8,246.7 449.7,239.0 463.0,230.6 474.4,221.5 484.0,211.8 491.6,201.7 494.6,196.5 497.0,191.2 498.9,185.8 500.3,180.5 501.1,175.0 501.4,169.6 501.1,164.2 500.3,158.8 498.9,153.4 497.0,148.0 493.3,140.4M164.3,80.7 157.9,86.0 153.8,89.9 150.1,93.9 143.9,102.1 139.5,110.7 137.9,115.0 136.1,123.8 136.1,132.7 137.9,141.5 139.5,145.8 141.5,150.1 146.8,158.5 153.8,166.6 162.4,174.3 167.2,177.9 178.0,184.8 183.9,188.0 196.7,193.9 210.6,199.1 225.5,203.6 233.2,205.5 249.3,208.6 257.5,209.9 282.8,212.3 300.0,212.8 325.7,211.7 342.5,209.9 358.8,207.2 374.5,203.6 382.1,201.4 396.5,196.6 403.3,193.9 409.8,191.1 422.0,184.8 432.8,177.9 437.6,174.3 446.2,166.6 449.9,162.6 456.1,154.4 460.5,145.8 463.2,137.1 464.1,128.2 463.9,123.8 463.2,119.4 460.5,110.7 456.1,102.1 453.2,97.9 446.2,89.9 442.1,86.0 435.7,80.7M327.0,38.7 322.3,38.2M301.0,37.1 299.0,37.1M277.7,38.2 273.0,38.7M259.1,40.9 242.1,45.0 227.2,50.3 218.2,54.5 210.1,59.1 199.8,66.8 196.9,69.6 192.0,75.3 190.0,78.2 186.8,84.3 184.9,90.4 184.3,96.6 184.5,99.8 185.7,106.0 186.8,109.0 190.0,115.1 194.3,120.9 199.8,126.4 206.4,131.7 214.0,136.5 227.2,143.0 237.0,146.6 247.5,149.7 264.2,153.3 281.9,155.5 300.0,156.2 318.1,155.5 335.8,153.3 352.5,149.7 363.0,146.6 372.8,143.0 381.8,138.8 389.9,134.1 400.2,126.4 405.7,120.9 408.0,118.0 411.8,112.1 414.3,106.0 415.5,99.8 415.5,93.5 415.1,90.4 413.2,84.3 410.0,78.2 408.0,75.3 405.7,72.4 400.2,66.8 393.6,61.6 386.0,56.8 372.8,50.3 357.9,45.0 340.9,40.9M267.6,51.2 265.0,52.1 262.5,53.1 257.9,55.2 253.7,57.6 248.4,61.6 244.4,65.9 242.5,69.0 241.2,72.1 240.5,76.9 240.8,80.1 242.5,84.8 245.6,89.4 248.4,92.2 255.8,97.4 260.2,99.7 267.6,102.6 275.8,104.9 281.6,106.1 290.7,107.2 296.9,107.5 303.1,107.5 312.4,106.9 324.2,104.9 332.4,102.6 337.5,100.7 344.2,97.4 348.2,94.9 351.6,92.2 355.6,87.9 357.5,84.8 358.8,81.7 359.5,76.9 358.8,72.1 356.6,67.4 354.4,64.4 351.6,61.6 346.3,57.6 339.8,54.1 332.4,51.2 324.2,48.9 318.4,47.7 309.3,46.6 300.0,46.2 290.7,46.6 281.6,47.7 275.8,48.9 270.2,50.4 267.6,51.2" fill="none"/>
+                  </g>
+                  <circle cx="300" cy="270" r="233" fill="none" stroke="#133770" stroke-width="1"/>
+                  <g fill="none" stroke="#ff632f" stroke-width="2.8" stroke-linecap="round">
+                    <path d="M153.3,212.6 Q255 25 394.0,160.9"/>
+                    <path d="M182.3,208.4 Q264 96 375.7,176.2"/>
+                    <path d="M153.3,212.6 Q285 147 388.3,183.2"/>
+                  </g>
+                  <circle cx="153.3" cy="212.6" r="6.2" fill="#ff5722" stroke="white" stroke-width="2.2"/>
+                  <circle cx="182.3" cy="208.4" r="6" fill="#ff5722" stroke="white" stroke-width="2"/>
+                  <circle cx="375.7" cy="176.2" r="6" fill="#ff5722" stroke="white" stroke-width="2"/>
+                  <circle cx="394.0" cy="160.9" r="6.2" fill="#ff5722" stroke="white" stroke-width="2.2"/>
+                  <circle cx="388.3" cy="183.2" r="6" fill="#0ea5e9" stroke="white" stroke-width="2"/>
+                  <g fill="#122645" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" font-weight="bold">
+                    <path d="M153.3,212.6H66L48 211H8 M394.0,160.9L470 105H578" stroke="#1f3b63" fill="none"/>
+                    <text x="8" y="203">ORNL</text>
+                    <text x="536" y="97">DKRZ</text>
+                  </g>
+                </svg>
+              </div>
+              <div class="globe-caption">
+                <span><span class="en">Automatic mirror failover &amp; HTTP 429 cooldown respect</span><span class="zh">自动镜像回退与 HTTP 429 冷却保护</span></span>
+                <span><span class="en">Schematic · Natural Earth 1:110m</span><span class="zh">示意图 · Natural Earth 1:110m</span></span>
+              </div>
+            </div>
+
+            <div class="wb-side">
+              <div class="kpi-grid">
+                <div class="kpi-box">
+                  <div class="kpi-box__l"><span class="en">Production run</span><span class="zh">真实任务验收</span></div>
+                  <div class="kpi-box__v is-blue">2,031</div>
+                  <div class="kpi-box__s"><span class="en">1.838 TB · 26 models</span><span class="zh">1.838 TB · 26 个模式</span></div>
+                </div>
+                <div class="kpi-box">
+                  <div class="kpi-box__l"><span class="en">Segmented speedup</span><span class="zh">分段直写提速</span></div>
+                  <div class="kpi-box__v is-teal">−53.2%</div>
+                  <div class="kpi-box__s"><span class="en">−73.8% CPU · −49.9% writes</span><span class="zh">CPU −73.8% · 写入 −49.9%</span></div>
+                </div>
+                <div class="kpi-box">
+                  <div class="kpi-box__l"><span class="en">Queue stress test</span><span class="zh">万文件队列压力</span></div>
+                  <div class="kpi-box__v">10,000</div>
+                  <div class="kpi-box__s"><span class="en">0 failed · 0 repeat bytes</span><span class="zh">零失败 · 重跑零请求</span></div>
+                </div>
+                <div class="kpi-box">
+                  <div class="kpi-box__l"><span class="en">Agent &amp; MCP</span><span class="zh">AI 助手集成</span></div>
+                  <div class="kpi-box__v is-warm">19 tools</div>
+                  <div class="kpi-box__s"><span class="en">Skill + local Web UI</span><span class="zh">内置 Skill + 本地下载中心</span></div>
+                </div>
+              </div>
+
+              <div class="wb-pane" style="flex:1;">
+                <div class="wb-head">
+                  <span class="wb-title"><span class="en">Plan-First Safety Workflow</span><span class="zh">先规划、后执行的安全流程</span></span>
+                </div>
+                <ol class="flow-list">
+                  <li class="flow-item"><span class="flow-num">1</span><div><b><span class="en">Search &amp; Coverage</span><span class="zh">联合检索与覆盖核对</span></b><span class="en">Query CMIP7 STAC and CMIP6 Solr; catch missing years and variant ambiguity early.</span><span class="zh">同时覆盖 CMIP7 STAC 与 CMIP6 Solr，下载前先暴露年份缺口与成员歧义。</span></div></li>
+                  <li class="flow-item"><span class="flow-num">2</span><div><b><span class="en">Disk &amp; Limit Approval</span><span class="zh">剩余空间与容量审批</span></b><span class="en">Freeze the manifest, check free space, and guard transfers over 10 GiB before running.</span><span class="zh">冻结下载清单并检查磁盘余量，超过 10 GiB 或未知大小须显式确认。</span></div></li>
+                  <li class="flow-item"><span class="flow-num">3</span><div><b><span class="en">Direct-Write Segmented Range</span><span class="zh">预分配分段直接写入</span></b><span class="en">Write byte ranges directly into place—no 2× merge copy—and keep progress if segment count changes.</span><span class="zh">按偏移直接落盘消除合并写放大，调整分段数也能无损续传。</span></div></li>
+                  <li class="flow-item"><span class="flow-num">4</span><div><b><span class="en">SHA-256 &amp; Scientific Audit</span><span class="zh">落盘校验与科学审计</span></b><span class="en">Re-read every completed file for SHA-256 and check NetCDF coordinates, grids, and time axes.</span><span class="zh">落盘回读验证 SHA-256，并审计 NetCDF 坐标、网格一致性与时间轴连续性。</span></div></li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 01: Quickstart & Code Hub -->
+  <section class="sec sec--white" id="quickstart">
+    <div class="wrap">
+      <div class="qs-grid" id="workflow">
+        <div>
+          <div class="sec-eyebrow">01 / <span class="en">Quick Start</span><span class="zh">快速上手</span></div>
+          <div class="sec-head" style="margin-bottom:18px;">
+            <h2><span class="en">Which models have daily sea surface temperatures?</span><span class="zh">哪些模式有逐日海表温度？</span></h2>
+            <p><span class="en">Start with the CMIP6 historical experiment. The variable is <code>tos</code>, in the <code>Oday</code> table. This example inspects files, coverage, and disk space without downloading a single byte.</span><span class="zh">以 CMIP6 历史试验为例。海表温度的变量名是 <code>tos</code>，逐日数据在 <code>Oday</code> 表里。先核对文件清单与所需空间，这一步不会开始下载。</span></p>
+            <p><span class="en">Prefer an AI assistant? Connect the local MCP server, then paste the prompt under “Ask”.</span><span class="zh">习惯用 AI 助手？接入本地 MCP 服务后，直接把「提问」标签里的指令发给助手即可。</span></p>
+          </div>
+        </div>
+
+        <div class="mac-win">
+          <div class="mac-win__bar">
+            <span class="mac-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div class="tabs" id="choices">
+              <button type="button" aria-pressed="true">CLI</button>
+              <button type="button" aria-pressed="false">Python</button>
+              <button type="button" aria-pressed="false">MCP</button>
+              <button type="button" aria-pressed="false"><span class="en">Ask</span><span class="zh">提问</span></button>
+            </div>
+          </div>
+          <div class="mac-win__body">
+            <pre id="code"></pre>
+            <div class="mac-win__foot">
+              <span id="hint"></span>
+              <button type="button" class="copy-btn" id="copy"><span class="en">Copy</span><span class="zh">复制</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bento-3" id="engine">
+        <article class="bento-card">
+          <div>
+            <span class="bento-num">01</span>
+            <h3><span class="en">Choose a member &amp; grid</span><span class="zh">选对成员与网格</span></h3>
+            <p><span class="en">One model often publishes multiple ensemble runs and native/regridded grids. Review members before pairing historical runs with future SSP scenarios.</span><span class="zh">同一个模式可能发布多个集合成员和不同网格。拼接历史试验与未来情景前，先统一核对成员编号与网格标签。</span></p>
+          </div>
+          <a class="bento-link" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agents/prompts.md" target="_blank" rel="noopener"><span class="en">Sample prompts</span><span class="zh">查看提问示例</span> ↗</a>
+        </article>
+
+        <article class="bento-card">
+          <div>
+            <span class="bento-num">02</span>
+            <h3><span class="en">Leave it running safely</span><span class="zh">后台运行与断点续传</span></h3>
+            <p><span class="en">Pass <code>--background</code> or launch from the web download center. Close your SSH terminal and track progress anytime with <code>cmipget jobs list</code>.</span><span class="zh">加上 <code>--background</code> 或从本地下载中心启动，断开 SSH 终端后仍稳定运行，随时用 <code>cmipget jobs list</code> 查看进度。</span></p>
+          </div>
+          <a class="bento-link" href="#replay"><span class="en">See a 1.838 TB run</span><span class="zh">查看 1.838 TB 真实验收</span> ↓</a>
+        </article>
+
+        <article class="bento-card" id="outputs">
+          <div>
+            <span class="bento-num">03</span>
+            <h3><span class="en">Verify every file on disk</span><span class="zh">校验落盘与时间轴</span></h3>
+            <p><span class="en">Run <code>cmipget verify ./data</code> for full SHA-256 disk checks and <code>cmipget audit --scientific</code> to confirm no year or month is missing from the timeline.</span><span class="zh">用 <code>cmipget verify ./data</code> 逐文件回读校验 SHA-256，再用 <code>cmipget audit --scientific</code> 排查时间轴缺年缺月。</span></p>
+          </div>
+          <a class="bento-link" href="https://github.com/Radianjayjay/cmipget/blob/main/CHANGELOG.md" target="_blank" rel="noopener"><span class="en">Changelog</span><span class="zh">查看更新记录</span> ↗</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 02: Dark Pro Field Replay -->
+  <section class="sec sec--dark" id="replay">
+    <div class="wrap">
+      <div class="sec-eyebrow">02 / CMIP6 · Oday · tos</div>
+      <div class="replay-grid">
+        <div>
+          <div class="sec-head" style="margin-bottom:18px;">
+            <h2><span class="en">The last 72 files took another week.</span><span class="zh">最后 72 个文件，又下了一个星期。</span></h2>
+            <p><span class="en">We needed daily sea surface temperatures across 26 CMIP6 models and four experiments (2,031 files, 1.838 TB). The original script finished 1,529 files; cmipget took over the remaining 502 files totaling 1.465 TB.</span><span class="zh">这项真实任务需要 26 个 CMIP6 模式、4 组试验的逐日海表温度（共 2,031 个文件、1.838 TB）。旧脚本下完 1,529 个后，cmipget 接手剩余 502 个文件（1.465 TB）。</span></p>
+            <p><span class="en">On December 8, 72 files (448 GB) still awaited verification. Five targeted repair rounds closed every last gap to 2,031 / 2,031.</span><span class="zh">12 月 8 日清单上只剩 72 个文件未验收，体积仍高达 448 GB。经过五轮断点修复，最终全部 2,031 个文件 100% 验收通过。</span></p>
+          </div>
+
+          <div class="dark-card">
+            <div class="counter" aria-live="polite"><span id="run-count"></span><span> / 2,031</span></div>
+            <label class="slider-label" for="stage"><span class="en">Files verified. Drag the slider to replay each repair round.</span><span class="zh">已验收文件数。拖动滑块回放每轮修复进度。</span></label>
+            <input type="range" min="0" max="5" value="0" id="stage">
+            <div class="stage-ticks"><span>12/08</span><span>R1</span><span>R2</span><span>R3</span><span>R4</span><span>12/15</span></div>
+            <div class="stage-meta">
+              <div class="stage-date" id="stage-date"></div>
+              <p id="detail"></p>
+            </div>
+            <small class="stage-foot"><span class="en">Nov 23 – Dec 15, 2026 · 1.838 TB total · 26 models × 4 experiments</span><span class="zh">2026 年 11 月 23 日 – 12 月 15 日 · 共 1.838 TB · 26 模式 × 4 试验</span></small>
+          </div>
+        </div>
+
+        <div class="dark-card">
+          <div class="matrix-legend">
+            <span><span class="en">Verified / expected files per model</span><span class="zh">各模式已验收 / 计划文件数</span></span>
+            <span><span class="en">Orange marks open gaps</span><span class="zh">橙色表示仍有缺口</span></span>
+          </div>
+          <div id="matrix"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 03: Benchmarks -->
+  <section class="sec sec--gray" id="bench">
+    <div class="wrap">
+      <div class="sec-eyebrow">03 / <span class="en">Benchmarks &amp; Concurrency</span><span class="zh">传输效率与并发实测</span></div>
+      <div class="sec-head">
+        <h2><span class="en">Half the disk writes. <span class="muted">Full SHA-256 verification kept.</span></span><span class="zh">磁盘写入减半，<span class="muted">完整落盘校验不打折。</span></span></h2>
+        <p><span class="en">Pre-allocated direct-write segments eliminate merge copies, and batched buffering cuts CPU overhead while re-reading every final file on disk for SHA-256.</span><span class="zh">预分配分段直写消除了旧版分片合并的双倍写入，批量缓冲大幅降低 CPU 开销，同时坚持对落盘文件完整回读校验 SHA-256。</span></p>
+      </div>
+
+      <div class="bench-grid">
+        <article class="bench-card">
+          <div>
+            <h3><span class="en">Transfer engine · 64 MiB verified</span><span class="zh">传输引擎 · 64 MiB 校验实测</span></h3>
+            <p class="bench-sub"><span class="en">Medians of five alternating runs on Linux (4 workers in segmented mode).</span><span class="zh">同一台 Linux 主机五次交替运行中位数（分段模式 4 并发）。</span></p>
+            <div class="bars">
+              <div class="bar bar--us">
+                <div class="bar__row"><b><span class="en">Segmented · direct-write</span><span class="zh">分段下载 · 直接写入</span></b><span>0.868 s · 0.420 s CPU · 67.4 MB</span></div>
+                <div class="bar__track"><i style="--v:46.8%"></i></div>
+              </div>
+              <div class="bar">
+                <div class="bar__row"><b><span class="en">Segmented · legacy merge</span><span class="zh">分段下载 · 旧版合并</span></b><span>1.856 s · 1.602 s CPU · 134.6 MB</span></div>
+                <div class="bar__track"><i style="--v:100%"></i></div>
+              </div>
+              <div class="bar bar--teal">
+                <div class="bar__row"><b><span class="en">Single-stream · batched</span><span class="zh">单流下载 · 批量写入</span></b><span>0.937 s · 0.324 s CPU · 355 calls</span></div>
+                <div class="bar__track"><i style="--v:50.5%"></i></div>
+              </div>
+              <div class="bar">
+                <div class="bar__row"><b><span class="en">Single-stream · legacy</span><span class="zh">单流下载 · 旧版直写</span></b><span>1.386 s · 0.815 s CPU · 618 calls</span></div>
+                <div class="bar__track"><i style="--v:74.7%"></i></div>
+              </div>
+            </div>
+          </div>
+          <div class="check-list">
+            <div class="check-item"><span class="check-dot" aria-hidden="true">✓</span><span><span class="en"><b>−53.2%</b> elapsed time, <b>−73.8%</b> CPU, <b>−49.9%</b> written bytes in segmented mode</span><span class="zh">分段模式耗时 <b>−53.2%</b>、CPU <b>−73.8%</b>、磁盘写入量 <b>−49.9%</b></span></span></div>
+            <div class="check-item"><span class="check-dot" aria-hidden="true">✓</span><span><span class="en">Changing segment count preserves existing byte ranges on resume</span><span class="zh">续传时即使调整分段数，仍完整保留已有分段进度</span></span></div>
+          </div>
+        </article>
+
+        <article class="bench-card">
+          <div>
+            <h3><span class="en">ORNL node · HTTP Range probe</span><span class="zh">ORNL 节点 · HTTP Range 并发测速</span></h3>
+            <p class="bench-sub"><span class="en">Short curl probe on one node: 16 connections succeeded; at 24 connections, 7 failed. Throughput varies by node and time.</span><span class="zh">单节点短时实测：16 条连接全部成功，加到 24 条时有 7 条失败。不同节点与时段表现会有差异。</span></p>
+            <div class="bars">
+              <div class="bar">
+                <div class="bar__row"><b><span class="en">1 connection</span><span class="zh">1 条连接</span></b><span>0.02 MB/s · 1/1 OK</span></div>
+                <div class="bar__track"><i style="--v:4%"></i></div>
+              </div>
+              <div class="bar">
+                <div class="bar__row"><b><span class="en">8 connections</span><span class="zh">8 条连接</span></b><span>0.25 MB/s · 7/8 OK</span></div>
+                <div class="bar__track"><i style="--v:41.7%"></i></div>
+              </div>
+              <div class="bar bar--us">
+                <div class="bar__row"><b><span class="en">16 connections (sweet spot)</span><span class="zh">16 条连接（全部响应）</span></b><span>0.52 MB/s · 16/16 OK</span></div>
+                <div class="bar__track"><i style="--v:86.7%"></i></div>
+              </div>
+              <div class="bar bar--warn">
+                <div class="bar__row"><b><span class="en">24 connections (throttled)</span><span class="zh">24 条连接（触发丢包/限流）</span></b><span>0.60 MB/s · 17/24 OK</span></div>
+                <div class="bar__track"><i style="--v:100%"></i></div>
+              </div>
+            </div>
+          </div>
+          <div class="check-list">
+            <div class="check-item"><span class="check-dot" aria-hidden="true">✓</span><span><span class="en"><b>19/19</b> live ESGF CMIP7 + CMIP6 files verified; <b>21.85 MB</b> resumed with 0 wasted bytes</span><span class="zh">公网 ESGF <b>19/19</b> 个 CMIP7 与 CMIP6 文件校验通过，续传复用 <b>21.85 MB</b></span></span></div>
+            <div class="check-item"><span class="check-dot" aria-hidden="true">✓</span><span><span class="en"><b>10,000/10,000</b> queue stress test passed; repeat run made 0 HTTP requests</span><span class="zh">万文件队列压力测试 <b>10,000/10,000</b> 通过，重跑零网络请求</span></span></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 04: Capabilities & CTA -->
+  <section class="sec sec--white" id="compat">
+    <div class="wrap">
+      <div class="sec-eyebrow">04 / <span class="en">Interfaces &amp; Compatibility</span><span class="zh">接口与生态兼容</span></div>
+      <div class="sec-head">
+        <h2><span class="en">One engine, four ways to work.</span><span class="zh">一套可靠引擎，四种使用方式。</span></h2>
+        <p><span class="en">Start visually in your browser, automate pipelines in Python or bash, or delegate search and planning to an AI assistant—all sharing the same manifests and safety guards.</span><span class="zh">浏览器可视化操作、命令行脚本、Python SDK 与 AI 助手共用同一套清单格式与安全校验机制。</span></p>
+      </div>
+
+      <div class="spec-card">
+        <div class="spec-row">
+          <div class="spec-row__name">Web Dashboard</div>
+          <span class="spec-row__pill">cmipget dashboard</span>
+          <p class="spec-row__desc"><span class="en">Local browser download center with live throughput curve, pause/resume/retry, disk monitoring, SHA-256 verification, and HTML report export.</span><span class="zh">本地浏览器下载中心，提供实时速度曲线、暂停/继续/重试、磁盘监控、SHA-256 校验与 HTML 科研报告导出。</span></p>
+        </div>
+        <div class="spec-row">
+          <div class="spec-row__name">CMIP7 &amp; CMIP6</div>
+          <span class="spec-row__pill">STAC + Solr</span>
+          <p class="spec-row__desc"><span class="en">Native ESGF-NG STAC queries with CMIP7 branding hints and automatic Solr fallback for CMIP6 queries when STAC fails or returns zero hits.</span><span class="zh">原生支持 ESGF-NG STAC 检索与 CMIP7 branding 提示；CMIP6 检索零命中或异常时自动补查 Solr。</span></p>
+        </div>
+        <div class="spec-row">
+          <div class="spec-row__name">AI Agent &amp; MCP</div>
+          <span class="spec-row__pill">19 tools + Skill</span>
+          <p class="spec-row__desc"><span class="en">Bundled Agent Skill and local MCP server enforcing plan-first review, 10 GiB approval guard, background job handoff, and post-download verification.</span><span class="zh">内置 Agent Skill 与本地 MCP 服务，强制先规划后审批，支持多 GB 后台任务与自动校验交接。</span></p>
+        </div>
+        <div class="spec-row">
+          <div class="spec-row__name">Cloud &amp; Export</div>
+          <span class="spec-row__pill">Zarr · aria2c · IDM</span>
+          <p class="spec-row__desc"><span class="en">Search and export NetCDF directly from Pangeo Zarr mirrors, or export verified download lists for aria2c, IDM, and wget.</span><span class="zh">支持 Pangeo 云端 Zarr 检索与 NetCDF 导出，或导出带校验信息的 aria2c / IDM / wget 清单。</span></p>
+        </div>
+      </div>
+
+      <div class="cta-box">
+        <h2><span class="en">Ready to download your next CMIP ensemble?</span><span class="zh">准备开始下一批 CMIP 数据下载？</span></h2>
+        <p><span class="en">Preview the interactive download center right in your browser, or install cmipget in one command.</span><span class="zh">直接在浏览器体验离线下载中心演示，或用一条命令安装 cmipget。</span></p>
+        <div class="cta-box__btns">
+          <a class="btn btn--primary demo-link" href="https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=en">
+            <span class="en">Open download center demo</span><span class="zh">打开下载中心演示</span>
+            <svg class="btn__chev" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a class="btn btn--outline" href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
-<footer id="compat" class="wrap"><div class="row"><strong>cmipget · MITNC</strong><div class="links"><a id="manual" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/guides/user-guide.md"><span class="en">User guide</span><span class="zh">使用手册</span></a><a id="agent" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agents/agent-guide.md"><span class="en">Agent guide</span><span class="zh">助手配置</span></a><a href="https://pypi.org/project/cmipget/">PyPI ↗</a><a href="https://doi.org/10.5281/zenodo.24618867">Zenodo ↗</a></div></div>
-<small>© 2026 Jie Ren · <span class="en">Coastlines from</span><span class="zh">海岸线数据来自</span> <a href="https://www.naturalearthdata.com/">Natural Earth</a> · 1:110m</small></footer>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer__grid">
+      <div>
+        <a class="footer__brand" href="#top">
+          <img class="nav__mark" width="28" height="28" alt="" src="data:image/png;base64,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">
+          <span>cmipget</span>
+        </a>
+        <p class="footer__lede"><span class="en">Agent-ready CMIP7 and CMIP6 climate model data downloader with plan-first safety, direct-write resume, and SHA-256 verification.</span><span class="zh">面向科研与 AI 助手的 CMIP7 / CMIP6 气候模式数据下载器，先规划后下载，支持分段直写续传与全量校验。</span></p>
+      </div>
+      <div class="footer__col">
+        <h3><span class="en">Documentation</span><span class="zh">使用文档</span></h3>
+        <ul>
+          <li><a id="manual" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/guides/user-guide.md" target="_blank" rel="noopener"><span class="en">User guide</span><span class="zh">使用手册</span></a></li>
+          <li><a id="agent" href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agents/agent-guide.md" target="_blank" rel="noopener"><span class="en">Agent &amp; MCP guide</span><span class="zh">助手与 MCP 指南</span></a></li>
+          <li><a href="https://github.com/Radianjayjay/cmipget/blob/main/docs/agents/prompts.md" target="_blank" rel="noopener"><span class="en">Example prompts</span><span class="zh">提示词示例</span></a></li>
+        </ul>
+      </div>
+      <div class="footer__col">
+        <h3><span class="en">Explore</span><span class="zh">在线体验</span></h3>
+        <ul>
+          <li><a class="demo-link" href="https://radianjayjay.github.io/cmipget/docs/download_preview.html?lang=en"><span class="en">Download center demo</span><span class="zh">下载中心演示</span></a></li>
+          <li><a href="#replay"><span class="en">2,031-file replay</span><span class="zh">2,031 文件实测回放</span></a></li>
+          <li><a href="#bench"><span class="en">Benchmarks</span><span class="zh">性能基准</span></a></li>
+        </ul>
+      </div>
+      <div class="footer__col">
+        <h3><span class="en">Project</span><span class="zh">项目链接</span></h3>
+        <ul>
+          <li><a href="https://github.com/Radianjayjay/cmipget" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://pypi.org/project/cmipget/" target="_blank" rel="noopener">PyPI</a></li>
+          <li><a href="https://doi.org/10.5281/zenodo.24618867" target="_blank" rel="noopener">Zenodo DOI</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer__legal">
+      <span>© 2026 Jie Ren · <a href="https://github.com/Radianjayjay/cmipget/blob/main/LICENSE" target="_blank" rel="noopener">MITNC</a> · <span class="en">Coastlines from</span><span class="zh">海岸线数据来自</span> <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> · 1:110m</span>
+      <span><span class="en">Self-contained HTML · Works online or offline</span><span class="zh">单文件独立页面 · 在线离线均可打开</span></span>
+    </div>
+  </div>
+</footer>
+
 <div id="feedback" role="status"></div>
+
 <script>
 const snapshots = {"ACCESS-CM2":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"ACCESS-ESM1-5":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"AWI-CM-1-1-MR":[[18,18,18,18,18,18,18],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"BCC-CSM2-MR":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"CESM2-WACCM":[[1,1,1,1,1,1,1],[1,1,1,1,1,1,1],[2,2,2,2,2,2,2],[1,1,1,1,1,1,1]],"CMCC-CM2-SR5":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"CMCC-ESM2":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"CNRM-CM6-1":[[2,2,2,2,2,2,2],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1]],"CNRM-CM6-1-HR":[[17,1,2,4,17,17,17],[9,4,4,4,4,9,9],[9,3,3,3,3,6,9],[9,9,9,9,9,9,9]],"CNRM-ESM2-1":[[2,2,2,2,2,2,2],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1]],"CanESM5":[[17,17,17,17,17,17,17],[29,29,29,29,29,29,29],[9,9,9,9,9,9,9],[29,29,29,29,29,29,29]],"EC-Earth3":[[165,165,165,165,165,165,165],[86,86,86,86,86,86,86],[86,86,86,86,86,86,86],[86,86,86,86,86,86,86]],"EC-Earth3-Veg":[[165,165,165,165,165,165,165],[86,86,86,86,86,86,86],[86,86,86,86,86,86,86],[86,86,86,86,86,86,86]],"EC-Earth3-Veg-LR":[[165,165,165,165,165,165,165],[86,86,86,86,86,86,86],[86,86,86,86,86,86,86],[86,86,86,86,86,86,86]],"GFDL-ESM4":[[17,9,17,17,17,17,17],[9,4,9,9,9,9,9],[9,5,9,9,9,9,9],[9,3,9,9,9,9,9]],"HadGEM3-GC31-LL":[[4,4,4,4,4,4,4],[3,3,3,3,3,3,3],[3,3,3,3,3,3,3],[3,3,3,3,3,3,3]],"IPSL-CM6A-LR":[[1,0,1,1,1,1,1],[2,0,2,2,2,2,2],[1,0,1,1,1,1,1],[2,0,2,2,2,2,2]],"KIOST-ESM":[[1,1,1,1,1,1,1],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1]],"MIROC6":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"MPI-ESM1-2-HR":[[33,33,33,33,33,33,33],[18,18,18,18,18,18,18],[18,18,18,18,18,18,18],[18,18,18,18,18,18,18]],"MPI-ESM1-2-LR":[[9,9,9,9,9,9,9],[5,5,5,5,5,5,5],[5,5,5,5,5,5,5],[5,5,5,5,5,5,5]],"MRI-ESM2-0":[[3,0,3,3,3,3,3],[6,0,5,6,6,6,6],[2,1,2,2,2,2,2],[6,0,3,6,6,6,6]],"NESM3":[[8,8,8,8,8,8,8],[2,2,2,2,2,2,2],[2,2,2,2,2,2,2],[2,2,2,2,2,2,2]],"NorESM2-LM":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"NorESM2-MM":[[17,17,17,17,17,17,17],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9],[9,9,9,9,9,9,9]],"UKESM1-0-LL":[[4,4,4,4,4,4,4],[3,3,3,3,3,3,3],[3,3,3,3,3,3,3],[3,3,3,3,3,3,3]]};
 const $ = id => document.getElementById(id);
 const labels = ['2026-12-08 13:12','2026-12-11 11:47','2026-12-12 00:53','2026-12-12 18:47','2026-12-15 09:56','2026-12-15 22:39'];
 const volumes = [447.82,257.71,219.96,101.01,27.54,0];
 let zh = new URLSearchParams(location.search).get('lang');
-try { zh = zh || localStorage.getItem('cmipget-lang') } catch {}
-zh = zh ? zh==='zh' : navigator.language.startsWith('zh');
-let tab=0;
-function replay(){
-  const i=Number($('stage').value), grid=$('matrix');
-  let count=0;
+try { zh = zh || localStorage.getItem('cmipget-lang'); } catch {}
+zh = zh ? zh === 'zh' : navigator.language.startsWith('zh');
+let tab = 0;
+
+function replay() {
+  const i = Number($('stage').value), grid = $('matrix');
+  let count = 0;
   grid.replaceChildren();
-  function add(tag,text){const el=document.createElement(tag);el.textContent=text;grid.append(el);return el}
-  ['CMIP6','historical','ssp126','ssp245','ssp585'].forEach(name=>add('b',name));
-  for(const [model,cells] of Object.entries(snapshots)){
-    add('b',model);
-    for(const cell of cells){
-      const n=cell[i+1];count+=n;
-      add('i',n+'/'+cell[0]).classList.toggle('open',n<cell[0]);
+  function add(tag, text, cls) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    if (cls) el.className = cls;
+    grid.append(el);
+    return el;
+  }
+  ['CMIP6', 'historical', 'ssp126', 'ssp245', 'ssp585'].forEach(name => add('b', name, 'hdr'));
+  for (const [model, cells] of Object.entries(snapshots)) {
+    add('b', model);
+    for (const cell of cells) {
+      const n = cell[i + 1];
+      count += n;
+      add('i', n + '/' + cell[0]).classList.toggle('open', n < cell[0]);
     }
   }
-  $('run-count').textContent=count.toLocaleString('en-US');
-  $('stage-date').textContent=labels[i]+' · '+(i?(zh?'第 '+i+' 轮修复':'Repair '+i):(zh?'主任务结束':'Main run'));
-  $('detail').textContent=i===5?(zh?'最后 11 个文件都来自 ORNL。':'ORNL supplied the final 11 files.'):(zh?'还有 '+(2031-count)+' 个文件待验收，共 '+volumes[i]+' GB。':(2031-count)+' files awaiting verification, totaling '+volumes[i]+' GB.');
+  $('run-count').textContent = count.toLocaleString('en-US');
+  $('stage-date').textContent = labels[i] + ' · ' + (i ? (zh ? '第 ' + i + ' 轮修复' : 'Repair round ' + i) : (zh ? '主任务结束' : 'Main run'));
+  $('detail').textContent = i === 5
+    ? (zh ? '最后 11 个文件由 ORNL 节点补齐，全部 2,031 个文件通过验收。' : 'ORNL supplied the final 11 files; all 2,031 files verified.')
+    : (zh ? '还有 ' + (2031 - count) + ' 个文件待验收，共 ' + volumes[i] + ' GB。' : (2031 - count) + ' files awaiting verification, totaling ' + volumes[i] + ' GB.');
 }
-function example(){
-  const snippets=[
-    'cmipget plan -p cmip6 -e historical '+String.fromCharCode(92)+'\n  -v tos -t Oday -o ./data --json',
+
+function example() {
+  const snippets = [
+    'cmipget plan -p cmip6 -e historical ' + String.fromCharCode(92) + '\n  -v tos -t Oday -o ./data --json',
     'from cmipget import CMIPClient, Query\n\nq = Query(project="cmip6", table_id=["Oday"],\n          experiment_id=["historical"], variable_id=["tos"])\nplan = CMIPClient().plan_sync(q, "./data")\nprint(plan.bytes_to_download)',
-    JSON.stringify({mcpServers:{cmipget:{command:'uvx',args:['cmipget','mcp']}}},null,2),
-    zh?'帮我查一下 CMIP6 历史试验的逐日海表温度。哪些模式覆盖 1985 到 2014 年？每个模式列出可选成员和网格，再估算一下要占多少硬盘。先别下载。':'Which CMIP6 models have daily sea surface temperatures for 1985 to 2014 in the historical experiment? List members and grids for each model and estimate the disk space. Please wait before downloading.'
+    JSON.stringify({ mcpServers: { cmipget: { command: 'uvx', args: ['cmipget', 'mcp'] } } }, null, 2),
+    zh
+      ? '帮我查一下 CMIP6 历史试验的逐日海表温度。哪些模式覆盖 1985 到 2014 年？每个模式列出可选成员和网格，再估算一下要占多少硬盘。先别下载。'
+      : 'Which CMIP6 models have daily sea surface temperatures for 1985 to 2014 in the historical experiment? List members and grids for each model and estimate the disk space. Please wait before downloading.'
   ];
-  $('code').textContent=snippets[tab];
-  $('hint').textContent=['bash','Python 3.10+','mcp.json',zh?'发给助手':'Message to your assistant'][tab];
-  Array.from($('choices').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tab)));
+  $('code').textContent = snippets[tab];
+  $('hint').textContent = ['bash', 'Python 3.10+', 'mcp.json', zh ? '发给助手' : 'Message to your assistant'][tab];
+  Array.from($('choices').children).forEach((b, i) => b.setAttribute('aria-pressed', String(i === tab)));
 }
-function language(){
-  document.documentElement.lang=zh?'zh-CN':'en';
-  document.title=zh?'cmipget · 下载 CMIP6 和 CMIP7 数据':'cmipget · CMIP6 & CMIP7 downloads';
-  for(const id of ['guide','manual','agent']) $(id).href='https://github.com/Radianjayjay/cmipget/blob/main/docs/'+(id==='agent'?'agents/agent':'guides/user')+'-guide'+(zh?'_zh':'')+'.md';
-  example();replay();
+
+function language() {
+  document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  document.title = zh ? 'cmipget · 下载 CMIP7 和 CMIP6 气候数据' : 'cmipget · CMIP7 & CMIP6 climate data downloads';
+  for (const id of ['guide', 'guide-m', 'manual', 'agent']) {
+    const el = $(id);
+    if (el) el.href = 'https://github.com/Radianjayjay/cmipget/blob/main/docs/' + (id === 'agent' ? 'agents/agent' : 'guides/user') + '-guide' + (zh ? '_zh' : '') + '.md';
+  }
+  const demoBase = location.protocol === 'file:'
+    ? 'download_preview.html'
+    : 'https://radianjayjay.github.io/cmipget/docs/download_preview.html';
+  document.querySelectorAll('.demo-link').forEach(a => {
+    a.href = demoBase + '?lang=' + (zh ? 'zh' : 'en');
+  });
+  example();
+  replay();
 }
-$('lang').onclick=()=>{
-  zh=!zh;
-  try{localStorage.setItem('cmipget-lang',zh?'zh':'en')}catch{}
-  const url=new URL(location.href);url.searchParams.set('lang',zh?'zh':'en');
-  try{history.replaceState(null,'',url)}catch{}
+
+$('lang').onclick = () => {
+  zh = !zh;
+  try { localStorage.setItem('cmipget-lang', zh ? 'zh' : 'en'); } catch {}
+  const url = new URL(location.href);
+  url.searchParams.set('lang', zh ? 'zh' : 'en');
+  try { history.replaceState(null, '', url); } catch {}
   language();
 };
+
+$('nav-toggle').onclick = () => {
+  const open = $('site-nav').classList.toggle('is-open');
+  $('nav-toggle').setAttribute('aria-expanded', String(open));
+};
+$('nav-drawer').querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+  $('site-nav').classList.remove('is-open');
+  $('nav-toggle').setAttribute('aria-expanded', 'false');
+}));
+
 let timer;
-async function copy(el){
-  try{
+async function copy(el) {
+  try {
     await navigator.clipboard.writeText(el.textContent.trim());
-    $('feedback').textContent=zh?'已复制':'Copied';
-  }catch{
-    const range=document.createRange();range.selectNodeContents(el);
-    const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
-    $('feedback').textContent=zh?'已选中，请手动复制':'Text selected. Copy manually.';
+    $('feedback').textContent = zh ? '已复制' : 'Copied';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    $('feedback').textContent = zh ? '已选中，请手动复制' : 'Text selected. Copy manually.';
   }
-  clearTimeout(timer);timer=setTimeout(()=>$('feedback').textContent='',2200);
+  clearTimeout(timer);
+  timer = setTimeout(() => ($('feedback').textContent = ''), 2200);
 }
-$('copy').onclick=()=>copy($('code'));
-$('install').onclick=()=>copy($('install'));
-Array.from($('choices').children).forEach((b,i)=>b.onclick=()=>{tab=i;example()});
-$('stage').oninput=replay;
+
+$('copy').onclick = () => copy($('code'));
+$('install').onclick = () => copy($('install'));
+Array.from($('choices').children).forEach((b, i) => (b.onclick = () => { tab = i; example(); }));
+$('stage').oninput = replay;
 language();
 </script>
 </body>
