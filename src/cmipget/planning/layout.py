@@ -3,118 +3,52 @@ from __future__ import annotations
 import re
 from pathlib import Path, PurePosixPath
 
-from cmipget.core.paths import _assert_no_symlink_components
+from cmipget import models as m
+from cmipget.core.paths import _assert_no_symlink_components, is_safe_nc_name, safe_rel_path
 from cmipget.core.security import has_control_chars
-from cmipget.models import (
-    CloudStoreRecord,
-    DatasetRecord,
-    FileAsset,
-    Layout,
-    parse_year_range,
-)
 
-_SAFE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9._-]+")
-
-
-def _safe_segment(val: str | None, fallback: str = "unknown") -> str:
-    cleaned = _SAFE_SEGMENT_RE.sub("_", (val or "").strip()).strip(".")
-    if not cleaned or cleaned in (".", ".."):
-        return fallback
-    return cleaned
-
-
+_SAFE_SEG_RE = re.compile(r"[^A-Za-z0-9._-]+")
+def _seg(val: str | None, fallback: str = "unknown") -> str:
+    c = _SAFE_SEG_RE.sub("_", (val or "").strip()).strip(".")
+    return c if c and c not in (".", "..") else fallback
 def _safe_filename(filename: str) -> str:
     if has_control_chars(filename):
         raise ValueError(f"Unsafe control characters in filename: {filename!r}")
-    name = PurePosixPath(filename.replace("\\", "/")).name
-    if not name or name in (".", ".."):
+    name = (
+        filename if "/" not in filename and "\\" not in filename
+        else PurePosixPath(filename.replace("\\", "/")).name
+    )
+    if not name or name in (".", "..") or ":" in name:
         raise ValueError(f"Invalid filename: {filename!r}")
     return name
-
-
-def _safe_drs_relpath(local_path: str) -> Path:
-    if has_control_chars(local_path):
-        raise ValueError(f"Unsafe control characters in DRS path: {local_path!r}")
-    posix = PurePosixPath(local_path.replace("\\", "/"))
-    if posix.is_absolute():
-        raise ValueError(f"Unsafe absolute DRS path: {local_path!r}")
-    parts = [p for p in posix.parts if p not in ("", ".")]
-    if not parts or any(p == ".." or ":" in p for p in parts):
-        raise ValueError(f"Unsafe DRS path traversal: {local_path!r}")
-    return Path(*parts)
-
-
-def _compact_relpath(dataset: DatasetRecord, filename: str) -> Path:
-    return (
-        Path(_safe_segment(dataset.project))
-        / _safe_segment(dataset.experiment_id)
-        / _safe_segment(dataset.variable_id)
-        / _safe_segment(dataset.source_id)
-        / filename
-    )
-
-
+def _compact_relpath(r: m.DatasetRecord | m.CloudStoreRecord, fn: str) -> Path:
+    return Path(_seg(r.project), _seg(r.experiment_id), _seg(r.variable_id), _seg(r.source_id), fn)
 def resolve_dest_path(
-    output_dir: Path,
-    layout: Layout,
-    dataset: DatasetRecord,
-    asset: FileAsset,
+    output_dir: Path, layout: m.Layout, ds: m.DatasetRecord, asset: m.FileAsset,
+    *, checked_dirs: set[Path] | None = None,
 ) -> Path:
-    """Resolve and validate the local destination path under output_dir."""
-    root = output_dir.resolve()
-    filename = _safe_filename(asset.filename)
-    if layout == "flat":
-        cand = root / filename
-    elif layout == "drs" and asset.local_path:
-        cand = root / _safe_drs_relpath(asset.local_path)
+    root = output_dir if checked_dirs and output_dir in checked_dirs else output_dir.resolve()
+    fn = _safe_filename(asset.filename)
+    if layout == "drs" and asset.local_path:
+        rel = safe_rel_path(asset.local_path)
+        if rel is None or rel.name != fn or not is_safe_nc_name(rel.name):
+            raise ValueError(f"Unsafe DRS path: {asset.local_path!r}")
+        cand = root / rel
     else:
-        cand = root / _compact_relpath(dataset, filename)
-    return _assert_no_symlink_components(cand, root)
-
-
+        cand = root / (fn if layout == "flat" else _compact_relpath(ds, fn))
+    return _assert_no_symlink_components(cand, root, checked_dirs=checked_dirs)
 def resolve_cloud_dest_path(
-    output_dir: Path,
-    layout: Layout,
-    store: CloudStoreRecord,
-    *,
-    years: str | None = None,
+    output_dir: Path, layout: m.Layout, s: m.CloudStoreRecord, *, years: str | None = None
 ) -> tuple[Path, Path]:
-    """Compute and validate a safe destination NetCDF path for a cloud Zarr export."""
-    root = output_dir.expanduser().resolve()
-    yr = parse_year_range(years)
-    yr_tag = f"_{yr[0]}-{yr[1]}" if yr else ""
-    base = (
-        f"{_safe_segment(store.variable_id)}_{_safe_segment(store.table_id)}_"
-        f"{_safe_segment(store.source_id)}_{_safe_segment(store.experiment_id)}_"
-        f"{_safe_segment(store.member_id)}_{_safe_segment(store.grid_label)}"
-        f"{yr_tag}_{store.provider}.nc"
-    )
-    filename = _safe_filename(base)
-    if layout == "flat":
-        cand = root / filename
-    elif layout == "drs":
-        cand = (
-            root
-            / _safe_segment(store.project)
-            / _safe_segment(store.activity_id or "CMIP")
-            / _safe_segment(store.institution_id or "unknown")
-            / _safe_segment(store.source_id)
-            / _safe_segment(store.experiment_id)
-            / _safe_segment(store.member_id)
-            / _safe_segment(store.table_id)
-            / _safe_segment(store.variable_id)
-            / _safe_segment(store.grid_label)
-            / _safe_segment(store.version or "latest")
-            / filename
-        )
+    root, yr = output_dir.expanduser().resolve(), m.parse_year_range(years)
+    parts = (s.variable_id, s.table_id, s.source_id, s.experiment_id, s.member_id, s.grid_label)
+    tag = f"_{yr[0]}-{yr[1]}" if yr else ""
+    fn = _safe_filename(f"{'_'.join(map(_seg, parts))}{tag}_{s.provider}.nc")
+    if layout == "drs":
+        drs = (s.project, s.activity_id or "CMIP", s.institution_id or "unknown", s.source_id,
+               s.experiment_id, s.member_id, s.table_id, s.variable_id, s.grid_label,
+               s.version or "latest")
+        cand = root.joinpath(*map(_seg, drs), fn)
     else:
-        cand = (
-            root
-            / _safe_segment(store.project)
-            / _safe_segment(store.experiment_id)
-            / _safe_segment(store.variable_id)
-            / _safe_segment(store.source_id)
-            / filename
-        )
-
+        cand = root / (fn if layout == "flat" else _compact_relpath(s, fn))
     return root, _assert_no_symlink_components(cand, root)

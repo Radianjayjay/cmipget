@@ -4,14 +4,14 @@ The public Python surface is exported by [cmipget](../../src/cmipget/__init__.py
 
 | Change | Start here |
 |---|---|
-| Public data and settings schemas | [models](../../src/cmipget/models.py) |
+| Public data and settings schemas (`py.typed` static Pydantic models) | [models](../../src/cmipget/models.py) |
 | File locks, atomic writes, disk checks, URL and path validation | [core](../../src/cmipget/core) |
 | STAC and Solr search, cloud catalog, parsing and remote audits | [discovery](../../src/cmipget/discovery) |
 | Destinations, plan construction, frozen plans and approvals | [planning](../../src/cmipget/planning) |
 | Ready and delayed work, replica selection, HTTP streams, ranges and rate limits | [transfer](../../src/cmipget/transfer) |
 | Job controls, supervisor, worker, SQLite journal and repair | [jobs](../../src/cmipget/jobs) |
 | Manifests, hashes, NetCDF checks, diagnostics and cross-directory reconciliation | [validation](../../src/cmipget/validation) |
-| Report formats, export and postprocessing | [output](../../src/cmipget/output) |
+| Report formats, citations/lockfiles, export and postprocessing | [output](../../src/cmipget/output) |
 | Command groups, tool registration and dashboard HTTP handlers | [cli](../../src/cmipget/cli), [mcp](../../src/cmipget/mcp), [web](../../src/cmipget/web) |
 
 ## Following one transfer

@@ -22,7 +22,11 @@ def test_dashboard_access(tmp_path, monkeypatch):
                 assert c.get("/state", headers={"Origin": "https://example.com"}).status_code == 403
                 assert c.get("/state").json()["jobs"] == []
                 assert "function review()" in c.get("/center.js").text
-                assert "center.css" in c.get("/").text
+                root_resp = c.get("/")
+                assert "center.css" in root_resp.text
+                csp = root_resp.headers["content-security-policy"]
+                assert "script-src 'self'" in csp
+                assert "base-uri 'none'" in csp and "form-action 'none'" in csp
                 assert ".field-summary" in c.get("/center.css").text
                 assert c.get("/static/index.html", headers={"X-Cmipget-Key": ""}).status_code == 403
 

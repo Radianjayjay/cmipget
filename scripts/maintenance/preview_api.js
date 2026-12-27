@@ -127,6 +127,7 @@ function demoState(url) {
     data: {
       files: files.slice(j.completed_files).concat(files.slice(0, j.completed_files)),
       streams,
+      host_counts: { "mirror.example": j.total_files },
       hosts: [{ host: "mirror.example", status: "OK" }],
     },
   };
@@ -216,6 +217,7 @@ async function request(url, body) {
   if (action === "report")
     return {
       html,
+      csv: "file,source,check\n" + files.map((f) => `${f.filename},demo,Demo`).join("\n") + "\n",
       data: {
         summary: { status: "Demo", verified: total, files: total, science: "Demo" },
         records: files.map((f) => ({ ...f, file: f.filename, source: "demo", check: "Demo" })),

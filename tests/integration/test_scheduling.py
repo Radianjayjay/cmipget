@@ -208,6 +208,34 @@ async def test_outage_bounds_tasks_and_resume(tmp_path, monkeypatch):
         assert result.downloaded == 70 and not checks[-1]
 
 
+@pytest.mark.parametrize("recovery_rounds", [0, 5])
+async def test_retry_uses_first_available_mirror(tmp_path, recovery_rounds):
+    loop = asyncio.get_running_loop()
+    calls = []
+    queue = plan(tmp_path)
+    queue.files[0].urls.append("https://slow.example.org/0.nc")
+
+    def handler(request):
+        host = request.url.host
+        calls.append((host, loop.time()))
+        if host == "node.example.org" and len(calls) > 1:
+            return httpx.Response(200, content=DATA)
+        delay = "1" if host == "node.example.org" else "300"
+        return httpx.Response(429, headers={"Retry-After": delay})
+
+    cfg = DownloadConfig(
+        max_retries=1, recovery_rounds=recovery_rounds, solr_fallback=False,
+        fallback_node_lookup=False,
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        report = await asyncio.wait_for(download_plan(queue, cfg, http_client=client), 5)
+    assert report.downloaded == 1
+    assert [host for host, _ in calls] == [
+        "node.example.org", "slow.example.org", "node.example.org"
+    ]
+    assert calls[2][1] - calls[0][1] >= 1
+
+
 async def test_restart_keeps_retry_after(tmp_path):
     calls = []
 

@@ -1,6 +1,9 @@
 import asyncio
 import json
 import sys
+import time
+
+import httpx
 
 from cmipget import (
     DownloadConfig,
@@ -27,6 +30,49 @@ async def test_worker_rejects_modified_plan(tmp_path, monkeypatch):
     current = jobs.get_job(job.job_id, jobs_dir=root)
     assert current.status == "failed" and "authorization" in current.error
     assert str(root) in current.handoff["status"]
+
+
+async def test_worker_retries_throttled_host_without_recovery_rounds(tmp_path, monkeypatch):
+    from cmipget.jobs import manager as jobs
+    from cmipget.jobs.worker import _run_worker
+    from cmipget.transfer import scheduler
+
+    class Process:
+        pid = 12345
+
+        def wait(self):
+            return 0
+
+    requests = []
+
+    def handler(request):
+        requests.append((request.url.path, time.monotonic()))
+        if len(requests) <= 2:
+            return httpx.Response(429, headers={"Retry-After": "3"})
+        return httpx.Response(200, content=DATA)
+
+    monkeypatch.setattr(jobs.subprocess, "Popen", lambda *a, **kw: Process())
+    monkeypatch.setattr(
+        scheduler, "_make_client",
+        lambda _: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    cfg = DownloadConfig(
+        concurrency=2, max_retries=4, solr_fallback=False,
+        fallback_node_lookup=False, keep_awake=False,
+    )
+    assert cfg.recovery_rounds == 0
+    root = tmp_path / "jobs"
+    job = jobs.start_job(plan(tmp_path / "data", 2), cfg, jobs_dir=root)
+    assert await asyncio.wait_for(_run_worker(job.job_id, root), 10) == 0
+    current = jobs.get_job(job.job_id, jobs_dir=root)
+    assert current.status == "completed" and current.completed_files == 2
+    assert sorted(path for path, _ in requests[2:]) == ["/0.nc", "/1.nc"]
+    assert min(at - requests[1][1] for _, at in requests[2:]) >= 3
+    report = jobs.read_job_report(job.job_id, jobs_dir=root)
+    assert report["request_failures"] == {"HTTP_429": 2}
+    assert report["retry_waits"] >= 2
+    assert current.runtime["request_failures"] == "2"
+    assert current.runtime["retry_waits"] == str(report["retry_waits"])
 
 
 def test_awake_release_and_disable(monkeypatch):

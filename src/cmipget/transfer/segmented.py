@@ -8,452 +8,362 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
 
 from cmipget.core.space import _DISK_BUFFER_BYTES, _free_disk_bytes
-from cmipget.models import (
-    DownloadConfig,
-    PlannedFile,
-)
-from cmipget.transfer.common import (
-    _assert_not_symlink,
-    _check_cancel,
-    _cleanup_segments,
-    _gather_or_cancel,
-    _saved_segments,
-    _write_thread,
-)
-from cmipget.transfer.errors import (
-    MergeSpaceError,
-    _CancelledError,
-    _ChecksumError,
-    _IfRangeMismatch,
-    _RangeUnsupportedError,
-    _SegmentFailedError,
-)
+from cmipget.models import DownloadConfig, PlannedFile
+from cmipget.transfer import common as _c
+from cmipget.transfer import errors as _e
+from cmipget.transfer import http as _h
+from cmipget.transfer.accounting import _current, _range_key
+from cmipget.transfer.errors import MergeSpaceError, _SegmentFailedError
+from cmipget.transfer.errors import _ChecksumError as _ChecksumError
 from cmipget.transfer.health import HostHealthTracker
-from cmipget.transfer.http import (
-    _connection,
-    _disk_digest,
-    _download_single,
-    _quarantine,
-    _stream_to_file,
-)
 from cmipget.transfer.ranges import RangeFile
-from cmipget.transfer.retry import _failure, _is_hard_host_error, _is_non_retryable_http
 
-_BLOCK_SIZE = 64 * 1024**2
-_DIRECT_MIN = 32 * 1024**2
-_RANGE_PROBE_RE = re.compile(r"^bytes 0-0/(\d+|\*)$")
-
+_BLOCK_SIZE, _DIRECT_MIN, _MERGE_STEP = 64 * 1024**2, 32 * 1024**2, 64 * 1024**2
+_PROBE_RE = re.compile(r"^bytes 0-0/(\d+|\*)$")
 
 async def _probe_range(
-    client: httpx.AsyncClient,
-    url: str,
-    expected_size: int,
-    *,
-    require_exact_size: bool = False,
-    timeout: float = 30,
+    client: httpx.AsyncClient, url: str, expected_size: int, *,
+    require_exact_size: bool = False, timeout: float = 30,
 ) -> bool:
-    try:
-        return await asyncio.wait_for(
-            _range_response(client, url, expected_size, require_exact_size=require_exact_size),
-            timeout,
-        )
-    except asyncio.TimeoutError:
-        return False
-
-
-async def _range_response(
-    client: httpx.AsyncClient,
-    url: str,
-    expected_size: int,
-    *,
-    require_exact_size: bool = False,
-) -> bool:
-    try:
-        headers = {"Range": "bytes=0-0"}
-        async with (
-            _connection(url, headers),
-            client.stream("GET", url, headers=headers) as resp,
-        ):
+    hdrs = {"Range": "bytes=0-0"}
+    async def _probe() -> bool:
+        async with _h._connection(url, hdrs), client.stream("GET", url, headers=hdrs) as resp:
             resp.raise_for_status()
-            if resp.status_code != 206:
-                return False
-            cr = resp.headers.get("Content-Range", "").strip()
-            m = _RANGE_PROBE_RE.match(cr)
-            if not m:
+            content_range = resp.headers.get("Content-Range", "").strip()
+            if resp.status_code != 206 or not (m := _PROBE_RE.match(content_range)):
                 return False
             count = 0
             async for chunk in resp.aiter_bytes(chunk_size=2):
-                count += len(chunk)
-                if count > 1:
+                if (count := count + len(chunk)) > 1:
                     return False
-            if count != 1:
-                return False
-            total_str = m.group(1)
-            if total_str == "*":
-                return not require_exact_size
-            return int(total_str) == expected_size
+            size_matches = not require_exact_size if m[1] == "*" else int(m[1]) == expected_size
+            return count == 1 and size_matches
+    try:
+        return await asyncio.wait_for(_probe(), timeout)
+    except (_e._CancelledError, asyncio.CancelledError):
+        raise
     except Exception:
         return False
-
 
 def _merge_and_hash_segments(
     seg_paths: list[Path], part: Path, stop: threading.Event | None = None
 ) -> tuple[int, str]:
-    _assert_not_symlink(part)
+    _c._assert_not_symlink(part)
     staging = part.with_name(f".{uuid.uuid4().hex}.merge")
-    required = sum(path.stat().st_size for path in seg_paths) + _DISK_BUFFER_BYTES
-    if _free_disk_bytes(part.parent) <= required:
-        raise MergeSpaceError(required)
-    hasher = hashlib.sha256()
-    total_written = 0
+    total_size = sum(p.stat().st_size for p in seg_paths)
+    req = total_size + _DISK_BUFFER_BYTES
+    if _free_disk_bytes(part.parent) <= req:
+        raise MergeSpaceError(req)
+    hasher, written, small, next_chk = hashlib.sha256(), 0, total_size < _MERGE_STEP, _MERGE_STEP
     try:
         with staging.open("xb") as out_fh:
-            for seg_path in seg_paths:
-                with seg_path.open("rb") as in_fh:
+            for sp in seg_paths:
+                if small and _free_disk_bytes(part.parent) <= req - written:
+                    raise MergeSpaceError(req)
+                with sp.open("rb") as in_fh:
                     while chunk := in_fh.read(1024 * 1024):
                         if stop and stop.is_set():
                             raise asyncio.CancelledError
-                        if _free_disk_bytes(part.parent) <= required - total_written:
-                            raise MergeSpaceError(required)
+                        if not small and written >= next_chk:
+                            if _free_disk_bytes(part.parent) <= req - written:
+                                raise MergeSpaceError(req)
+                            next_chk += _MERGE_STEP
                         out_fh.write(chunk)
                         hasher.update(chunk)
-                        total_written += len(chunk)
+                        written += len(chunk)
         staging.replace(part)
     except OSError as exc:
         if exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
-            raise MergeSpaceError(required) from exc
+            raise MergeSpaceError(req) from exc
         raise
     finally:
         staging.unlink(missing_ok=True)
-    return total_written, hasher.hexdigest()
-
+    return written, hasher.hexdigest()
 
 def _ranges(size: int, count: int) -> list[tuple[int, int]]:
-    width = size // count
-    return [(i * width, size - 1 if i == count - 1 else (i + 1) * width - 1) for i in range(count)]
-
+    w = size // count
+    return [(i * w, size - 1 if i == count - 1 else (i + 1) * w - 1) for i in range(count)]
 
 def _segment_layout(
-    dest: Path, expected_size: int, n: int, saved: set[tuple[int, int]]
+    dest: Path, sz: int, n: int, saved: set[tuple[int, int]]
 ) -> list[tuple[int, int]]:
-    n = max(n, min(65536, (expected_size + _BLOCK_SIZE - 1) // _BLOCK_SIZE))
-
-    ranges = _ranges(expected_size, n)
-    # Reuse on-disk segment boundaries when segment_count changed between runs;
-    # a crashed run may leave only some .seg files, so rebuild the old tiling.
+    ranges = _ranges(sz, max(n, min(65536, (sz + _BLOCK_SIZE - 1) // _BLOCK_SIZE)))
     if saved and not saved.issubset(ranges):
-        # Old layouts had 2..16 segments. Never allocate from an untrusted filename.
-        for count in range(2, min(16, expected_size) + 1):
-            old = _ranges(expected_size, count)
-            if saved.issubset(old):
-                ranges = old
-                break
-        else:
-            _cleanup_segments(dest)
-            saved.clear()
-
+        for cnt in range(2, min(16, sz) + 1):
+            if saved.issubset(old := _ranges(sz, cnt)):
+                return old
+        _c._cleanup_segments(dest)
+        saved.clear()
     return ranges
 
-
-async def _merge_segments(dest, seg_paths, expected_size, expected_sha) -> Path:
-    part = dest.with_name(dest.name + ".part")
-    stop = threading.Event()
-    total_written, actual_sha = await _write_thread(
-        _merge_and_hash_segments, seg_paths, part, stop, stop=stop
+async def _download_segmented(
+    client: httpx.AsyncClient, urls: str | list[str], item: PlannedFile, dest: Path,
+    config: DownloadConfig, cancel_event: asyncio.Event | None,
+    set_bucket: Callable[[str, int], None] | None = None,
+    add_bucket: Callable[[str, int], None] | None = None,
+    clear_segments_buckets: Callable[[str], None] | None = None,
+    if_range_cache: dict[str, str] | None = None, *, already_probed: bool = False,
+    health: HostHealthTracker | None = None, close_conn: bool = False,
+) -> tuple[Path, int, list[str]]:
+    url_list = [urls] if isinstance(urls, str) else list(urls)
+    primary, exp_sz, n = url_list[0], item.size_bytes, config.segment_count
+    saved_files = list(_c._saved_segments(dest))
+    saved = {(s, e) for _, s, e in saved_files}
+    accounting = _current()
+    if accounting:
+        for path, _, _ in saved_files:
+            accounting.observe(path, path.stat().st_size)
+    async def single() -> tuple[Path, int, list[str]]:
+        part, nb = await _h._download_single(
+            client, primary, item, dest, config, cancel_event,
+            set_bucket, add_bucket, if_range_cache, close_conn=close_conn,
+        )
+        return part, nb, [primary]
+    exp_sha = item.sha256.lower() if item.sha256 else None
+    part_path = dest.with_name(dest.name + ".part")
+    has_direct = (
+        not saved and config.verify_checksum and bool(exp_sha)
+        and exp_sz is not None and exp_sz >= _DIRECT_MIN
+        and dest.with_name(dest.name + ".part.ranges.map").is_file()
     )
-    _cleanup_segments(dest)
-    if total_written != expected_size:
-        _quarantine(part, "Merged size mismatch")
-        raise RuntimeError(f"Merged size mismatch: got {total_written}, expected {expected_size}")
 
-    if expected_sha and actual_sha != expected_sha:
-        _quarantine(part, f"SHA-256 mismatch: {actual_sha}")
-        raise _ChecksumError(f"SHA-256 mismatch: got {actual_sha}, expected {expected_sha}")
+    def _promote_or_clean_direct(rf: RangeFile, seg_ranges: list[tuple[int, int]]) -> None:
+        prefix = rf.contiguous_prefix(seg_ranges)
+        for idx, (a, b) in enumerate(seg_ranges):
+            if accounting:
+                accounting.observe(_range_key(rf.path, idx), rf.offset(idx, b - a + 1))
+        existing_part = part_path.stat().st_size if part_path.is_file() else 0
+        if prefix > 0 and prefix > existing_part and not part_path.is_symlink():
+            if existing_part > 0 and accounting:
+                accounting.discard(part_path)
+            if accounting:
+                accounting.promote_range_prefix(rf.path, part_path, prefix)
+            rf.close()
+            with rf.path.open("r+b") as fh:
+                fh.truncate(prefix)
+            rf.path.replace(part_path)
+            rf.table.unlink(missing_ok=True)
+            if clear_segments_buckets:
+                clear_segments_buckets(item.dest_path)
+            if set_bucket:
+                set_bucket(item.dest_path, prefix)
+        else:
+            if accounting:
+                accounting.discard_ranges(rf.path)
+            rf.close()
+            if exp_sha and exp_sz is not None:
+                RangeFile.cleanup(dest, exp_sz, exp_sha)
+            if clear_segments_buckets:
+                clear_segments_buckets(item.dest_path)
 
-    return part
-
-
-@dataclass
-class _Segments:
-    """Share mirror and byte accounting across a bounded set of workers."""
-
-    client: httpx.AsyncClient
-    url_list: list[str]
-    item: PlannedFile
-    dest: Path
-    config: DownloadConfig
-    expected_size: int
-    expected_sha: str | None
-    cancel_event: asyncio.Event | None
-    set_bucket: Callable[[str, int], None] | None
-    add_bucket: Callable[[str, int], None] | None
-    if_range_cache: dict[str, str] | None
-    health: HostHealthTracker | None
+    if (exp_sz is None or exp_sz < max(n, 2) or (
+        not saved and not has_direct and not already_probed
+        and not await _probe_range(client, primary, exp_sz, timeout=config.stall_seconds)
+    )):
+        return await single()
+    ranges = _segment_layout(dest, exp_sz, n, saved)
     direct: RangeFile | None = None
-    transferred: int = field(default=0, init=False)
-    used_mirrors: list[str] = field(default_factory=list, init=False)
-
-    async def _request(self, idx, seg_url, seg_path, start, end, cur, on_bytes) -> None:
-        target_len = end - start + 1
-        per_seg_min = (
-            min(
-                self.config.min_speed_bps,
-                max(1024, self.config.min_speed_bps // self.config.segment_count),
-            )
-            if self.config.min_speed_bps > 0
-            else 0
-        )
-
-        validator = self.if_range_cache.get(seg_url) if cur and self.if_range_cache else None
-        seg_headers = {"Range": f"bytes={start + cur}-{end}"}
-        if validator:
-            seg_headers["If-Range"] = validator
-
-        seg_resp_hdrs: dict[str, str] = {}
-
-        direct = self.direct
-
-        def checkpoint(n):
-            if direct:
-                direct.save(idx, cur + n)
-
-        async def request_range():
-            seg_resp_hdrs.clear()
-            await _stream_to_file(
-                self.client,
-                seg_url,
-                seg_path,
-                headers=seg_headers,
-                append=cur > 0,
-                position=start + cur if direct else None,
-                checkpoint=checkpoint if direct else None,
-                expected_start=start + cur,
-                expected_end=end,
-                expected_total=self.expected_size,
-                max_bytes=target_len - cur,
-                min_speed_bps=per_seg_min,
-                stall_seconds=self.config.stall_seconds,
-                cancel_event=self.cancel_event,
-                require_206=True,
-                on_bytes=on_bytes,
-                response_headers_out=seg_resp_hdrs,
-            )
-
+    if not saved and config.verify_checksum and exp_sha and exp_sz >= _DIRECT_MIN:
+        if has_direct and (
+            recovered := RangeFile.finish_interrupted_promotion(dest, exp_sz, exp_sha, part_path)
+        ):
+            if accounting:
+                accounting.observe(part_path, recovered)
+            if set_bucket:
+                set_bucket(item.dest_path, recovered)
+            return await single()
         try:
-            await request_range()
-        except _IfRangeMismatch:
-            # A different backend can serve identical bytes with a new ETag.
-            # Never append the 200 body. Require a valid 206 and verify the merge.
-            if not (validator and self.config.verify_checksum and self.expected_sha):
+            direct = RangeFile(dest, exp_sz, exp_sha, len(ranges))
+        except (ValueError, FileExistsError):
+            return await single()
+        if direct.count != len(ranges):
+            ranges = _ranges(exp_sz, direct.count)
+    transferred, used_mirrors, is_multi = 0, [], len(url_list) > 1
+    per_min = (
+        min(config.min_speed_bps, max(1024, config.min_speed_bps // n))
+        if config.min_speed_bps > 0 else 0
+    )
+
+    def pick_mirror(dead: set[str], tried: set[str], pos: int) -> str | None:
+        if not (alive := [u for u in url_list if u not in dead]):
+            return None
+        pool = alive
+        if health is not None:
+            ranked = health.rank_urls(alive)
+            pool = [u for u in ranked if not health.is_penalized(u)] or ranked
+        pick = [u for u in pool if u not in tried] or pool
+        return pick[pos % len(pick)]
+
+    async def req(idx: int, u: str, p: Path, s: int, e: int, cur: int, on_b, *, rc: bool) -> None:
+        val = if_range_cache.get(u) if cur and if_range_cache else None
+        hdrs = {"Range": f"bytes={s + cur}-{e}"}
+        if val:
+            hdrs["If-Range"] = val
+        if rc:
+            hdrs["Connection"] = "close"
+        rh: dict[str, str] = {}
+        async def send() -> None:
+            rh.clear()
+            await _h._stream_to_file(
+                client, u, p, headers=hdrs, append=cur > 0, position=s + cur if direct else None,
+                checkpoint=(lambda nb: direct.save(idx, cur + nb)) if direct else None,
+                expected_start=s + cur, expected_end=e, expected_total=exp_sz,
+                max_bytes=e - s + 1 - cur, min_speed_bps=per_min,
+                stall_seconds=config.stall_seconds,
+                cancel_event=cancel_event, require_206=True, on_bytes=on_b, response_headers_out=rh,
+                accounting_key=_range_key(p, idx) if direct else p,
+            )
+        try:
+            await send()
+        except _e._IfRangeMismatch:
+            if not (val and config.verify_checksum and exp_sha):
                 raise
-            if self.if_range_cache is not None and self.if_range_cache.get(seg_url) == validator:
-                self.if_range_cache.pop(seg_url)
-            del seg_headers["If-Range"]
-            _check_cancel(self.cancel_event)
-            await request_range()
+            if if_range_cache is not None and if_range_cache.get(u) == val:
+                if_range_cache.pop(u)
+            hdrs.pop("If-Range", None)
+            _c._check_cancel(cancel_event)
+            await send()
         finally:
-            received_validator = seg_resp_hdrs.get("etag") or seg_resp_hdrs.get("last-modified")
-            if self.if_range_cache is not None and received_validator:
-                self.if_range_cache[seg_url] = received_validator
+            _h._save_etag(if_range_cache, u, rh)
 
-    async def fetch(self, idx: int, start: int, end: int, mirror_pos: int) -> Path:
-        is_multi = len(self.url_list) > 1
+    async def fetch(idx: int, s: int, e: int, mpos: int) -> None:
+        nonlocal transferred
+        sp = direct.path if direct else dest.with_name(f"{dest.name}.part.{s}-{e}.seg")
+        _c._assert_not_symlink(sp)
+        bkey, tlen, last_err = f"{item.dest_path}#seg{idx}", e - s + 1, None
+        akey = _range_key(direct.path, idx) if direct else sp
+        total_att = config.max_retries + len(url_list)
+        prev_u, tried, dead, rc = None, set(), set(), close_conn
 
-        seg_path = (
-            self.direct.path
-            if self.direct
-            else self.dest.with_name(f"{self.dest.name}.part.{start}-{end}.seg")
-        )
-        _assert_not_symlink(seg_path)
-        bkey = f"{self.item.dest_path}#seg{idx}"
-        target_len = end - start + 1
-        last_err: Exception | None = None
-        total_attempts = self.config.max_retries + len(self.url_list)
-        prev_url: str | None = None
-        tried: set[str] = set()
-
-        for attempt in range(total_attempts):
-            _check_cancel(self.cancel_event)
-            seg_url = self.url_list[mirror_pos % len(self.url_list)]
-            tried.add(seg_url)
-            if prev_url is not None and seg_url != prev_url:
-                if not (self.config.verify_checksum and self.expected_sha):
-                    seg_path.unlink(missing_ok=True)
-                if self.set_bucket is not None:
-                    self.set_bucket(bkey, 0)
-            prev_url = seg_url
-
-            def completed():
-                if self.direct:
-                    return self.direct.offset(idx, target_len)
-                return seg_path.stat().st_size if seg_path.is_file() else 0
-
-            cur = completed()
-            if cur == target_len:
-                if self.set_bucket is not None:
-                    self.set_bucket(bkey, cur)
-                return seg_path
-            if cur > target_len:
-                seg_path.unlink(missing_ok=True)
+        def done() -> int:
+            if direct:
+                return direct.offset(idx, tlen)
+            return sp.stat().st_size if sp.is_file() else 0
+        for att in range(total_att):
+            _c._check_cancel(cancel_event)
+            if (u := pick_mirror(dead, tried, mpos)) is None:
+                break
+            tried.add(u)
+            if prev_u and u != prev_u:
+                if not (config.verify_checksum and exp_sha):
+                    if accounting:
+                        accounting.discard(akey)
+                    sp.unlink(missing_ok=True)
+                if set_bucket:
+                    set_bucket(bkey, 0)
+            prev_u, cur = u, done()
+            if accounting:
+                accounting.observe(akey, cur)
+            if cur == tlen:
+                if set_bucket:
+                    set_bucket(bkey, cur)
+                return
+            if cur > tlen:
+                if accounting:
+                    accounting.discard(akey)
+                sp.unlink(missing_ok=True)
                 cur = 0
-            if self.set_bucket is not None:
-                self.set_bucket(bkey, cur)
-
-            seg_bytes = 0
-            t0 = time.monotonic()
-
-            def _on_seg_bytes(nb: int, k: str = bkey) -> None:
-                nonlocal seg_bytes
-                self.transferred += nb
-                seg_bytes += nb
-                if self.add_bucket is not None:
-                    self.add_bucket(k, nb)
-
+            if set_bucket:
+                set_bucket(bkey, cur)
+            sb, t0 = 0, time.monotonic()
+            def on_sb(nb: int) -> None:
+                nonlocal sb, transferred
+                transferred, sb = transferred + nb, sb + nb
+                if add_bucket:
+                    add_bucket(bkey, nb)
             try:
-                await self._request(idx, seg_url, seg_path, start, end, cur, _on_seg_bytes)
-                if completed() == target_len:
-                    if self.health is not None and seg_bytes > 0:
-                        self.health.record_success(
-                            seg_url,
-                            0 if self.config.rate_limit_kib else seg_bytes,
-                            max(time.monotonic() - t0, 1e-6),
+                await req(idx, u, sp, s, e, cur, on_sb, rc=rc)
+                if done() == tlen:
+                    if health and sb > 0:
+                        health.record_success(
+                            u, 0 if config.rate_limit_kib else sb, max(time.monotonic() - t0, 1e-6)
                         )
-                    if seg_url not in self.used_mirrors:
-                        self.used_mirrors.append(seg_url)
-                    return seg_path
-                raise RuntimeError(f"Segment {idx} incomplete: {completed()}/{target_len}")
-            except (_CancelledError, asyncio.CancelledError):
+                    if u not in used_mirrors:
+                        used_mirrors.append(u)
+                    return
+                raise RuntimeError(f"Segment {idx} incomplete: {done()}/{tlen}")
+            except (_e._CancelledError, asyncio.CancelledError):
                 raise
-            except _RangeUnsupportedError as exc:
+            except _e._RangeUnsupportedError as exc:
                 if not is_multi:
                     raise
-                last_err = exc
-                if self.health is not None:
-                    self.health.record_failure(seg_url, hard=False)
-                mirror_pos += 1
-            except Exception as exc:
-                last_err = exc
-                if self.health is not None and _failure(exc)[0] != "HTTP_404":
-                    self.health.record_failure(seg_url, hard=_is_hard_host_error(exc))
-                if _is_non_retryable_http(exc) and (
-                    not is_multi or len(tried) >= len(self.url_list)
-                ):
+                last_err, mpos = exc, mpos + 1
+                dead.add(u)
+                if health:
+                    health.record_failure(u, hard=False)
+                if len(dead) >= len(url_list):
                     raise
-                mirror_pos += 1
-                if not is_multi or self.url_list[mirror_pos % len(self.url_list)] in tried:
-                    if attempt + 1 < total_attempts:
-                        await asyncio.sleep(min(0.5 * (2**attempt), 4.0))
+            except Exception as exc:
+                last_err, mpos = exc, mpos + 1
+                rc = isinstance(exc, (httpx.RemoteProtocolError, _e._StallError))
+                if (
+                    health
+                    and not isinstance(exc, _e._Cooling)
+                    and _e._failure(exc)[0] != "HTTP_404"
+                ):
+                    health.record_failure(u, hard=_e._is_hard_host_error(exc))
+                if _e._is_non_retryable_http(exc):
+                    dead.add(u)
+                    if not is_multi or len(dead) >= len(url_list):
+                        raise
+                if not (rem := [x for x in url_list if x not in dead]):
+                    break
+                if all(x in tried for x in rem) and att + 1 < total_att:
+                    await asyncio.sleep(min(0.5 * (2**att), 4.0))
         raise _SegmentFailedError(
             f"Segment {idx} failed: {type(last_err).__name__}: {last_err}"
         ) from last_err
 
-
-async def _download_segmented(
-    client: httpx.AsyncClient,
-    urls: str | list[str],
-    item: PlannedFile,
-    dest: Path,
-    config: DownloadConfig,
-    cancel_event: asyncio.Event | None,
-    set_bucket: Callable[[str, int], None] | None = None,
-    add_bucket: Callable[[str, int], None] | None = None,
-    clear_segments_buckets: Callable[[str], None] | None = None,
-    if_range_cache: dict[str, str] | None = None,
-    *,
-    already_probed: bool = False,
-    health: HostHealthTracker | None = None,
-) -> tuple[Path, int, list[str]]:
-    url_list = [urls] if isinstance(urls, str) else list(urls)
-    primary_url = url_list[0]
-    expected_size = item.size_bytes
-    n = config.segment_count
-    saved = {(start, end) for _, start, end in _saved_segments(dest)}
-
-    async def single() -> tuple[Path, int, list[str]]:
-        part, net_b = await _download_single(
-            client,
-            primary_url,
-            item,
-            dest,
-            config,
-            cancel_event,
-            set_bucket,
-            add_bucket,
-            if_range_cache,
-        )
-        return part, net_b, [primary_url]
-
-    if (
-        expected_size is None
-        or expected_size < max(n, 2)
-        or (
-            not saved
-            and not already_probed
-            and not await _probe_range(
-                client, primary_url, expected_size, timeout=config.stall_seconds
-            )
-        )
-    ):
-        return await single()
-    ranges = _segment_layout(dest, expected_size, n, saved)
-    expected_sha = item.sha256.lower() if item.sha256 else None
-
-    # Existing segment files retain their original recovery path.
-    direct = None
-    if not saved and config.verify_checksum and expected_sha and expected_size >= _DIRECT_MIN:
-        direct = RangeFile(dest, expected_size, expected_sha, len(ranges))
-        if direct.count != len(ranges):
-            ranges = _ranges(expected_size, direct.count)
-    segments = _Segments(
-        client,
-        url_list,
-        item,
-        dest,
-        config,
-        expected_size,
-        expected_sha,
-        cancel_event,
-        set_bucket,
-        add_bucket,
-        if_range_cache,
-        health,
-        direct,
-    )
     try:
-        queue = iter(enumerate(ranges))
-
-        async def worker(mirror):
-            for i, (a, b) in queue:
-                await segments.fetch(i, a, b, mirror)
-
-        await _gather_or_cancel(worker(i) for i in range(min(config.segment_count, len(ranges))))
-    except _RangeUnsupportedError:
-        if saved:
-            raise
-        _cleanup_segments(dest)
-        if clear_segments_buckets is not None:
-            clear_segments_buckets(item.dest_path)
-
-        return await single()
-    if direct:
-        actual = await _disk_digest(direct.path, cancel_event)
-        _check_cancel(cancel_event)
-        part = dest.with_name(dest.name + ".part")
-        _assert_not_symlink(part)
-        direct.path.replace(part)
-        direct.table.unlink(missing_ok=True)
-        if actual != expected_sha:
-            _quarantine(part, f"SHA-256 mismatch: {actual}")
-            raise _ChecksumError(f"SHA-256 mismatch: got {actual}, expected {expected_sha}")
-        return part, segments.transferred, segments.used_mirrors or [primary_url]
-    seg_paths = [dest.with_name(f"{dest.name}.part.{a}-{b}.seg") for a, b in ranges]
-    part = await _merge_segments(
-        dest, seg_paths, expected_size, expected_sha if config.verify_checksum else None
+        try:
+            q = iter(enumerate(ranges))
+            async def worker(m: int) -> None:
+                for i, (a, b) in q:
+                    await fetch(i, a, b, m)
+            await _c._gather_or_cancel(worker(i) for i in range(min(n, len(ranges))))
+        except _e._RangeUnsupportedError:
+            if saved:
+                raise
+            if direct is not None:
+                _promote_or_clean_direct(direct, ranges)
+                direct = None
+            else:
+                _c._cleanup_segments(dest)
+                if clear_segments_buckets:
+                    clear_segments_buckets(item.dest_path)
+            return await single()
+        if direct is not None:
+            actual = await _h._disk_digest(direct.path, cancel_event)
+            _c._check_cancel(cancel_event)
+            part = dest.with_name(dest.name + ".part")
+            _c._assert_not_symlink(part)
+            if accounting:
+                accounting.discard(part)
+                accounting.move_ranges(direct.path, part)
+            direct.close()
+            direct.path.replace(part)
+            direct.table.unlink(missing_ok=True)
+            _h._verify_sha(part, exp_sha, actual)
+            return part, transferred, used_mirrors or [primary]
+    finally:
+        if direct is not None:
+            direct.close()
+    part, stop = dest.with_name(dest.name + ".part"), threading.Event()
+    sps = [dest.with_name(f"{dest.name}.part.{a}-{b}.seg") for a, b in ranges]
+    total_w, actual_sha = await _c._write_thread(
+        _merge_and_hash_segments, sps, part, stop, stop=stop
     )
-    return part, segments.transferred, segments.used_mirrors or [primary_url]
+    if accounting:
+        accounting.move(sps, part)
+    _c._cleanup_segments(dest, discard=False)
+    if total_w != exp_sz:
+        _h._quarantine(part, "Merged size mismatch")
+        raise RuntimeError(f"Merged size mismatch: got {total_w}, expected {exp_sz}")
+    if config.verify_checksum:
+        _h._verify_sha(part, exp_sha, actual_sha)
+    return part, transferred, used_mirrors or [primary]

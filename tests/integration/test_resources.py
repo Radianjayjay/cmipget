@@ -8,8 +8,25 @@ from cmipget import DownloadConfig, download_plan
 from cmipget.jobs.journal import Journal
 from cmipget.transfer import segmented
 from cmipget.transfer.ranges import RangeFile
+from cmipget.validation import manifest
 from cmipget.web.api import snapshot
 from tests.fixtures.plans import DATA, plan
+
+
+def test_manifest_cache_retains_only_latest_snapshot(tmp_path, monkeypatch):
+    cache = {}
+    monkeypatch.setattr(manifest, "_MANIFEST_CACHE", cache)
+    target = tmp_path / "manifest.json"
+    for generation in range(5):
+        entry = {"file.nc": {"size_bytes": generation}}
+        pending = tmp_path / "new.json"
+        pending.write_text(json.dumps({"files": entry}))
+        pending.replace(target)
+        loaded = manifest._load_entries(target)
+        assert loaded == entry
+        loaded["file.nc"]["size_bytes"] = -1
+        assert manifest._load_entries(target) == entry
+        assert len(cache) == 1
 
 
 async def test_fresh_digest_and_resume_check(tmp_path, monkeypatch):
@@ -259,7 +276,8 @@ async def test_lone_event_and_home_snapshot(tmp_path, monkeypatch):
         )
         data = snapshot(tmp_path, "", 0, 0, summary=True)
         assert data["data"] is None
-        assert snapshot(tmp_path, "", 0, 0, data["revision"], summary=True) == {"unchanged": True}
+        unchanged = snapshot(tmp_path, "", 0, 0, data["revision"], summary=True)
+        assert unchanged["unchanged"] is True and isinstance(unchanged["server_time"], int)
     finally:
         journal.close()
 

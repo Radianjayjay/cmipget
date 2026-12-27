@@ -1,13 +1,62 @@
 import asyncio
+import tempfile
+from pathlib import Path
 
 import httpx
 import pytest
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
 from cmipget import (
     DownloadConfig,
     download_plan,
 )
 from tests.fixtures.plans import DATA, plan
+
+
+async def test_pause_during_rate_limit_checkpoints_received_chunk(tmp_path):
+    from cmipget.transfer.bandwidth import _pacer
+    from cmipget.transfer.http import _stream_to_file
+    from cmipget.transfer.ranges import RangeFile
+
+    waiting = asyncio.Event()
+
+    class PausedPacer:
+        async def consume(self, size):
+            waiting.set()
+            await asyncio.Event().wait()
+
+    payload = DATA[100:411]
+    dest = tmp_path / "0.nc"
+
+    def serve(request):
+        return httpx.Response(
+            206, content=payload, headers={"Content-Range": f"bytes 100-410/{len(DATA)}"}
+        )
+
+    with RangeFile(dest, len(DATA), "a" * 64, 2) as pair:
+        with pair.path.open("r+b") as partial:
+            partial.write(DATA[:100])
+        pair.save(0, 100)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as client:
+            token = _pacer.set(PausedPacer())
+            try:
+                task = asyncio.create_task(_stream_to_file(
+                    client, "https://node.example.org/0.nc", pair.path,
+                    headers={"Range": "bytes=100-410"}, append=False, expected_start=100,
+                    expected_end=410, expected_total=len(DATA), require_206=True,
+                    position=100, min_speed_bps=0, stall_seconds=5, cancel_event=None,
+                    checkpoint=lambda n: pair.save(0, 100 + n),
+                ))
+                await asyncio.wait_for(waiting.wait(), 2)
+            finally:
+                _pacer.reset(token)
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            assert task.cancelled()
+    with RangeFile(dest, len(DATA), "a" * 64, 2) as resumed:
+        assert resumed.offset(0, len(DATA) // 2) == 411
+        assert resumed.path.read_bytes()[:411] == DATA[:411]
 
 
 @pytest.mark.parametrize("suffix", [".part", ".part.0-6143.seg"])
@@ -96,7 +145,15 @@ async def test_keep_segments_on_transient_range_failure(tmp_path):
 
 
 @pytest.mark.parametrize("reply", ["valid", "changed", "ignored", "malformed"])
-async def test_segment_if_range_mismatch(tmp_path, reply):
+@settings(max_examples=12, deadline=None, derandomize=True)
+@example(saved=10)
+@given(saved=st.integers(min_value=1, max_value=len(DATA) // 2 - 1))
+async def test_segment_if_range_mismatch(reply, saved):
+    with tempfile.TemporaryDirectory() as directory:
+        await _check_if_range_mismatch(Path(directory), reply, saved)
+
+
+async def _check_if_range_mismatch(tmp_path, reply, saved):
     from cmipget.transfer.errors import _ChecksumError, _RangeUnsupportedError
     from cmipget.transfer.segmented import _download_segmented
 
@@ -105,16 +162,16 @@ async def test_segment_if_range_mismatch(tmp_path, reply):
     dest = tmp_path / item.filename
     (tmp_path / f"0.nc.part.0-{half - 1}.seg").write_bytes(DATA[:half])
     partial = tmp_path / f"0.nc.part.{half}-{len(DATA) - 1}.seg"
-    partial.write_bytes(DATA[half : half + 10])
+    partial.write_bytes(DATA[half : half + saved])
     cache = {item.urls[0]: '"old"'}
     requests = []
 
     def handler(req):
         requests.append(req.headers.get("If-Range"))
-        assert req.headers["Range"] == f"bytes={half + 10}-{len(DATA) - 1}"
+        assert req.headers["Range"] == f"bytes={half + saved}-{len(DATA) - 1}"
         if req.headers.get("If-Range") or reply == "ignored":
             return httpx.Response(200, content=b"x" * len(DATA))
-        start = half + 10
+        start = half + saved
         payload = DATA[start:] if reply != "changed" else b"x" * (len(DATA) - start)
         cr = f"bytes {start}-{len(DATA) - 1}/{len(DATA)}"
         return httpx.Response(
@@ -138,14 +195,14 @@ async def test_segment_if_range_mismatch(tmp_path, reply):
 
         if reply == "valid":
             part, received, _ = await transfer()
-            assert part.read_bytes() == DATA and received == half - 10
+            assert part.read_bytes() == DATA and received == half - saved
             assert cache[item.urls[0]] == '"new"'
         else:
             with pytest.raises(_ChecksumError if reply == "changed" else _RangeUnsupportedError):
                 await transfer()
             assert not dest.exists() and not (tmp_path / "0.nc.part").exists()
             if reply != "changed":
-                assert partial.read_bytes() == DATA[half : half + 10]
+                assert partial.read_bytes() == DATA[half : half + saved]
                 assert not cache
     assert requests == ['"old"', None]
 
@@ -163,3 +220,26 @@ def test_segment_cleanup_ignores_unrelated_files(tmp_path):
     assert not segment.exists()
     for filename in others:
         assert (tmp_path / filename).read_bytes() == DATA
+
+
+async def test_cancel_event_interrupts_blocked_response_and_flushes_partial(tmp_path):
+    from cmipget.transfer.errors import _CancelledError
+
+    waiting, cancel = asyncio.Event(), asyncio.Event()
+
+    class BlockedBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield DATA[:100]
+            waiting.set()
+            await asyncio.Event().wait()
+
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=BlockedBody()))
+    async with httpx.AsyncClient(transport=transport) as client:
+        task = asyncio.create_task(
+            download_plan(plan(tmp_path), DownloadConfig(), http_client=client, cancel_event=cancel)
+        )
+        await asyncio.wait_for(waiting.wait(), 2)
+        cancel.set()
+        with pytest.raises(_CancelledError):
+            await asyncio.wait_for(task, 1)
+    assert (tmp_path / "0.nc.part").read_bytes() == DATA[:100]

@@ -5,42 +5,82 @@ import io
 import os
 import re
 import shlex
-import tempfile
 from pathlib import Path
 
 from cmipget.core.security import has_control_chars, is_safe_http_url
+from cmipget.core.storage import _atomic_write_bytes
 from cmipget.models import DownloadPlan, ExportFormat
 
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
-_THREDDS_OPENDAP_RE = re.compile(
-    r"^(https?://[^/]+.*?/thredds)/fileServer/(.+\.nc4?(?:\?[^#\s]*)?)$"
+_OPENDAP_RE = re.compile(r"^(https?://[^/]+.*?/thredds)/fileServer/(.+\.nc4?(?:\?[^#\s]*)?)$")
+_WGET_HEADER = (
+    "#!/usr/bin/env bash\nset -euo pipefail\n_verify_sha256() {\n"
+    '  local e="$1" f="$2" a=""\n'
+    "  if command -v sha256sum >/dev/null 2>&1; then a=$(sha256sum -- \"$f\" | awk '{print $1}')\n"
+    "  elif command -v shasum >/dev/null 2>&1; then\n"
+    "    a=$(shasum -a 256 -- \"$f\" | awk '{print $1}')\n"
+    '  else echo "No sha256sum or shasum found" >&2; return 1; fi\n'
+    '  [ "$a" = "$e" ] || { echo "SHA-256 mismatch: $f" >&2; return 1; }\n}\n'
 )
 
 
-def _validate_url(url: str) -> str:
-    if not is_safe_http_url(url, allow_private=True):
-        raise ValueError(f"Unsafe URL in export plan: {url!r}")
-    return url
+def _v(ok: bool, msg: str, val: str) -> str:
+    if not ok:
+        raise ValueError(f"{msg}: {val!r}")
+    return val
 
 
-def _validate_path_text(text: str) -> str:
-    if has_control_chars(text):
-        raise ValueError(f"Unsafe control characters in export path: {text!r}")
-    return text
+def _vurl(u: str) -> str:
+    return _v(is_safe_http_url(u, allow_private=True), "Unsafe URL in export plan", u)
 
 
-def _validate_sha256(sha: str) -> str:
-    if not _SHA256_RE.fullmatch(sha):
-        raise ValueError(f"Invalid SHA-256 digest in export plan: {sha!r}")
-    return sha.lower()
+def _vpath(t: str) -> str:
+    return _v(not has_control_chars(t), "Unsafe control characters in export path", t)
 
 
-def _to_opendap_url(url: str) -> str | None:
-    m = _THREDDS_OPENDAP_RE.match(url)
-    if not m:
-        return None
-    cand = f"{m.group(1)}/dodsC/{m.group(2)}"
-    return _validate_url(cand)
+def _vsha(s: str) -> str:
+    return _v(bool(_SHA256_RE.fullmatch(s)), "Invalid SHA-256 digest in export plan", s).lower()
+
+
+def _wget_block(f) -> str:
+    d = Path(_vpath(f.dest_path))
+    qd, qp, qf, qu = (
+        shlex.quote(x) for x in (str(d.parent), f"{d}.part", str(d), _vurl(f.urls[0]))
+    )
+    if f.sha256:
+        s = _vsha(f.sha256)
+        return (
+            f"mkdir -p -- {qd}\n"
+            f"if [ -f {qf} ] && [ ! -L {qf} ] && _verify_sha256 {s} {qf} 2>/dev/null; then :; "
+            f"else\n"
+            f"[ ! -L {qp} ] && {{ [ ! -e {qp} ] || [ -f {qp} ]; }} || "
+            f'{{ echo "Unsafe partial file" >&2; exit 1; }}\nwget -c -O {qp} -- {qu}\n'
+            f"_verify_sha256 {s} {qp} || {{ wget -O {qp} -- {qu} && _verify_sha256 {s} {qp}; }}\n"
+            f"mv -f -- {qp} {qf}\nfi"
+        )
+    sz = (
+        ""
+        if f.size_bytes is None
+        else (
+            f'[ "$(wc -c < "$tmp")" -eq {f.size_bytes} ] || '
+            '{ echo "Size mismatch" >&2; exit 1; }\n'
+        )
+    )
+    return (
+        f"mkdir -p -- {qd}\ntmp=$(mktemp {qp}.XXXXXXXX)\ntrap 'rm -f -- \"$tmp\"' EXIT\n"
+        f'wget -O "$tmp" -- {qu}\n{sz}mv -f -- "$tmp" {qf}\ntrap - EXIT'
+    )
+
+
+def _csv_body(pending) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["url", "sha256", "size_bytes", "dest_path"])
+    for f in pending:
+        if (dt := _vpath(f.dest_path)).lstrip().startswith(("=", "+", "-", "@")):
+            raise ValueError("Unsafe spreadsheet path")
+        w.writerow([_vurl(f.urls[0]), _vsha(f.sha256) if f.sha256 else "", f.size_bytes, dt])
+    return buf.getvalue()
 
 
 def export_plan(
@@ -49,183 +89,94 @@ def export_plan(
     output_path: str | Path | None = None,
     *,
     batch_size: int | None = None,
+    overwrite: bool = True,
 ) -> str:
-    """Render a plan, returning generated paths for numbered batches."""
     plan.check_coverage()
     pending = [f for f in plan.files if f.status == "download" and f.urls]
-
     if fmt in ("csv", "idm") and any(f.status == "download" and not f.urls for f in plan.files):
         raise ValueError("CSV and IDM require a URL for every pending file")
-    if fmt == "idm" and batch_size is None and (output_path or len(pending) > 100):
+    if fmt == "idm" and batch_size is None and output_path:
         batch_size = 100
     if batch_size is not None:
-        if not output_path or batch_size < 1 or fmt not in ("csv", "idm", "urls", "aria2c", "wget"):
-            raise ValueError(
-                "Batch export requires a positive batch size, a file format and --out-file"
-            )
-        if fmt == "idm" and batch_size > 100:
-            raise ValueError("IDM batch size must not exceed 100")
-        base = Path(output_path).expanduser()
-        batches = {}
+        if (
+            not output_path
+            or batch_size < 1
+            or fmt not in ("csv", "idm", "urls", "aria2c", "wget")
+            or (fmt == "idm" and batch_size > 100)
+        ):
+            raise ValueError("Invalid batch export options (check batch_size, format, --out-file)")
+        base, batches = Path(output_path).expanduser(), {}
         for i in range(0, len(pending), batch_size):
             part = plan.model_copy(update={"files": pending[i : i + batch_size]})
             out = base.with_name(f"{base.stem}-{i // batch_size + 1:03d}{base.suffix}")
             batches[out] = export_plan(part, "urls" if fmt == "idm" else fmt)
             if fmt == "idm":
                 batches[out.with_name(out.name + ".csv")] = export_plan(part, "csv")
-        if any(path.exists() or path.is_symlink() for path in batches):
+        if any(p.exists() or p.is_symlink() for p in batches):
             raise ValueError("Batch output already exists")
         base.parent.mkdir(parents=True, exist_ok=True)
+        mode = 0o700 if fmt == "wget" else 0o600
         for path, data in batches.items():
-            # Batch files may contain signed URLs. Match the private single-file modes.
-            fd = os.open(
-                path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o700 if fmt == "wget" else 0o600
-            )
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode)
             with os.fdopen(fd, "w", encoding="utf8", newline="") as fh:
                 fh.write(data)
         return "\n".join(map(str, batches))
     if fmt == "csv":
-        buf = io.StringIO()
-        writer = csv.writer(buf, lineterminator="\n")
-        writer.writerow(["url", "sha256", "size_bytes", "dest_path"])
-        for f in pending:
-            dest_text = _validate_path_text(f.dest_path)
-            if dest_text.lstrip().startswith(("=", "+", "-", "@")):
-                raise ValueError("Unsafe spreadsheet path")
-            writer.writerow(
-                [
-                    _validate_url(f.urls[0]),
-                    _validate_sha256(f.sha256) if f.sha256 else "",
-                    f.size_bytes,
-                    dest_text,
-                ]
-            )
-        content = buf.getvalue()
-    elif fmt in ("urls", "idm"):
-        content = "\n".join(_validate_url(f.urls[0]) for f in pending)
+        content = _csv_body(pending)
+    elif fmt in ("urls", "idm", "globus"):
+        src = plan.globus_urls if fmt == "globus" else [f.urls[0] for f in pending]
+        content = "\n".join(map(_vurl, src))
     elif fmt == "opendap":
-        dods_urls: list[str] = []
-        seen: set[str] = set()
-        for f in pending:
-            for u in f.urls:
-                d = _to_opendap_url(u)
-                if d and d not in seen:
-                    seen.add(d)
-                    dods_urls.append(d)
-                    break
-        content = "\n".join(dods_urls)
-    elif fmt == "kerchunk":
-        kurls: list[str] = []
-        seen_k: set[str] = set()
-        for u in plan.kerchunk_urls:
-            vu = _validate_url(u)
-            if vu not in seen_k:
-                seen_k.add(vu)
-                kurls.append(vu)
-        content = "\n".join(kurls)
-    elif fmt == "aria2c":
-        lines: list[str] = []
-        for f in pending:
-            dest = Path(f.dest_path)
-            urls = [_validate_url(u) for u in f.urls]
-            parent = _validate_path_text(str(dest.parent))
-            name = _validate_path_text(dest.name)
-            lines.append("\t".join(urls))
-            lines.append(f"  dir={parent}")
-            lines.append(f"  out={name}")
-            if f.sha256:
-                lines.append(f"  checksum=sha-256={_validate_sha256(f.sha256)}")
-        content = "\n".join(lines)
-    elif fmt == "wget":
-        lines = [
-            "#!/usr/bin/env bash",
-            "set -euo pipefail",
-            "",
-            "_verify_sha256() {",
-            '  local expected="$1" file="$2" actual=""',
-            "  if command -v sha256sum >/dev/null 2>&1; then",
-            "    actual=$(sha256sum -- \"$file\" | awk '{print $1}')",
-            "  elif command -v shasum >/dev/null 2>&1; then",
-            "    actual=$(shasum -a 256 -- \"$file\" | awk '{print $1}')",
-            "  else",
-            '    echo "No sha256sum or shasum found" >&2; return 1',
-            "  fi",
-            '  [ "$actual" = "$expected" ] || { echo "SHA-256 mismatch: $file" >&2; return 1; }',
-            "}",
-            "",
-        ]
-        for f in pending:
-            dest = Path(f.dest_path)
-            _validate_path_text(str(dest))
-            q_dir = shlex.quote(str(dest.parent))
-            q_dest = shlex.quote(str(dest))
-            q_part = shlex.quote(f"{dest}.part")
-            q_url = shlex.quote(_validate_url(f.urls[0]))
-            lines.append(f"mkdir -p -- {q_dir}")
-            # An unverified prefix may belong to a different version, even at the same size.
-            if f.sha256:
-                sha = _validate_sha256(f.sha256)
-                lines.extend(
-                    [
-                        f"if [ -L {q_part} ] || {{ [ -e {q_part} ] && [ ! -f {q_part} ]; }}; then",
-                        '  echo "Unsafe partial file" >&2; exit 1',
-                        "fi",
-                        f"wget -c -O {q_part} -- {q_url}",
-                        f"if ! _verify_sha256 {sha} {q_part}; then",
-                        f"  wget -O {q_part} -- {q_url}",
-                        f"  _verify_sha256 {sha} {q_part}",
-                        "fi",
-                        f"mv -f -- {q_part} {q_dest}",
-                    ]
+        content = "\n".join(
+            dict.fromkeys(
+                d
+                for f in pending
+                if (
+                    d := next(
+                        (
+                            _vurl(f"{m[1]}/dodsC/{m[2]}")
+                            for u in f.urls
+                            if (m := _OPENDAP_RE.match(u))
+                        ),
+                        None,
+                    )
                 )
-                continue
-            lines.extend(
-                [
-                    f"tmp=$(mktemp -- {q_part}.XXXXXXXX)",
-                    """trap 'rm -f -- "$tmp"' EXIT""",
-                    f'wget -O "$tmp" -- {q_url}',
-                ]
             )
-            if f.size_bytes is not None:
-                lines.append(
-                    f'[ "$(wc -c < "$tmp")" -eq {f.size_bytes} ] || '
-                    '{ echo "Size mismatch" >&2; exit 1; }'
-                )
-            lines.extend([f'mv -f -- "$tmp" {q_dest}', "trap - EXIT"])
-        content = "\n".join(lines)
-    elif fmt == "globus":
-        content = "\n".join(_validate_url(u) for u in plan.globus_urls)
+        )
+    elif fmt == "kerchunk":
+        content = "\n".join(dict.fromkeys(map(_vurl, plan.kerchunk_urls)))
+    elif fmt == "aria2c":
+        content = "\n".join(
+            ln
+            for f in pending
+            for d in [Path(f.dest_path)]
+            for ln in (
+                "\t".join(map(_vurl, f.urls)),
+                f"  dir={_vpath(str(d.parent))}",
+                f"  out={_vpath(d.name)}",
+                *([f"  checksum=sha-256={_vsha(f.sha256)}"] if f.sha256 else ()),
+            )
+        )
+    elif fmt == "wget":
+        content = "\n".join([_WGET_HEADER, *(_wget_block(f) for f in pending)])
     else:
         raise ValueError(f"Unsupported export format: {fmt}")
-
-    if content and not content.endswith("\n"):
-        content += "\n"
-
+    content = content + ("\n" if content and not content.endswith("\n") else "")
     if output_path is not None:
-        raw_out = Path(output_path).expanduser()
-        if raw_out.is_symlink():
-            raise ValueError(f"Refusing to write export over symlink: {raw_out}")
-        out = raw_out.resolve()
-        out.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                dir=out.parent,
-                prefix=f".{out.name}.",
-                suffix=".tmp",
-                delete=False,
-                mode="w",
-                encoding="utf-8",
-            ) as fh:
-                tmp_path = Path(fh.name)
-                fh.write(content)
-            if fmt == "wget":
-                mode = tmp_path.stat().st_mode
-                os.chmod(tmp_path, mode | ((mode & 0o444) >> 2) | 0o100)
-            os.replace(tmp_path, out)
-            tmp_path = None
-        finally:
-            if tmp_path is not None:
-                tmp_path.unlink(missing_ok=True)
-
+        dest = Path(output_path).expanduser()
+        raw_bytes = content.encode("utf-8")
+        if overwrite:
+            _atomic_write_bytes(dest, raw_bytes, executable=(fmt == "wget"))
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            mode = 0o700 if fmt == "wget" else 0o600
+            try:
+                fd = os.open(dest, flags, mode)
+            except FileExistsError as exc:
+                raise ValueError(
+                    f"Output file already exists: {dest} (pass overwrite=True to replace)"
+                ) from exc
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(raw_bytes)
     return content

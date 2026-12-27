@@ -8,170 +8,142 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
     <style>#status { display: none; }
 :root {
-  --ink: #0f2338;
-  --ink-2: #243b53;
-  --muted: #526b82;
-  --blue: #0a66d2;
-  --blue-hover: #0752ae;
-  --blue-soft: #eaf3fe;
-  --blue-border: #c5dcf8;
-  --cyan: #18b6d4;
-  --pale: #f2f7fc;
-  --surface: #ffffff;
-  --surface-subtle: #f6fafe;
-  --line: #e2ecf6;
-  --line-strong: #cdddeb;
-  --ok: #087a60;
-  --ok-bg: #e6f7f2;
-  --ok-border: #bce9dc;
-  --warn: #94580c;
-  --warn-bg: #fff5e1;
-  --warn-border: #f3dab0;
-  --danger: #b82a20;
-  --danger-bg: #fff2f1;
-  --danger-border: #f5cfcc;
-  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-  --shadow-sm: 0 1px 2px rgba(15, 35, 56, 0.04), 0 4px 12px -4px rgba(15, 35, 56, 0.06);
-  --edge:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1px 2px rgba(15, 35, 56, 0.04),
-    0 12px 32px -18px rgba(13, 62, 114, 0.18);
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --blue: #2563eb;
+  --blue-hover: #1d4ed8;
+  --sky: #38bdf8;
+  --blue-grad: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%);
+  --blue-grad-hover: linear-gradient(135deg, #1e40af 0%, #0369a1 100%);
+  --blue-soft: rgba(37, 99, 235, 0.09);
+  --blue-soft-hover: rgba(37, 99, 235, 0.15);
+  --blue-border: rgba(37, 99, 235, 0.22);
+  --bg: #eef3f9;
+  --bg-soft: #f3f6fb;
+  --glass: rgba(255, 255, 255, 0.78);
+  --glass-strong: rgba(255, 255, 255, 0.88);
+  --glass-subtle: rgba(248, 250, 252, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.92);
+  --line: rgba(148, 163, 184, 0.20);
+  --line-strong: rgba(148, 163, 184, 0.34);
+  --ok: #047857;
+  --ok-dot: #10b981;
+  --ok-bg: rgba(16, 185, 129, 0.12);
+  --ok-border: rgba(16, 185, 129, 0.28);
+  --warn: #b45309;
+  --warn-bg: rgba(245, 158, 11, 0.12);
+  --warn-border: rgba(245, 158, 11, 0.28);
+  --danger: #b91c1c;
+  --danger-bg: rgba(239, 68, 68, 0.09);
+  --danger-border: rgba(239, 68, 68, 0.24);
+  --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --blur: blur(18px) saturate(165%);
+  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --edge: 0 8px 28px rgba(15, 23, 42, 0.055), 0 1px 2px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   --job-cols: minmax(0, 1fr) 124px 200px 232px;
 }
 
-* {
-  box-sizing: border-box;
-}
+/* Base & ambient Liquid Glass backdrop */
+* { box-sizing: border-box; }
+[hidden], #pending:empty, #notice:empty, #followup:empty, #tabs:empty, #jobHeading #controls:empty { display: none !important; }
 body {
   margin: 0;
-  background: var(--pale);
+  min-height: 100vh;
+  background:
+    radial-gradient(64% 48% at 10% 0%, rgba(96, 165, 250, 0.16), transparent 62%),
+    radial-gradient(56% 44% at 92% 4%, rgba(167, 139, 250, 0.13), transparent 60%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-soft) 52%, #eef3f9 100%);
+  background-attachment: fixed;
   color: var(--ink);
-  font:
-    15px/1.55 -apple-system,
-    BlinkMacSystemFont,
-    "SF Pro Display",
-    "SF Pro Text",
-    "PingFang SC",
-    "Hiragino Sans GB",
-    "Noto Sans SC",
-    "Helvetica Neue",
-    Arial,
-    sans-serif;
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
-}
-[hidden] {
-  display: none !important;
 }
 .sea {
   position: absolute;
   z-index: -1;
   inset: 0 0 auto;
-  height: 410px;
+  height: 400px;
   overflow: hidden;
-  background: linear-gradient(108deg, #dcf8fc, #e4f3ff 46%, #cadbff);
+  pointer-events: none;
 }
-.sea svg {
-  width: 100%;
-  height: 100%;
-  opacity: 0.92;
-}
+.sea svg { width: 100%; height: 100%; opacity: 0.95; }
 .sea:after {
   content: "";
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(transparent 58%, var(--pale)),
-    linear-gradient(100deg, rgba(242, 250, 255, 0.95) 4%, rgba(242, 248, 255, 0.88) 32%, transparent 74%);
+  background: linear-gradient(180deg, transparent 58%, var(--bg-soft) 100%);
 }
-header,
-.line,
-nav,
-.brand,
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+
+header, .line, nav, .brand, .eyebrow { display: flex; align-items: center; gap: 10px; }
 header {
   position: sticky;
-  top: 12px;
-  z-index: 5;
-  margin: 12px auto 0;
-  width: min(1180px, 100% - 40px);
-  min-height: 56px;
-  justify-content: space-between;
+  top: 14px;
+  z-index: 10;
+  margin: 14px auto 0;
   padding: 8px 14px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  border-radius: 18px;
-  box-shadow:
-    0 1px 2px rgba(15, 35, 56, 0.04),
-    0 10px 28px -14px rgba(10, 74, 148, 0.22);
-  backdrop-filter: blur(22px) saturate(160%);
+  width: min(1180px, 100% - 40px);
+  min-height: 58px;
+  justify-content: space-between;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  box-shadow: var(--edge);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .brand {
-  font-size: 18px;
+  font-size: 17.5px;
   font-weight: 700;
   letter-spacing: -0.03em;
   color: var(--ink);
-  gap: 9px;
+  gap: 10px;
 }
-.brand svg,
 .brand img {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 9px;
   display: block;
-  filter: drop-shadow(0 2px 4px rgba(5, 22, 56, 0.22));
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.14));
 }
 main {
   width: min(1180px, 100% - 48px);
   margin: 0 auto;
-  padding: 28px 0 72px;
+  padding: 28px 0 76px;
 }
 
-button,
-select,
-input {
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  max-width: 100%;
-}
+/* Controls & navigation */
+button, select, input { font: inherit; color: inherit; cursor: pointer; max-width: 100%; }
 button {
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 8px 14px;
   background: var(--blue-soft);
-  color: #0655b3;
+  color: var(--blue-hover);
   font-size: 13.5px;
-  font-weight: 550;
+  font-weight: 600;
   line-height: 1.25;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
 }
-button:hover,
-button.active {
-  background: #d8eafe;
+button:hover, button.active {
+  background: var(--blue-soft-hover);
   color: var(--blue-hover);
 }
 button.primary {
   padding: 9px 18px;
-  background: var(--blue);
-  border-color: var(--blue);
-  color: #fff;
-  box-shadow: 0 3px 12px rgba(10, 102, 210, 0.22);
+  background: var(--blue-grad);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  box-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   font-size: 14px;
   font-weight: 600;
 }
 button.primary:hover {
-  background: var(--blue-hover);
-  border-color: var(--blue-hover);
-  color: #fff;
+  background: var(--blue-grad-hover);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  box-shadow: 0 8px 22px -6px rgba(37, 99, 235, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 button.warn {
   background: var(--danger-bg);
@@ -179,243 +151,188 @@ button.warn {
   color: var(--danger);
 }
 button.warn:hover {
-  background: #ffe4e1;
-  border-color: #eeb5b0;
-  color: #961e16;
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.36);
+  color: #991b1b;
 }
-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-:focus-visible {
-  outline: 2.5px solid #2b83e6;
-  outline-offset: 2px;
-}
-#menu {
-  gap: 3px;
-  flex-wrap: nowrap;
-}
-#menu button,
-#language {
+button:disabled { opacity: 0.42; cursor: not-allowed; box-shadow: none; }
+:focus-visible { outline: 2.5px solid rgba(37, 99, 235, 0.65); outline-offset: 2px; }
+
+#menu { gap: 4px; flex-wrap: nowrap; }
+#menu button, #language {
   font-size: 13.5px;
-  padding: 7px 13px;
+  padding: 7px 14px;
   white-space: nowrap;
-  border-radius: 10px;
+  border-radius: 999px;
 }
 #menu button {
   color: var(--muted);
   background: transparent;
-  font-weight: 500;
+  font-weight: 550;
 }
 #menu button:hover {
   color: var(--blue);
-  background: rgba(10, 102, 210, 0.07);
+  background: rgba(37, 99, 235, 0.07);
 }
 #menu button.active {
   color: var(--blue);
-  background: var(--blue-soft);
-  border-color: rgba(10, 102, 210, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(37, 99, 235, 0.18);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   font-weight: 650;
 }
 #language {
   color: var(--ink-2);
-  background: var(--surface-subtle);
+  background: rgba(255, 255, 255, 0.72);
   border-color: var(--line-strong);
-  font-weight: 550;
+  font-weight: 600;
 }
-#language:hover {
-  background: var(--blue-soft);
+#language:hover, #bulk button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.95);
   border-color: var(--blue-border);
   color: var(--blue);
 }
+
+/* Typography & Bento Glass Surfaces */
 .eyebrow {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: var(--shadow-sm);
-  border: 1px solid rgba(196, 219, 240, 0.72);
-  padding: 4px 12px;
+  padding: 5px 13px;
   border-radius: 999px;
-  font: 12px/1.5 var(--mono);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  font: 12px/1.45 var(--mono);
   color: var(--muted);
 }
-#status {
-  color: var(--blue);
-  overflow-wrap: anywhere;
-}
-.product-name {
-  font-size: inherit;
-}
-.line {
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-#heading {
-  margin: 14px 0 22px;
-}
-h1,
-h2 {
-  margin: 0;
-  line-height: 1.18;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-}
-h1 {
-  font-size: clamp(28px, 3.4vw, 36px);
-  font-weight: 700;
-}
-h2 {
-  font-size: 19px;
-  font-weight: 650;
-  margin-bottom: 16px;
-}
-.line h2 {
-  margin: 0;
-}
-.panel > .line {
-  margin-bottom: 16px;
-}
-p,
-.path,
-small,
-#detail,
-.muted {
-  overflow-wrap: anywhere;
-  color: var(--muted);
-}
-p {
-  margin: 12px 0;
-}
-.metrics,
-.fields {
+#status, #metrics button:hover::before, summary { color: var(--blue); }
+.product-name { font-size: inherit; font-weight: 600; color: var(--ink-2); }
+.line { justify-content: space-between; flex-wrap: wrap; }
+#heading { margin: 16px 0 24px; }
+h1, h2 { margin: 0; line-height: 1.18; letter-spacing: -0.028em; color: var(--ink); }
+h1 { font-size: clamp(28px, 3.4vw, 36px); font-weight: 700; }
+h2 { font-size: 18.5px; font-weight: 650; margin-bottom: 16px; }
+.line h2, .empty h2, #queue nav, #jobHeading nav { margin: 0; }
+.panel > .line, #jobHeading { margin-bottom: 18px; }
+h2, p, .path, small, #detail, #status, #pending, #notice, #current, #destination, #location, #problem, .reason, article b { overflow-wrap: anywhere; }
+p, .path, small, #detail, #destination, #current { color: var(--muted); }
+p { margin: 12px 0; }
+nav { flex-wrap: wrap; }
+main nav { margin: 16px 0; }
+canvas { display: block; width: 100%; height: 170px; margin-top: 14px; }
+#detail, .path, #destination, #current { font: 13px/1.6 var(--mono); }
+
+.metrics, .fields {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
-article,
-.panel {
+.panel, article, #metrics button {
   min-width: 0;
-  border: 1px solid rgba(194, 217, 238, 0.75);
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--edge);
-  border-radius: 20px;
-  background: var(--surface);
-  padding: 24px 26px;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
-article {
-  background: rgba(255, 255, 255, 0.92);
+.panel {
+  border-radius: 20px;
+  padding: 24px 26px;
+  margin-top: 18px;
+}
+article, #metrics button {
   border-radius: 16px;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 500;
-  padding: 16px 20px;
-  backdrop-filter: blur(14px);
+  font-weight: 550;
+  padding: 18px 20px;
 }
-article b {
+#metrics button { text-align: left; }
+#metrics button:hover {
+  background: var(--glass-strong);
+  border-color: rgba(37, 99, 235, 0.30);
+  box-shadow: 0 12px 30px -12px rgba(37, 99, 235, 0.18), inset 0 1px 0 #ffffff;
+  transform: translateY(-1px);
+}
+#metrics button::before {
+  content: "↗";
+  float: right;
+  font-size: 14px;
+  color: #94a3b8;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+#metrics button:hover::before { transform: translate(1px, -1px); }
+article b, #metrics b {
   display: block;
   font-size: 27px;
   font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.03em;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
   color: var(--ink);
-  margin-top: 8px;
-  overflow-wrap: anywhere;
+  margin-top: 10px;
 }
-article:last-child b {
-  color: var(--blue);
+article:last-child b, #metrics article b, #percent {
+  background: var(--blue-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
-.panel {
-  margin-top: 18px;
-}
-.scroll {
-  overflow: auto;
-  max-height: 57vh;
-  scrollbar-color: #bbd3e8 transparent;
-}
-table {
-  width: 100%;
-  text-align: left;
-  border-spacing: 0;
-  white-space: nowrap;
-  font-size: 13.5px;
-}
-td,
-th {
-  padding: 12px 14px;
-  max-width: 440px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+
+/* Tables, badges & progress */
+.scroll { overflow: auto; max-height: 57vh; scrollbar-color: #cbd5e1 transparent; }
+table { width: 100%; text-align: left; border-spacing: 0; white-space: nowrap; font-size: 13.5px; }
+td, th { padding: 12px 14px; max-width: 440px; overflow: hidden; text-overflow: ellipsis; }
 th {
   position: sticky;
   top: 0;
   z-index: 1;
   color: var(--muted);
-  background: var(--surface-subtle);
+  background: rgba(241, 245, 249, 0.90);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 600;
-  padding-block: 10px;
+  padding-block: 11px;
 }
-th:first-child {
-  border-radius: 10px 0 0 10px;
-}
-th:last-child {
-  border-radius: 0 10px 10px 0;
-}
-tbody tr + tr td {
-  border-top: 1px solid var(--line);
-}
-tbody tr:hover {
-  background: #f7fbff;
-}
-td button + button {
-  margin-left: 6px;
-}
+th:first-child { border-radius: 12px 0 0 12px; }
+th:last-child { border-radius: 0 12px 12px 0; }
+tbody tr + tr td { border-top: 1px solid var(--line); }
+tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
+
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border-radius: 999px;
-  color: #0757b8;
+  padding: 4px 11px;
+  white-space: nowrap;
+  color: var(--blue-hover);
   background: var(--blue-soft);
   border: 1px solid var(--blue-border);
   font-weight: 600;
   font-size: 12px;
   line-height: 1.3;
-  padding: 4px 10px;
-  white-space: nowrap;
 }
 .badge:before {
   content: "";
-  width: 6px;
-  height: 6px;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
   background: currentColor;
   flex: none;
 }
-.completed {
-  background: var(--ok-bg);
-  border-color: var(--ok-border);
-  color: var(--ok);
-}
-.paused,
-.queued {
-  color: var(--warn);
-  background: var(--warn-bg);
-  border-color: var(--warn-border);
-}
-.failed,
-.completed_with_errors,
-.cancelled {
-  background: var(--danger-bg);
-  border-color: var(--danger-border);
-  color: var(--danger);
-}
+.completed { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
+.completed:before { background: var(--ok-dot); }
+.paused, .queued { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+.failed, .completed_with_errors, .cancelled { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+
 progress {
+  --bar: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
   width: clamp(92px, 11vw, 170px);
-  height: 6px;
+  height: 7px;
   appearance: none;
   accent-color: var(--blue);
   border: 0;
@@ -423,553 +340,175 @@ progress {
   overflow: hidden;
   border-radius: 999px;
 }
-progress,
-progress::-webkit-progress-bar {
-  background: #e2edf7;
-  border-radius: 999px;
-}
-progress::-webkit-progress-value {
-  background: linear-gradient(90deg, var(--cyan), var(--blue));
-  border-radius: 999px;
-}
-progress::-moz-progress-bar {
-  background: linear-gradient(90deg, var(--cyan), var(--blue));
-  border-radius: 999px;
-}
-progress.is-completed::-webkit-progress-value {
-  background: linear-gradient(90deg, #17b890, #088265);
-}
-progress.is-completed::-moz-progress-bar {
-  background: #088265;
-}
-progress.is-paused::-webkit-progress-value,
-progress.is-queued::-webkit-progress-value {
-  background: #d88c1e;
-}
-progress.is-paused::-moz-progress-bar,
-progress.is-queued::-moz-progress-bar {
-  background: #d88c1e;
-}
-progress.is-failed::-webkit-progress-value,
-progress.is-cancelled::-webkit-progress-value,
-progress.is-completed_with_errors::-webkit-progress-value {
-  background: #dc4c42;
-}
-progress.is-failed::-moz-progress-bar,
-progress.is-cancelled::-moz-progress-bar,
-progress.is-completed_with_errors::-moz-progress-bar {
-  background: #dc4c42;
-}
-.fields {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
-}
-label {
-  font-size: 13.5px;
-  font-weight: 550;
-  color: var(--ink-2);
-}
-select,
-input:not([type="checkbox"]) {
-  border: 1px solid #c9dbea;
-  border-radius: 10px;
-  background: #f9fcff;
+progress, progress::-webkit-progress-bar { background: rgba(148, 163, 184, 0.22); border-radius: 999px; }
+progress::-webkit-progress-value { background: var(--bar); border-radius: 999px; }
+progress::-moz-progress-bar { background: var(--bar); border-radius: 999px; }
+progress.is-completed { --bar: linear-gradient(90deg, #059669 0%, #10b981 100%); }
+progress.is-paused, progress.is-queued { --bar: linear-gradient(90deg, #d97706 0%, #f59e0b 100%); }
+progress.is-failed, progress.is-cancelled, progress.is-completed_with_errors { --bar: linear-gradient(90deg, #dc2626 0%, #f87171 100%); }
+
+/* Forms & validation states */
+.fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+label { font-size: 13.5px; font-weight: 550; color: var(--ink-2); }
+select, input:not([type="checkbox"]) {
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.84);
   color: var(--ink);
   padding: 9px 12px;
   font-weight: 400;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    background 0.15s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
-select:focus,
-input:not([type="checkbox"]):focus {
+select:focus, input:not([type="checkbox"]):focus {
   border-color: var(--blue);
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(10, 102, 210, 0.14);
+  background: #ffffff;
+  box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.15);
   outline: none;
 }
-.fields select,
-input:not([type="checkbox"]) {
-  width: 100%;
-  display: block;
-  margin-top: 7px;
-}
-input:not([type="checkbox"]) {
-  cursor: text;
-}
-input[type="checkbox"] {
-  accent-color: var(--blue);
-  width: 16px;
-  height: 16px;
-  vertical-align: middle;
-}
-td select {
-  font-size: 13px;
-  padding: 5px 9px;
-  border-radius: 10px;
-}
-td select:disabled {
-  background: none;
-  border-color: transparent;
-  appearance: none;
-  color: var(--muted);
-  cursor: default;
-}
-#dataset {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-nav {
-  flex-wrap: wrap;
-}
-main nav {
-  margin: 16px 0;
-}
-canvas {
-  display: block;
-  width: 100%;
-  height: 164px;
-  margin-top: 14px;
-}
-#detail,
-.path {
-  font: 13px/1.6 var(--mono);
-}
-#pending,
-#notice {
-  overflow-wrap: anywhere;
-  font-size: 13.5px;
-  font-weight: 550;
-}
-#pending:empty,
-#notice:empty {
-  display: none;
-}
-#pending:not(:empty) {
-  color: var(--blue);
-  background: var(--blue-soft);
-  border: 1px solid var(--blue-border);
-  border-radius: 12px;
-  padding: 10px 14px;
-  margin-bottom: 14px;
-}
-#notice:not(:empty) {
-  color: var(--danger);
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-radius: 12px;
-  padding: 10px 14px;
-  margin-bottom: 14px;
-}
-.muted {
-  text-align: center;
-  padding: 32px;
-}
+.fields select, input:not([type="checkbox"]) { width: 100%; display: block; margin-top: 7px; }
+input:not([type="checkbox"]) { cursor: text; }
+input[type="checkbox"] { accent-color: var(--blue); width: 16px; height: 16px; vertical-align: middle; }
+#dataset { overflow: hidden; text-overflow: ellipsis; }
+.field-summary { font-size: 13px; color: var(--muted); margin: -4px 0 16px; font-weight: 550; }
+.field-summary.invalid { color: var(--danger); }
 
-@media (max-width: 1080px) {
-  header {
-    flex-wrap: wrap;
-    border-radius: 16px;
-    gap: 8px;
-    width: calc(100% - 32px);
-  }
-  #menu {
-    order: 3;
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 4px;
-  }
-  #menu button {
-    padding: 7px 4px;
-    font-size: 13px;
-    text-align: center;
-  }
-  main {
-    width: calc(100% - 32px);
-    padding-top: 22px;
-  }
-  article {
-    padding: 15px 16px;
-  }
-  article b {
-    font-size: 23px;
-  }
-}
-@media (max-width: 820px) {
-  .metrics,
-  .fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .sea {
-    height: 460px;
-  }
-  .panel {
-    padding: 20px;
-  }
-}
-@media (max-width: 690px) {
-  #menu {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 580px) {
-  header {
-    position: relative;
-    top: 0;
-    margin-top: 8px;
-    padding: 10px;
-    width: calc(100% - 20px);
-  }
-  #menu button {
-    white-space: normal;
-    padding: 7px 4px;
-    font-size: 12px;
-  }
-  main {
-    width: calc(100% - 24px);
-    padding-top: 18px;
-  }
-  #heading {
-    margin: 12px 0 18px;
-  }
-  h1 {
-    font-size: 26px;
-  }
-  h2 {
-    font-size: 17px;
-  }
-  .metrics {
-    gap: 10px;
-  }
-  .fields {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  article,
-  .panel {
-    padding: 14px;
-    border-radius: 16px;
-  }
-  .panel {
-    margin-top: 14px;
-  }
-  article b {
-    font-size: 21px;
-  }
-  td,
-  th {
-    padding: 10px;
-  }
-  button.primary {
-    padding: 9px 14px;
-    font-size: 13.5px;
-  }
-}
-
-.field-summary {
-  font-size: 13px;
-  color: var(--muted);
-  margin: -4px 0 16px;
-  font-weight: 550;
-}
-.field-summary.invalid {
-  color: var(--danger);
-}
 .field {
   min-width: 0;
-  border-radius: 14px;
-  padding: 12px 14px;
+  border-radius: 16px;
+  padding: 13px 15px;
   border: 1px solid var(--line-strong);
-  border-left: 3px solid #b5c9dc;
-  background: var(--surface-subtle);
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+  border-left: 3px solid #cbd5e1;
+  background: var(--glass-subtle);
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
-.field > span {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-  color: var(--ink);
-  font-size: 13.5px;
-}
-.field em,
-.field-state {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-weight: 600;
-  font-size: 11.5px;
-  line-height: 1.45;
-  font-style: normal;
-}
-.field em {
-  color: #0655b3;
-  background: var(--blue-soft);
-}
-.field-state {
-  margin-left: auto;
-  background: #e9f0f7;
-  color: #53687e;
-}
-input[type="checkbox"] ~ .field-state {
-  margin-left: 8px;
-}
-.field[data-state="empty"] input {
-  border: 1px dashed #b2c5d6;
-  background: #f3f8fc;
-}
-.field[data-state="filled"] {
-  border-color: #c5e6d8;
-  border-left-color: #20a974;
-  background: #fff;
-}
-.field[data-state="filled"] :is(input, select) {
-  border-color: #b7d7c9;
-  background: #fff;
-}
-.field[data-state="filled"] .field-state,
-.field-state[data-state="filled"] {
-  color: var(--ok);
-  background: var(--ok-bg);
-}
-.field[data-state="error"] {
-  border-color: #f6c4c0;
-  border-left-color: #df3f36;
-  background: #fff6f5;
-}
-.field[data-state="error"] .field-state {
-  color: var(--danger);
-  background: #ffe2df;
-}
-.field[data-state="error"] input {
-  border-color: #e68680;
-  background: #fff;
-}
+.field > span { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--ink); font-size: 13.5px; }
+.field em, .field-state { display: inline-block; border-radius: 999px; padding: 2px 9px; font: 600 11.5px/1.45 inherit; font-style: normal; }
+.field em { color: var(--blue-hover); background: var(--blue-soft); }
+.field-state { margin-left: auto; background: rgba(148, 163, 184, 0.16); color: var(--muted); }
+input[type="checkbox"] ~ .field-state { margin-left: 8px; }
+.field[data-state="empty"] input { border: 1px dashed rgba(148, 163, 184, 0.55); background: rgba(248, 250, 252, 0.72); }
+.field[data-state="filled"] { border-color: var(--ok-border); border-left-color: var(--ok-dot); background: rgba(255, 255, 255, 0.88); }
+.field[data-state="filled"] :is(input, select) { border-color: rgba(16, 185, 129, 0.34); background: #ffffff; }
+.field[data-state="filled"] .field-state, .field-state[data-state="filled"] { color: var(--ok); background: var(--ok-bg); }
+.field[data-state="error"] { border-color: var(--danger-border); border-left-color: #ef4444; background: rgba(254, 242, 242, 0.85); }
+.field[data-state="error"] .field-state { color: var(--danger); background: rgba(239, 68, 68, 0.16); }
+.field[data-state="error"] input { border-color: rgba(239, 68, 68, 0.55); background: #ffffff; }
 
-h2,
-#current,
-#destination,
-#location,
-#problem,
-.reason {
-  overflow-wrap: anywhere;
+/* Banners & workspace views */
+#pending, #notice { font-size: 13.5px; font-weight: 550; }
+#pending:not(:empty), #notice:not(:empty) {
+  border-radius: 14px;
+  padding: 11px 15px;
+  margin-bottom: 14px;
+  border: 1px solid;
+  backdrop-filter: blur(12px);
 }
-#steps,
-#tools {
+#pending:not(:empty) { color: var(--blue-hover); background: var(--blue-soft); border-color: var(--blue-border); }
+#notice:not(:empty) { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+
+#steps, #tools {
   display: inline-flex;
   max-width: 100%;
   gap: 4px;
-  padding: 4px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(194, 217, 238, 0.78);
-  border-radius: 13px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-sm);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   font-weight: 550;
   color: var(--muted);
 }
-#steps button,
-#tools button {
-  background: transparent;
-  color: var(--muted);
-  border-radius: 9px;
-  padding: 7px 14px;
-  font-size: 13.5px;
+#steps button, #tools button, #steps span { padding: 7px 14px; border-radius: 11px; font-size: 13.5px; }
+#steps button, #tools button { background: transparent; color: var(--muted); }
+#steps button:hover, #tools button:hover { background: var(--blue-soft); color: var(--blue); }
+#steps .active, #tools .active {
+  background: var(--blue-grad);
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.42);
 }
-#steps button:hover,
-#tools button:hover {
-  background: var(--blue-soft);
-  color: var(--blue);
-}
-#steps span {
-  padding: 7px 14px;
-  border-radius: 9px;
-  font-size: 13.5px;
-}
-#steps .active,
-#tools .active {
-  background: var(--blue);
-  color: #fff;
-}
-#filters {
-  margin: 18px 0;
-  padding: 12px 16px;
-  background: var(--surface-subtle);
+
+#filters, #advanced, #current:not(:empty) {
+  background: var(--glass-subtle);
   border: 1px solid var(--line);
-  border-radius: 14px;
 }
-summary {
-  cursor: pointer;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--blue);
-}
-#filters[open] summary {
-  margin-bottom: 14px;
-}
-#metrics button {
-  text-align: left;
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.94);
-  font-size: 13px;
-  font-weight: 500;
-  border: 1px solid rgba(194, 217, 238, 0.75);
-  border-radius: 16px;
-  box-shadow: var(--edge);
-  padding: 16px 20px;
-}
-#metrics button:hover {
-  border-color: #8db9ee;
-  background: #fff;
-  box-shadow: 0 8px 24px -14px rgba(10, 102, 210, 0.28);
-}
-#metrics button::before {
-  content: "↗";
-  float: right;
-  font-size: 14px;
-  color: #6b9cd4;
-  transition: color 0.15s ease;
-}
-#metrics button:hover::before {
-  color: var(--blue);
-}
-#metrics b {
-  display: block;
-  font-size: 27px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  margin-top: 8px;
-  color: var(--ink);
-  line-height: 1.25;
-}
-#metrics article b,
-#percent {
-  color: var(--blue);
-}
+#filters { margin: 18px 0; padding: 14px 16px; border-radius: 16px; }
+summary { cursor: pointer; font-size: 13.5px; font-weight: 600; }
+#filters[open] summary { margin-bottom: 14px; }
+
 #storage {
-  padding: 14px 20px;
-  margin-top: 14px;
+  padding: 16px 22px;
+  margin-top: 16px;
   border-radius: 16px;
   gap: 12px 20px;
 }
-#storage > div {
-  min-width: 0;
-}
-#storage small {
-  display: block;
-  font-size: 12px;
-  font-weight: 550;
-  margin-bottom: 2px;
-}
-#location {
-  display: block;
-  font: 13.5px/1.5 var(--mono);
-  color: var(--ink);
-}
+#storage > div, .jobProgress { min-width: 0; }
+#storage small { display: block; font-size: 12px; font-weight: 600; margin-bottom: 2px; color: var(--muted); }
+#location { display: block; font: 13.5px/1.5 var(--mono); color: var(--ink); }
 #space {
   font-size: 13px;
   font-weight: 600;
-  color: #0757b8;
+  color: var(--blue-hover);
   background: var(--blue-soft);
   border: 1px solid var(--blue-border);
-  padding: 5px 12px;
+  padding: 5px 13px;
   border-radius: 999px;
   white-space: nowrap;
 }
-#queue nav,
-#jobHeading nav {
-  margin: 0;
-}
-#bulk {
-  gap: 6px;
-}
+
+#bulk { gap: 6px; }
 #bulk button {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 13px;
   font-size: 13px;
-  border-radius: 9px;
-  background: var(--surface-subtle);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.72);
   border-color: var(--line-strong);
   color: var(--ink-2);
 }
-#bulk button:hover:not(:disabled) {
-  background: var(--blue-soft);
-  border-color: var(--blue-border);
-  color: var(--blue);
-}
-#jobHeading {
-  margin-bottom: 16px;
-}
-#back,
-#controls button {
+#back, #controls button {
   height: 34px;
   padding: 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 13.5px;
 }
 #back {
-  background: rgba(255, 255, 255, 0.92);
-  border-color: var(--line-strong);
+  background: var(--glass);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-sm);
   color: var(--ink-2);
 }
-#back:hover {
-  background: #fff;
-  border-color: var(--blue-border);
-  color: var(--blue);
-}
-#jobs {
-  display: flex;
-  flex-direction: column;
-}
+#back:hover { background: #ffffff; border-color: var(--blue-border); color: var(--blue); }
+
+/* Job list & detail */
+#jobs { display: flex; flex-direction: column; }
+.jobHead, .jobRow { display: grid; grid-template-columns: var(--job-cols); column-gap: 16px; align-items: center; }
 .jobHead {
-  display: grid;
-  grid-template-columns: var(--job-cols);
-  column-gap: 16px;
-  align-items: center;
-  padding: 9px 14px;
-  margin-bottom: 4px;
-  background: var(--surface-subtle);
+  padding: 10px 14px;
+  margin-bottom: 6px;
+  background: rgba(241, 245, 249, 0.76);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
-.jobHeadActions {
-  text-align: right;
-}
+.jobHeadActions { text-align: right; }
 .jobRow {
-  display: grid;
-  grid-template-columns: var(--job-cols);
-  column-gap: 16px;
   row-gap: 10px;
-  align-items: center;
-  padding: 15px 14px;
+  padding: 16px 14px;
   border-bottom: 1px solid var(--line);
-  transition: background 0.15s ease;
+  transition: background 0.16s ease;
 }
-.jobRow:last-child {
-  border-bottom: 0;
-}
-.jobRow:hover {
-  background: #f8fbff;
-}
-.jobRow.has-issue {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 245, 244, 0.45) 100%);
-}
-.jobRow.has-issue:hover {
-  background: rgba(255, 245, 244, 0.7);
-}
-.jobRow .badge {
-  justify-self: start;
-}
+.jobRow:last-child { border-bottom: 0; }
+.jobRow:hover { background: rgba(56, 189, 248, 0.055); }
+.jobRow.has-issue { background: linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(254, 242, 242, 0.48) 100%); }
+.jobRow.has-issue:hover { background: rgba(254, 242, 242, 0.75); }
+.jobRow .badge { justify-self: start; }
 .jobLink {
   display: block;
   width: 100%;
@@ -984,43 +523,26 @@ summary {
   line-height: 1.45;
   overflow-wrap: break-word;
 }
-.jobLink:hover {
-  background: transparent;
-  color: var(--blue);
-}
-.jobTitle {
-  display: block;
-  font-size: 14.5px;
-  font-weight: 600;
-  line-height: 1.45;
-  color: inherit;
-}
+.jobLink:hover { background: transparent; color: var(--blue); }
+.jobTitle { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.45; color: inherit; }
 .jobProject {
   display: inline-block;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 1.45;
-  padding: 1px 6px;
+  padding: 1px 7px;
   margin-right: 7px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--blue-soft);
-  color: #0655b3;
+  color: var(--blue-hover);
   border: 1px solid var(--blue-border);
   vertical-align: 1px;
   white-space: nowrap;
 }
-.jobSeg {
-  display: inline;
-}
-.nowrap {
-  white-space: nowrap;
-}
-.jobSep {
-  color: #8ea8c2;
-  font-weight: 400;
-  margin-left: 4px;
-}
+.jobSeg { display: inline; }
+.nowrap, .jobPct, .jobFiles { white-space: nowrap; }
+.jobSep { color: #94a3b8; font-weight: 400; margin-left: 4px; }
 .jobMeta {
   display: flex;
   flex-wrap: wrap;
@@ -1035,50 +557,23 @@ summary {
 .jobId {
   font-family: var(--mono);
   font-size: 11.5px;
-  color: #4b6580;
-  background: #eef4fa;
-  padding: 1px 6px;
-  border-radius: 5px;
+  color: var(--ink-2);
+  background: rgba(148, 163, 184, 0.14);
+  padding: 1px 7px;
+  border-radius: 6px;
 }
-.jobProgress {
-  min-width: 0;
-  width: 100%;
-}
-.jobProgressMeta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 7px;
-}
-.jobPct {
-  font-size: 13.5px;
-  font-weight: 650;
-  color: var(--ink);
-  white-space: nowrap;
-}
-.jobFiles {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.jobRow progress {
-  width: 100%;
-  display: block;
-  margin: 0;
-}
-.jobRow nav {
-  width: 100%;
-  justify-content: flex-end;
-  flex-wrap: nowrap;
-  gap: 6px;
-}
+.jobProgress, .jobRow progress, .jobRow nav { width: 100%; }
+.jobProgressMeta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.jobPct { font-size: 13.5px; font-weight: 650; color: var(--ink); }
+.jobFiles { font-size: 12px; color: var(--muted); }
+.jobRow progress { display: block; margin: 0; }
+.jobRow nav { justify-content: flex-end; flex-wrap: nowrap; gap: 6px; }
 .jobRow nav button {
   height: 31px;
-  padding: 0 11px;
-  border-radius: 9px;
+  padding: 0 12px;
+  border-radius: 10px;
   font-size: 12.5px;
-  font-weight: 550;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   display: inline-flex;
@@ -1087,35 +582,37 @@ summary {
   box-shadow: none;
 }
 .jobRow nav button.jobDetailBtn {
-  background: #f4f8fc;
-  border-color: #d4e3f0;
+  background: rgba(255, 255, 255, 0.78);
+  border-color: var(--line-strong);
   color: var(--ink-2);
 }
 .jobRow nav button.jobDetailBtn:hover {
-  background: #e7f0fa;
-  border-color: #b7d2eb;
-  color: var(--ink);
+  background: #ffffff;
+  border-color: var(--blue-border);
+  color: var(--blue);
 }
 .jobRow nav button.primary {
   padding: 0 13px;
   font-size: 12.5px;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(10, 102, 210, 0.2);
+  box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.36);
+}
+.reason, #problem:not(:empty) {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-left: 3px solid #ef4444;
+  color: #991b1b;
 }
 .reason {
   grid-column: 1 / -1;
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 7px 12px;
-  margin-top: 1px;
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-left: 3px solid #d93c32;
-  border-radius: 8px;
+  padding: 8px 12px;
+  margin-top: 2px;
+  border-radius: 10px;
   font-size: 12.5px;
   line-height: 1.45;
-  color: #9e2219;
 }
 .reason::before {
   content: "!";
@@ -1124,176 +621,94 @@ summary {
   height: 16px;
   margin-top: 1px;
   border-radius: 50%;
-  background: #d93c32;
-  color: #fff;
+  background: #ef4444;
+  color: #ffffff;
   font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-#total {
-  width: 100%;
-  display: block;
-  height: 10px;
-  margin: 10px 0 14px;
-}
-#percent {
-  font-size: 22px;
-  font-weight: 700;
-}
-#jobName {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-#jobName .jobTitle {
-  font-size: 18px;
-  font-weight: 650;
-}
-#destination,
-#current {
-  font: 13px/1.65 var(--mono);
-  color: var(--muted);
-}
-#current:not(:empty) {
-  margin-top: 10px;
-  padding: 8px 12px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--ink);
-}
-#problem {
-  color: #9e2219;
-}
-#problem:not(:empty) {
-  padding: 12px 14px;
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-left: 3px solid #d93c32;
-  border-radius: 10px;
-  margin: 12px 0;
-  font-size: 13.5px;
-}
-#followup:empty,
-#tabs:empty {
-  display: none;
-}
-#advanced {
-  background: var(--surface-subtle);
-  border: 1px solid var(--line);
-  padding: 14px 16px;
-  border-radius: 14px;
-  margin-bottom: 14px;
-}
-#detail {
-  margin-bottom: 10px;
-}
-#priority select {
-  margin-left: 10px;
-}
-#speed canvas {
-  margin-bottom: 22px;
-}
-#content td:first-child {
-  white-space: normal;
-  min-width: 220px;
-  overflow-wrap: anywhere;
-}
+#total { width: 100%; display: block; height: 10px; margin: 12px 0 14px; }
+#percent { font-size: 22px; font-weight: 700; }
+#jobName { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+#jobName .jobTitle { font-size: 18px; font-weight: 650; }
+#current:not(:empty) { margin-top: 10px; padding: 9px 13px; border-radius: 12px; color: var(--ink); }
+#problem { color: #991b1b; }
+#problem:not(:empty) { padding: 12px 14px; border-radius: 12px; margin: 12px 0; font-size: 13.5px; }
+#advanced { padding: 15px 18px; border-radius: 16px; margin-bottom: 14px; }
+#detail { margin-bottom: 10px; }
+#priority select { margin-left: 10px; }
+#speed canvas { margin-bottom: 22px; }
+#content td:first-child { white-space: normal; min-width: 220px; overflow-wrap: anywhere; }
 .empty {
-  padding: 40px 16px;
-  background: linear-gradient(145deg, #f3fbff, #eef5ff);
-  border: 1px solid #d8e9f8;
-  border-radius: 16px;
+  padding: 44px 18px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(224, 242, 254, 0.45));
+  border: 1px solid rgba(191, 219, 254, 0.72);
+  border-radius: 18px;
   text-align: center;
 }
-.empty h2 {
-  margin: 0;
-}
-#jobHeading #controls:empty {
-  display: none;
-}
+
+/* Responsive */
 @media (max-width: 1080px) {
-  .jobHead {
-    display: none;
-  }
-  .jobRow {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 12px;
-    row-gap: 10px;
-    padding: 16px 6px;
-  }
-  .jobRow .badge {
-    justify-self: end;
-    align-self: start;
-  }
-  .jobProgress,
-  .jobRow nav {
-    grid-column: 1 / -1;
-  }
-  .jobRow .reason {
-    order: 4;
-  }
-  .jobRow nav {
-    order: 5;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-  }
+  header { flex-wrap: wrap; border-radius: 18px; gap: 8px; width: calc(100% - 32px); }
+  #menu { order: 3; width: 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  #menu button { padding: 7px 4px; font-size: 13px; text-align: center; }
+  main { width: calc(100% - 32px); padding-top: 22px; }
+  article, #metrics button { padding: 15px 16px; }
+  article b, #metrics b { font-size: 23px; }
+  .jobHead { display: none; }
+  .jobRow { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 10px; padding: 16px 6px; }
+  .jobRow .badge { justify-self: end; align-self: start; }
+  .jobProgress, .jobRow nav { grid-column: 1 / -1; }
+  .jobRow .reason { order: 4; }
+  .jobRow nav { order: 5; justify-content: flex-end; flex-wrap: wrap; }
+}
+@media (max-width: 820px) {
+  .metrics, .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sea { height: 460px; }
+  .panel { padding: 20px; }
 }
 @media (max-width: 690px) {
-  #metrics button,
-  #storage {
-    padding: 14px;
-  }
-  #metrics b {
-    font-size: 22px;
-  }
-  #tools,
-  #steps {
-    display: flex;
-    width: 100%;
-    gap: 4px;
-    font-size: 12px;
-  }
-  #tools button,
-  #steps button,
-  #steps span {
-    flex: 1 1 auto;
-    text-align: center;
-    font-size: 12px;
-    padding: 7px 8px;
-  }
-  .jobRow {
-    padding: 14px 2px;
-  }
-  .jobRow nav {
-    justify-content: flex-start;
-  }
-  .jobRow nav button {
-    height: 30px;
-    font-size: 12px;
-    padding: 0 10px;
-  }
-  #content td:first-child {
-    min-width: 40vw;
-    max-width: 44vw;
-  }
+  #menu { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #metrics button, #storage { padding: 14px; }
+  #metrics b { font-size: 22px; }
+  #tools, #steps { display: flex; width: 100%; gap: 4px; font-size: 12px; }
+  #tools button, #steps button, #steps span { flex: 1 1 auto; text-align: center; font-size: 12px; padding: 7px 8px; }
+  .jobRow { padding: 14px 2px; }
+  .jobRow nav { justify-content: flex-start; }
+  .jobRow nav button { height: 30px; font-size: 12px; padding: 0 10px; }
+  #content td:first-child { min-width: 40vw; max-width: 44vw; }
+}
+@media (max-width: 580px) {
+  header { position: relative; top: 0; margin-top: 8px; padding: 10px; width: calc(100% - 20px); }
+  #menu button { white-space: normal; padding: 7px 4px; font-size: 12px; }
+  main { width: calc(100% - 24px); padding-top: 18px; }
+  #heading { margin: 12px 0 18px; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 17px; }
+  .metrics { gap: 10px; }
+  .fields { grid-template-columns: 1fr; gap: 12px; }
+  article, #metrics button, .panel { padding: 15px; border-radius: 16px; }
+  .panel { margin-top: 14px; }
+  article b, #metrics b { font-size: 21px; }
+  td, th { padding: 10px; }
+  button.primary { padding: 9px 14px; font-size: 13.5px; }
 }
 @media (max-width: 420px) {
-  .jobRow {
-    grid-template-columns: minmax(0, 1fr);
+  .jobRow { grid-template-columns: minmax(0, 1fr); }
+  .jobRow .badge { justify-self: start; }
+  .jobSeg.nowrap { white-space: normal; }
+  .jobYears.nowrap { white-space: nowrap; }
+}
+@media (forced-colors: active) {
+  article:last-child b, #metrics article b, #percent {
+    background: none;
+    color: CanvasText;
   }
-  .jobRow .badge {
-    justify-self: start;
-  }
-  .jobSeg.nowrap {
-    white-space: normal;
-  }
-  .jobYears.nowrap {
-    white-space: nowrap;
-  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 </style>
 
@@ -1302,45 +717,37 @@ summary {
     <div class="sea" aria-hidden="true">
       <svg viewBox="0 0 1440 440" preserveAspectRatio="none">
         <defs>
-          <linearGradient id="tide" x2="1" y2=".23">
-            <stop stop-color="#38cbd8" />
-            <stop offset=".43" stop-color="#93e5ff" />
-            <stop offset=".8" stop-color="#79b4ff" />
-            <stop offset="1" stop-color="#8483ef" />
-          </linearGradient>
-          <linearGradient id="foam" x2="0" y2="1">
-            <stop stop-color="white" />
-            <stop offset=".28" stop-color="#d0faff" stop-opacity=".7" />
-            <stop offset="1" stop-color="#56a4f3" stop-opacity=".06" />
+          <radialGradient id="aurora-sky" cx="16%" cy="18%" r="58%">
+            <stop offset="0%" stop-color="#60a5fa" stop-opacity=".28" />
+            <stop offset="55%" stop-color="#38bdf8" stop-opacity=".10" />
+            <stop offset="100%" stop-color="#eef3f9" stop-opacity="0" />
+          </radialGradient>
+          <radialGradient id="aurora-indigo" cx="84%" cy="14%" r="54%">
+            <stop offset="0%" stop-color="#a78bfa" stop-opacity=".22" />
+            <stop offset="55%" stop-color="#60a5fa" stop-opacity=".08" />
+            <stop offset="100%" stop-color="#eef3f9" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="glass-wave" x1="0" y1="0" x2="1" y2=".3">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity=".68" />
+            <stop offset="52%" stop-color="#e0f2fe" stop-opacity=".30" />
+            <stop offset="100%" stop-color="#ede9fe" stop-opacity=".16" />
           </linearGradient>
         </defs>
-        <path fill="url(#tide)" d="M0 65 Q330 375 792 211 C1060 116 1214 28 1440 113V440H0Z" />
-        <path fill="url(#foam)" d="M0 148 C500 19 724 402 1110 173Q1320 53 1440 144V440H0Z" />
-        <path fill="url(#foam)" d="M0 192C530 518 873 48 1440 267V440H0Z" />
-        <g fill="none" stroke="#fff" opacity=".72">
-          <path d="M400 205C935 363 1052 28 1440 104" />
-          <path d="M224 134C820 367 1045 86 1440 195" />
-          <path d="M650 316C1000 284 1200 34 1440 138" />
-        </g>
+        <rect width="1440" height="440" fill="url(#aurora-sky)" />
+        <rect width="1440" height="440" fill="url(#aurora-indigo)" />
+        <path fill="url(#glass-wave)" d="M0 185 Q380 300 790 215 T1440 175 V440 H0 Z" />
+        <path fill="none" stroke="#ffffff" stroke-width="1.2" opacity=".78" d="M0 185 Q380 300 790 215 T1440 175" />
       </svg>
     </div>
     <header>
-      <strong class="brand"
-        ><img width="32" height="32" alt="" src="data:image/png;base64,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" />cmipget</strong
-      >
+      <strong class="brand"><img width="32" height="32" alt="" src="data:image/png;base64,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" />cmipget</strong>
       <nav id="menu"></nav>
       <button id="language">English</button>
     </header>
     <main>
-      <div class="eyebrow">
-        <small class="product-name" data-en="Offline demo · Simulated data">离线演示 · 模拟数据</small><span id="status" role="status">…</span>
-      </div>
-      <div id="heading" class="line">
-        <h1 id="title"></h1>
-        <button id="new" class="primary" data-en="+ New download">＋ 新建下载</button>
-      </div>
-      <div id="notice" role="alert"></div>
-      <div id="pending" role="status"></div>
+      <div class="eyebrow"><small class="product-name" data-en="Offline demo · Simulated data">离线演示 · 模拟数据</small><span id="status" role="status">…</span></div>
+      <div id="heading" class="line"><h1 id="title"></h1><button id="new" class="primary" data-en="+ New download">＋ 新建下载</button></div>
+      <div id="notice" role="alert"></div><div id="pending" role="status"></div>
       <section id="welcome" hidden>
         <div id="metrics" class="metrics"></div>
         <div class="panel line" id="storage">
@@ -1357,165 +764,223 @@ summary {
       <section id="queue" class="panel" hidden>
         <div class="line">
           <h2 id="listTitle"></h2>
-          <nav id="bulk">
-            <button id="pauseAll" data-en="Pause all">全部暂停</button>
-            <button id="resumeAll" data-en="Resume all">全部继续</button>
-          </nav>
+          <nav id="bulk"><button id="pauseAll" data-en="Pause all">全部暂停</button><button id="resumeAll" data-en="Resume all">全部继续</button></nav>
         </div>
         <div id="jobs"></div>
       </section>
       <section id="speed" hidden>
-        <div class="line" id="jobHeading">
-          <button id="back"></button>
-          <nav id="controls"></nav>
-        </div>
+        <div class="line" id="jobHeading"><button id="back"></button><nav id="controls"></nav></div>
         <div id="progressMetrics" class="metrics"></div>
         <section class="panel">
-          <div class="line">
-            <h2 id="jobName"></h2>
-            <b id="percent"></b>
-          </div>
+          <div class="line"><h2 id="jobName"></h2><b id="percent"></b></div>
           <progress id="total" aria-label="Download progress"></progress>
           <div class="line"><span id="destination"></span><small id="scope"></small></div>
-          <div id="current"></div>
-          <div id="problem" role="alert"></div>
-          <nav id="followup"></nav>
+          <div id="current"></div><div id="problem" role="alert"></div><nav id="followup"></nav>
           <canvas id="chart" aria-label="MB/s"></canvas>
-          <div class="line">
-            <h2 data-en="Directory files">目录文件</h2>
-            <button id="more" aria-expanded="false" data-en="Advanced details">高级详情</button>
-          </div>
+          <div class="line"><h2 data-en="Directory files">目录文件</h2><button id="more" aria-expanded="false" data-en="Advanced details">高级详情</button></div>
           <div id="advanced" hidden>
             <div id="detail"></div>
-            <div class="line">
-              <div id="priority"></div>
-              <button id="snapshot" data-en="Export directory snapshot">导出目录快照</button>
-            </div>
+            <div class="line"><div id="priority"></div><button id="snapshot" data-en="Export status snapshot">导出状态快照</button></div>
           </div>
-          <nav id="tabs"></nav>
-          <div class="scroll" id="content"></div>
+          <nav id="tabs"></nav><div class="scroll" id="content"></div>
         </section>
       </section>
       <form id="search" hidden class="panel">
         <h2 data-en="What data do you need?">需要下载哪些数据？</h2>
         <div class="field-summary" role="status"></div>
         <div class="fields">
-          <label
-            ><span data-en="Project">项目</span
-            ><select name="project" required>
-              <option value="cmip7">CMIP7</option>
-              <option value="cmip6">CMIP6</option>
-            </select></label
-          >
-          <label
-            ><span data-en="Model">模式</span
-            ><input name="source_id" placeholder="ACCESS-ESM1-6" maxlength="180"
-          /></label>
-          <label
-            ><span data-en="Experiment">试验</span><input name="experiment_id" required value="historical"
-          /></label>
-          <label><span data-en="Variable">变量</span><input name="variable_id" required value="tas" /></label>
-          <label
-            ><span data-en="Frequency">频率</span><input name="frequency" value="mon" list="freq" /><datalist
-              id="freq"
-            >
-              <option>mon</option>
-              <option>day</option>
-              <option>yr</option>
-              <option>fx</option>
-            </datalist></label
-          >
+          <label><span data-en="Project">项目</span><select name="project" required><option value="cmip7">CMIP7</option><option value="cmip6">CMIP6</option></select></label>
+          <label><span data-en="Model">模式</span><input name="source_id" placeholder="ACCESS-ESM1-6" list="models-cmip7" maxlength="180" /></label>
+          <label><span data-en="Experiment">试验</span><input name="experiment_id" required placeholder="historical" list="exp-cmip7" /></label>
+          <label><span data-en="Variable">变量</span><input name="variable_id" required placeholder="tas" list="vars" /></label>
+          <label><span data-en="Frequency">频率</span><input name="frequency" placeholder="mon" list="freq" /></label>
           <label><span data-en="Years">年份</span><input name="years" placeholder="2000-2014" /></label>
         </div>
         <details id="filters">
-          <summary data-en="More filters · member, grid and project fields">
-            更多筛选 · 成员、网格和项目专属字段
-          </summary>
+          <summary data-en="More filters">更多筛选</summary>
           <div class="fields">
-            <label
-              ><span data-en="Member">成员</span><input name="variant_label" placeholder="r1i1p1f1"
-            /></label>
-            <label><span data-en="Grid">网格</span><input name="grid_label" placeholder="gn" /></label>
-            <label id="tableField"
-              ><span data-en="CMIP6 table">CMIP6 变量表</span><input name="table_id" placeholder="Amon"
-            /></label>
-            <label id="regionField"
-              ><span data-en="CMIP7 region">CMIP7 区域</span><input name="region" placeholder="glb"
-            /></label>
-            <label id="brandField"
-              ><span data-en="CMIP7 branding suffix">CMIP7 变量标识后缀</span
-              ><input name="branding_suffix" placeholder="tavg-h2m-hxy-u"
-            /></label>
+            <label><span data-en="Member">成员</span><input name="variant_label" placeholder="r1i1p1f1" list="members" /></label>
+            <label><span data-en="Grid">网格</span><input name="grid_label" placeholder="gn" list="grids" /></label>
+            <label id="tableField"><span data-en="CMIP6 table">CMIP6 变量表</span><input name="table_id" placeholder="Amon" list="tables" /></label>
+            <label id="regionField"><span data-en="CMIP7 region">CMIP7 区域</span><input name="region" placeholder="glb" list="regions" /></label>
+            <label id="brandField"><span data-en="CMIP7 branding">CMIP7 变量后缀（branding）</span><input name="branding_suffix" placeholder="tavg-h2m-hxy-u" list="brandings" /></label>
           </div>
         </details>
-        <label
-          ><input type="checkbox" name="one_member" checked />
-          <span data-en="One member per model">每个模式选一个成员</span></label
-        >
-        <p
-          data-en="Use commas for multiple values. Search prepares a plan for up to 50 datasets. Review files and disk space before starting."
-        >
-          多个值用英文逗号分隔。检索最多返回 50 个数据集，只生成计划，请核对文件和磁盘空间后再启动。
-        </p>
-        <p class="path"></p>
-        <button class="primary" data-en="Search & review plan">检索并查看计划</button>
+        <datalist id="models-cmip7">
+          <option value="ACCESS-ESM1-6" data-en="CMIP7 · ACCESS-Consortium">CMIP7 · ACCESS-Consortium</option>
+        </datalist>
+        <datalist id="models-cmip6">
+          <option value="ACCESS-CM2">ACCESS-CM2</option><option value="ACCESS-ESM1-5">ACCESS-ESM1-5</option>
+          <option value="AWI-CM-1-1-MR">AWI-CM-1-1-MR</option><option value="BCC-CSM2-MR">BCC-CSM2-MR</option>
+          <option value="CESM2">CESM2</option><option value="CESM2-WACCM">CESM2-WACCM</option>
+          <option value="CMCC-CM2-SR5">CMCC-CM2-SR5</option><option value="CMCC-ESM2">CMCC-ESM2</option>
+          <option value="CNRM-CM6-1">CNRM-CM6-1</option><option value="CNRM-CM6-1-HR">CNRM-CM6-1-HR</option>
+          <option value="CNRM-ESM2-1">CNRM-ESM2-1</option><option value="CanESM5">CanESM5</option>
+          <option value="EC-Earth3">EC-Earth3</option><option value="EC-Earth3-Veg">EC-Earth3-Veg</option>
+          <option value="GFDL-CM4">GFDL-CM4</option><option value="GFDL-ESM4">GFDL-ESM4</option>
+          <option value="HadGEM3-GC31-LL">HadGEM3-GC31-LL</option><option value="IPSL-CM6A-LR">IPSL-CM6A-LR</option>
+          <option value="KIOST-ESM">KIOST-ESM</option><option value="MIROC6">MIROC6</option>
+          <option value="MPI-ESM1-2-HR">MPI-ESM1-2-HR</option><option value="MPI-ESM1-2-LR">MPI-ESM1-2-LR</option>
+          <option value="MRI-ESM2-0">MRI-ESM2-0</option><option value="NESM3">NESM3</option>
+          <option value="NorESM2-LM">NorESM2-LM</option><option value="NorESM2-MM">NorESM2-MM</option>
+          <option value="UKESM1-0-LL">UKESM1-0-LL</option>
+        </datalist>
+        <datalist id="exp-cmip7">
+          <option value="historical" data-en="[Baseline] Historical">[基准] 历史试验</option>
+          <option value="esm-hist" data-en="[Baseline] Emissions-driven historical">[基准] 碳循环历史试验</option>
+          <option value="piControl" data-en="[Baseline] Pre-industrial control">[基准] 工业革命前对照</option>
+          <option value="esm-piControl" data-en="[Baseline] Emissions-driven piControl">[基准] 碳循环工业革命前对照</option>
+          <option value="amip" data-en="[Baseline] Atmospheric model (AMIP)">[基准] 大气模式试验 (AMIP)</option>
+          <option value="abrupt-4xCO2" data-en="[Idealized] Abrupt 4xCO2">[理想] 4 倍 CO2 突变</option>
+          <option value="1pctCO2" data-en="[Idealized] 1%/yr CO2 increase">[理想] 年增 1% CO2</option>
+          <option value="scen7-vl" data-en="[Scenario] Very low emissions (≈ssp119)">[情景] 极低排放（≈ssp119）</option>
+          <option value="esm-scen7-vl" data-en="[Scenario] Very low (emissions-driven)">[情景] 极低排放（碳循环）</option>
+          <option value="scen7-l" data-en="[Scenario] Low emissions (≈ssp126)">[情景] 低排放（≈ssp126）</option>
+          <option value="esm-scen7-l" data-en="[Scenario] Low (emissions-driven)">[情景] 低排放（碳循环）</option>
+          <option value="scen7-ln" data-en="[Scenario] Low negative emissions">[情景] 低负排放</option>
+          <option value="scen7-m" data-en="[Scenario] Medium emissions (≈ssp245)">[情景] 中等排放（≈ssp245）</option>
+          <option value="esm-scen7-m" data-en="[Scenario] Medium (emissions-driven)">[情景] 中等排放（碳循环）</option>
+          <option value="SSP2-com-CMIP7" data-en="[Scenario] SSP2 common CMIP7">[情景] SSP2 公共基准</option>
+          <option value="scen7-ml" data-en="[Scenario] Medium-high (≈ssp370)">[情景] 中高排放（≈ssp370）</option>
+          <option value="esm-scen7-ml" data-en="[Scenario] Medium-high (emissions-driven)">[情景] 中高排放（碳循环）</option>
+          <option value="scen7-h" data-en="[Scenario] High emissions (≈ssp585)">[情景] 高排放（≈ssp585）</option>
+          <option value="esm-scen7-h" data-en="[Scenario] High (emissions-driven)">[情景] 高排放（碳循环）</option>
+        </datalist>
+        <datalist id="exp-cmip6">
+          <option value="historical" data-en="[Baseline] Historical">[基准] 历史试验</option>
+          <option value="esm-hist" data-en="[Baseline] Emissions-driven historical">[基准] 碳循环历史试验</option>
+          <option value="piControl" data-en="[Baseline] Pre-industrial control">[基准] 工业革命前对照</option>
+          <option value="esm-piControl" data-en="[Baseline] Emissions-driven piControl">[基准] 碳循环工业革命前对照</option>
+          <option value="amip" data-en="[Baseline] Atmospheric model (AMIP)">[基准] 大气模式试验 (AMIP)</option>
+          <option value="abrupt-4xCO2" data-en="[Idealized] Abrupt 4xCO2">[理想] 4 倍 CO2 突变</option>
+          <option value="1pctCO2" data-en="[Idealized] 1%/yr CO2 increase">[理想] 年增 1% CO2</option>
+          <option value="ssp119" data-en="[Scenario] Very low emissions (SSP1-1.9)">[情景] 极低排放 (SSP1-1.9)</option>
+          <option value="ssp126" data-en="[Scenario] Low emissions (SSP1-2.6)">[情景] 低排放 (SSP1-2.6)</option>
+          <option value="ssp245" data-en="[Scenario] Medium emissions (SSP2-4.5)">[情景] 中等排放 (SSP2-4.5)</option>
+          <option value="ssp370" data-en="[Scenario] Medium-high (SSP3-7.0)">[情景] 中高排放 (SSP3-7.0)</option>
+          <option value="ssp585" data-en="[Scenario] High emissions (SSP5-8.5)">[情景] 高排放 (SSP5-8.5)</option>
+          <option value="ssp534-over" data-en="[Scenario] Overshoot (SSP5-3.4)">[情景] 过冲情景 (SSP5-3.4)</option>
+        </datalist>
+        <datalist id="vars">
+          <option value="tas" data-en="[Atmos] Near-surface air temperature">[大气] 近地面气温</option>
+          <option value="tasmax" data-en="[Atmos] Daily max air temperature">[大气] 最高气温</option>
+          <option value="tasmin" data-en="[Atmos] Daily min air temperature">[大气] 最低气温</option>
+          <option value="pr" data-en="[Atmos] Precipitation">[大气] 降水</option>
+          <option value="psl" data-en="[Atmos] Sea level pressure">[大气] 海平面气压</option>
+          <option value="ps" data-en="[Atmos] Surface air pressure">[大气] 地表气压</option>
+          <option value="zg" data-en="[Atmos] Geopotential height">[大气] 位势高度</option>
+          <option value="ua" data-en="[Atmos] Eastward wind (3D)">[大气] 纬向风（多层）</option>
+          <option value="uas" data-en="[Atmos] Near-surface eastward wind">[大气] 近地面纬向风</option>
+          <option value="va" data-en="[Atmos] Northward wind (3D)">[大气] 经向风（多层）</option>
+          <option value="vas" data-en="[Atmos] Near-surface northward wind">[大气] 近地面经向风</option>
+          <option value="hus" data-en="[Atmos] Specific humidity (3D)">[大气] 比湿（多层）</option>
+          <option value="huss" data-en="[Atmos] Near-surface specific humidity">[大气] 近地面比湿</option>
+          <option value="hur" data-en="[Atmos] Relative humidity (3D)">[大气] 相对湿度（多层）</option>
+          <option value="hurs" data-en="[Atmos] Near-surface relative humidity">[大气] 近地面相对湿度</option>
+          <option value="rsds" data-en="[Atmos] Surface downwelling shortwave">[大气] 地表下行短波辐射</option>
+          <option value="rlds" data-en="[Atmos] Surface downwelling longwave">[大气] 地表下行长波辐射</option>
+          <option value="tos" data-en="[Ocean] Sea surface temperature (SST)">[海洋] 海表温度 (SST)</option>
+          <option value="sos" data-en="[Ocean] Sea surface salinity (SSS)">[海洋] 海表盐度 (SSS)</option>
+          <option value="zos" data-en="[Ocean] Sea surface height (SSH)">[海洋] 海平面高度 (SSH)</option>
+          <option value="thetao" data-en="[Ocean] Sea water potential temperature">[海洋] 海水位温（三维）</option>
+          <option value="so" data-en="[Ocean] Sea water salinity">[海洋] 海水盐度（三维）</option>
+          <option value="uo" data-en="[Ocean] Sea water X velocity">[海洋] 纬向海流</option>
+          <option value="vo" data-en="[Ocean] Sea water Y velocity">[海洋] 经向海流</option>
+          <option value="siconc" data-en="[Sea Ice] Sea ice concentration">[海冰] 海冰密集度</option>
+          <option value="sithick" data-en="[Sea Ice] Sea ice thickness">[海冰] 海冰厚度</option>
+          <option value="mrso" data-en="[Land] Total soil moisture">[陆面] 土壤总含水量</option>
+          <option value="mrro" data-en="[Land] Total runoff">[陆面] 总径流</option>
+          <option value="areacella" data-en="[Fixed] Atmosphere grid cell area">[静态] 大气网格面积</option>
+          <option value="sftlf" data-en="[Fixed] Land area percentage">[静态] 陆地面积占比</option>
+          <option value="areacello" data-en="[Fixed] Ocean grid cell area">[静态] 海洋网格面积</option>
+          <option value="sftof" data-en="[Fixed] Ocean area percentage">[静态] 海洋面积占比</option>
+        </datalist>
+        <datalist id="freq">
+          <option value="mon" data-en="Monthly">月均</option>
+          <option value="day" data-en="Daily">日均</option>
+          <option value="yr" data-en="Annual">年均</option>
+          <option value="6hr" data-en="6-hourly">6 小时</option>
+          <option value="3hr" data-en="3-hourly">3 小时</option>
+          <option value="1hr" data-en="Hourly">逐小时</option>
+          <option value="fx" data-en="Fixed / time-invariant">静态固定场</option>
+        </datalist>
+        <datalist id="members">
+          <option value="r1i1p1f1">r1i1p1f1</option><option value="r1i1p1f2">r1i1p1f2</option>
+          <option value="r1i1p1f3">r1i1p1f3</option><option value="r2i1p1f1">r2i1p1f1</option>
+          <option value="r3i1p1f1">r3i1p1f1</option>
+        </datalist>
+        <datalist id="grids">
+          <option value="gn" data-en="Native model grid">原生网格</option>
+          <option value="gr" data-en="Regridded">重网格</option>
+          <option value="gr1" data-en="Alternative regridded 1">备选重网格 1</option>
+          <option value="gr2" data-en="Alternative regridded 2">备选重网格 2</option>
+          <option value="gm" data-en="Global mean">全球平均</option>
+        </datalist>
+        <datalist id="tables">
+          <option value="Amon" data-en="[Monthly] Atmosphere">[月均] 大气</option>
+          <option value="Omon" data-en="[Monthly] Ocean">[月均] 海洋</option>
+          <option value="Lmon" data-en="[Monthly] Land">[月均] 陆面</option>
+          <option value="SImon" data-en="[Monthly] Sea ice">[月均] 海冰</option>
+          <option value="LImon" data-en="[Monthly] Land ice">[月均] 陆冰</option>
+          <option value="AERmon" data-en="[Monthly] Aerosol">[月均] 气溶胶</option>
+          <option value="Emon" data-en="[Monthly] Extended">[月均] 扩展月均</option>
+          <option value="day" data-en="[Daily] Atmosphere">[日均] 大气</option>
+          <option value="Oday" data-en="[Daily] Ocean">[日均] 海洋</option>
+          <option value="SIday" data-en="[Daily] Sea ice">[日均] 海冰</option>
+          <option value="Eday" data-en="[Daily] Extended">[日均] 扩展日均</option>
+          <option value="6hrPlev" data-en="[Sub-daily] 6hr pressure levels">[高频] 6 小时气压层</option>
+          <option value="6hrPlevPt" data-en="[Sub-daily] 6hr instantaneous">[高频] 6 小时瞬时场</option>
+          <option value="6hrLev" data-en="[Sub-daily] 6hr model levels">[高频] 6 小时模式层</option>
+          <option value="3hr" data-en="[Sub-daily] 3-hourly">[高频] 3 小时</option>
+          <option value="1hr" data-en="[Sub-daily] Hourly">[高频] 逐小时</option>
+          <option value="Oyr" data-en="[Annual] Ocean">[年均] 海洋</option>
+          <option value="fx" data-en="[Fixed] Atmosphere / land">[静态] 大气 / 陆面</option>
+          <option value="Ofx" data-en="[Fixed] Ocean">[静态] 海洋</option>
+        </datalist>
+        <datalist id="regions">
+          <option value="glb" data-en="Global">全球</option>
+          <option value="nh" data-en="Northern Hemisphere">北半球</option>
+          <option value="sh" data-en="Southern Hemisphere">南半球</option>
+          <option value="grl" data-en="Greenland">格陵兰</option>
+          <option value="ata" data-en="Antarctica">南极</option>
+          <option value="30S-90S" data-en="30S–90S">南纬 30°–90°</option>
+        </datalist>
+        <datalist id="brandings">
+          <option value="tavg-h2m-hxy-u" data-en="2m time-mean 2D (e.g. tas)">2米时间平均·二维网格（如 tas）</option>
+          <option value="tavg-u-hxy-u" data-en="Surface time-mean 2D (e.g. pr, psl)">表面时间平均·二维网格（如 pr/psl）</option>
+          <option value="tavg-u-hxy-sea" data-en="Ocean surface time-mean (e.g. tos, sos)">海表时间平均（如 tos/sos）</option>
+          <option value="tavg-p19-hxy-air" data-en="19 pressure levels time-mean (e.g. ua, zg)">19 气压层时间平均（如 ua/zg）</option>
+          <option value="ti-u-hxy-u" data-en="Time-invariant 2D (e.g. sftlf, areacella)">静态固定场（如 sftlf/areacella）</option>
+          <option value="tavg-h2m-hm-u" data-en="2m spatial-mean">2米空间平均</option>
+        </datalist>
+        <label><input type="checkbox" name="one_member" checked /> <span data-en="One member per model">每个模式选一个成员</span></label>
+        <p data-en="Comma-separated values; search prepares a plan (up to 50 datasets).">多值用逗号分隔；检索仅生成计划（最多 50 组）。</p>
+        <p class="path"></p><button class="primary" data-en="Search &amp; build plan">检索并生成计划</button>
       </form>
-      <section id="plan" hidden>
-        <div class="panel" id="review"></div>
-        <div class="panel scroll" id="files" hidden></div>
-      </section>
+      <section id="plan" hidden><div class="panel" id="review"></div><div class="panel scroll" id="files" hidden></div></section>
       <section id="library" class="panel" hidden>
-        <label
-          ><span data-en="Data directory">数据目录</span>
-          <select id="dataset"></select
-        ></label>
-        <nav id="actions"></nav>
-        <div id="summary"></div>
-        <div class="scroll" id="results"></div>
+        <label><span data-en="Data directory">数据目录</span> <select id="dataset"></select></label>
+        <nav id="actions"></nav><div id="summary"></div><div class="scroll" id="results"></div>
       </section>
       <section id="settings" hidden>
-        <button id="applyLimits" data-en="Apply saved limits to all active jobs">
-          将已保存的限速和并发应用到全部活动任务
-        </button>
+        <button id="applyLimits" data-en="Apply to active jobs">立即应用到进行中任务</button>
         <form id="options" class="panel">
-          <h2 data-en="Transfer defaults">传输默认设置</h2>
-          <p class="path"></p>
-          <div class="field-summary" role="status"></div>
+          <h2 data-en="Transfer defaults">默认下载设置</h2>
+          <p class="path"></p><div class="field-summary" role="status"></div>
           <div class="fields">
-            <label
-              ><span data-en="Concurrent files">并发文件数</span
-              ><input required type="number" name="concurrency" min="1" max="32"
-            /></label>
-            <label
-              ><span data-en="Per job · KiB/s (0 = unlimited)">每任务限速 · KiB/s（0 不限）</span>
-              <input required type="number" name="rate_limit_kib" min="0" max="1000000000" />
-            </label>
-            <label
-              ><span data-en="Segments per file">每文件分段数</span
-              ><input required type="number" name="segment_count" min="2" max="16"
-            /></label>
-            <label
-              ><span data-en="Recovery rounds">恢复轮数</span
-              ><input required type="number" name="recovery_rounds" min="0" max="12"
-            /></label>
-            <label
-              ><input type="checkbox" name="segmented" />
-              <span data-en="Segmented transfers">分段下载</span></label
-            >
-            <label
-              ><input type="checkbox" name="keep_awake" />
-              <span data-en="Prevent sleep">防止休眠</span></label
-            >
+            <label><span data-en="Concurrent files">并发文件数</span><input required type="number" name="concurrency" min="1" max="32" /></label>
+            <label><span data-en="Per-job cap · KiB/s (0 = off)">单任务限速 · KiB/s（0 不限）</span><input required type="number" name="rate_limit_kib" min="0" max="1000000000" /></label>
+            <label><span data-en="Segments per file">单文件分段数</span><input required type="number" name="segment_count" min="2" max="16" /></label>
+            <label><span data-en="Retry rounds">自动重试轮数</span><input required type="number" name="recovery_rounds" min="0" max="12" /></label>
+            <label><input type="checkbox" name="segmented" /> <span data-en="Segmented transfers">分段下载</span></label>
+            <label><input type="checkbox" name="keep_awake" /> <span data-en="Keep awake">下载时防休眠</span></label>
           </div>
-          <p data-en="Applies to future approved runs, including the CLI. Active jobs keep their settings.">
-            保存后用于后续获批计划，包括命令行启动的计划。运行中的任务不受影响。
-          </p>
+          <p data-en="Applies to new runs only; active jobs keep current limits.">仅对后续新计划生效，不影响运行中的任务。</p>
           <button class="primary" data-en="Save settings">保存设置</button>
         </form>
         <div class="panel">
-          <button id="doctor" data-en="Check disk and endpoints">检查磁盘与节点</button>
-          <p id="health"></p>
-          <div class="scroll" id="checks"></div>
+          <button id="doctor" data-en="Check disk &amp; nodes">检测磁盘与节点</button>
+          <p id="health"></p><div class="scroll" id="checks"></div>
         </div>
       </section>
     </main>
@@ -1651,6 +1116,7 @@ function demoState(url) {
     data: {
       files: files.slice(j.completed_files).concat(files.slice(0, j.completed_files)),
       streams,
+      host_counts: { "mirror.example": j.total_files },
       hosts: [{ host: "mirror.example", status: "OK" }],
     },
   };
@@ -1740,6 +1206,7 @@ async function request(url, body) {
   if (action === "report")
     return {
       html,
+      csv: "file,source,check\n" + files.map((f) => `${f.filename},demo,Demo`).join("\n") + "\n",
       data: {
         summary: { status: "Demo", verified: total, files: total, science: "Demo" },
         records: files.map((f) => ({ ...f, file: f.filename, source: "demo", check: "Demo" })),
@@ -1750,795 +1217,383 @@ async function request(url, body) {
 
 "use strict";
 const el = (id) => document.getElementById(id);
-let filePage = 0,
-  job = "",
-  offset = 0,
-  events = [],
-  tab = "文件",
-  state = {},
-  audit = null,
-  busy = false;
+let filePage = 0, job = "", offset = 0, events = [], tab = "文件", state = {}, audit = null, busy = false;
 
 const english = (document.documentElement.dataset.language || sessionStorage.getItem("lang")) === "en";
 const tr = (zh, en) => (english ? en : zh);
 const words = {
-  文件: "Files",
-  状态: "Status",
-  主机: "Host",
-  "已接收 MB": "Received MB",
-  "复用 MB": "Reused MB",
-  错误: "Error",
-  重试时间: "Retry",
-  镜像: "Mirrors",
-  分段: "Segments",
-  健康状态: "Health",
-  进度比例: "Progress",
-  审计: "Audit",
-  事件: "Events",
-  已记录文件: "Files",
-  活跃连接: "Streams",
-  分片范围: "Ranges",
-  时间: "Time",
-  说明: "Details",
-  "检查 NetCDF": "Check NetCDF",
-  模式: "Model",
-  成员: "Member",
-  网格: "Grid",
-  日历: "Calendar",
-  检查结果: "Findings",
-  运行中: "Running",
-  已暂停: "Paused",
-  已完成任务: "Completed jobs",
-  总下载速率: "Combined rate",
-  任务: "Job",
-  完成文件: "Files",
-  进度: "Progress",
-  优先级: "Priority",
-  操作: "Actions",
-  继续: "Resume",
-  暂停: "Pause",
-  取消: "Cancel",
-  重试: "Retry",
-  暂无记录: "No records",
+  文件: "Files", 状态: "Status", 主机: "Host", "已接收 MB": "Received MB", "复用 MB": "Reused MB",
+  错误: "Error", 重试时间: "Retry", 镜像: "Mirrors", 分段: "Segments", 健康状态: "Health",
+  进度比例: "Progress", 审计: "Audit", 事件: "Events", 已记录文件: "Files", 活跃连接: "Streams",
+  分片范围: "Ranges", 时间: "Time", 说明: "Details", "检查 NetCDF": "Check NetCDF", 模式: "Model",
+  成员: "Member", 网格: "Grid", 日历: "Calendar", 检查结果: "Findings", 运行中: "Running",
+  已暂停: "Paused", 已完成任务: "Completed jobs", 总下载速率: "Combined rate", 任务: "Job",
+  完成文件: "Files", 进度: "Progress", 优先级: "Priority", 操作: "Actions", 继续: "Resume",
+  暂停: "Pause", 取消: "Cancel", 重试: "Retry", 暂无记录: "No records",
   "手动检查目录中的科学数据。": "Run a scientific check on this directory.",
   "请先选择任务。": "Select a job first.",
 };
 const translate = (v) => (english && Object.hasOwn(words, v) ? words[v] : v);
 
-const node = (tag, value) => {
+const node = (tag, value, cls = "") => {
   const x = document.createElement(tag);
   x.textContent = translate(value) ?? "—";
+  if (cls) x.className = cls;
   return x;
 };
-const button = (label, fn, style = "") => {
-  const b = node("button", label);
-  b.className = style;
-  b.onclick = fn;
-  return b;
+const mk = (tag, cls, ...kids) => {
+  const x = document.createElement(tag);
+  if (cls) x.className = cls;
+  x.append(...kids); return x;
 };
+const button = (label, fn, style = "") => Object.assign(node("button", label, style), { onclick: fn });
 const mb = (n) => (n / 1e6).toFixed(2);
 const when = (t) => new Date(t * 1000).toLocaleTimeString();
+const formatSize = (bytes) => {
+  if (bytes == null) return "—";
+  const i = Math.max(0, Math.min(4, Math.floor(Math.log10(bytes || 1) / 3)));
+  return Number((bytes / 1000 ** i).toFixed(2)) + " " + ["B", "KB", "MB", "GB", "TB"][i];
+};
+function fillForm(form, values) {
+  for (const [k, v] of Object.entries(values)) {
+    const input = form.elements.namedItem(k);
+    if (input) input.type === "checkbox" ? (input.checked = v) : (input.value = v ?? "");
+  }
+}
+function setNavActive(active, setTitle = true) {
+  for (const [name, zh, en] of pages) {
+    const link = el("nav-" + name), on = name === active;
+    link.classList.toggle("active", on); link.setAttribute("aria-current", on ? "page" : "false");
+    if (on && setTitle) el("title").textContent = tr(zh, en);
+  }
+}
 function table(id, fields, rows) {
-  const wrap = el(id),
-    t = node("table", ""),
-    h = t.createTHead().insertRow(),
-    body = t.createTBody();
-  fields.forEach((f) => h.append(node("th", f)));
+  const wrap = el(id), t = node("table", ""), h = t.createTHead().insertRow(), body = t.createTBody();
+  (typeof fields === "string" ? fields.split("|") : fields).forEach((f) => h.append(node("th", f)));
   for (const row of rows) {
-    const tr = body.insertRow();
+    const trEl = body.insertRow();
     for (const val of row) {
-      const c = tr.insertCell();
-      if (val instanceof Node) c.append(val);
-      else c.textContent = c.title = val ?? "—";
+      const c = trEl.insertCell();
+      if (val instanceof Node) c.append(val); else c.textContent = c.title = val ?? "—";
     }
   }
   const pos = [wrap.scrollLeft, wrap.scrollTop];
-  wrap.replaceChildren(rows.length ? t : node("p", "暂无记录"));
-  wrap.scrollTo(...pos);
+  wrap.replaceChildren(rows.length ? t : node("p", "暂无记录")); wrap.scrollTo(...pos);
 }
 
+const fileStateZh = {
+  VERIFIED: "校验通过", COMPLETE: "已完成", DOWNLOADING: "下载中", VERIFYING: "校验中",
+  RETRY_WAIT: "等待重试", PENDING: "等待中", PAUSED: "已暂停", QUEUED: "排队中",
+  FAILED: "失败", BLOCKED: "已阻塞", CORRUPT: "校验失败", INTERRUPTED: "已中断",
+  REFRESHING: "正在刷新", CHECK_PENDING: "待可读性检查",
+};
+const inflight = new Set();
 function select(id) {
-  job = id;
-  filePage = 0;
-
-  offset = 0;
-  events = [];
-  audit = null;
-  state = { jobs: state.jobs };
-  tab = "文件";
+  job = id; filePage = 0; offset = 0; events = []; audit = null; state = { jobs: state.jobs }; tab = "文件";
   if (!el("advanced").hidden) toggleAdvanced(false);
-  show("transfer");
-  refresh();
+  show("transfer"); refresh();
 }
 async function control(j, action) {
-  if (
-    action === "cancel" &&
-    !confirm(tr("取消任务并保留断点？", "Cancel and preserve partial files?") + " " + j.job_id)
-  )
-    return;
+  const opKey = j.job_id + ":" + action;
+  if (inflight.has(opKey)) return;
+  if (action === "cancel" && !confirm(tr("取消任务并保留断点？", "Cancel and preserve partial files?") + " " + j.job_id)) return;
+  inflight.add(opKey);
   try {
     el("notice").textContent = "";
     const r = await request("/control", { job: j.job_id, action, digest: j.authorization.plan_sha256 || "" });
-    if (action === "audit") {
-      if (job === j.job_id) {
-        audit = r;
-        details();
-      }
-      return;
-    }
-    if (action === "retry") select(r.job_id);
-    else refresh();
-  } catch (e) {
-    el("notice").textContent = e.message;
-  }
+    if (action === "audit") { if (job === j.job_id) { audit = r; details(); } return; }
+    if (action === "retry") select(r.job_id); else refresh();
+  } catch (e) { el("notice").textContent = e.message; }
+  finally { inflight.delete(opKey); }
 }
 function toggleAdvanced(reload = true) {
   const hide = !el("advanced").hidden;
-  el("advanced").hidden = hide;
-  el("more").setAttribute("aria-expanded", String(!hide));
+  el("advanced").hidden = hide; el("more").setAttribute("aria-expanded", String(!hide));
   el("more").textContent = hide ? tr("高级详情", "Advanced details") : tr("收起详情", "Hide details");
-  tab = "文件";
-  details();
-  if (reload) refresh();
+  tab = "文件"; details(); if (reload) refresh();
 }
 el("more").onclick = () => toggleAdvanced();
 
-function chart(now = Math.floor(Date.now() / 10000) * 10) {
-  const c = el("chart"),
-    ctx = c.getContext("2d"),
-    w = (c.width = Math.max(320, c.clientWidth * 2)),
-    h = (c.height = 280),
-    left = 88,
-    right = w - 12,
-    top = 24,
-    bottom = 228;
-  const rates = new Map(state.history || []);
-  const max = Math.max(0.1, ...rates.values());
+function chart(now = Math.floor((state.server_time ? state.server_time * 1000 : Date.now()) / 10000) * 10) {
+  const c = el("chart"), ctx = c.getContext("2d");
+  const w = (c.width = Math.max(320, c.clientWidth * 2)), h = (c.height = 280), left = 88, right = w - 12, top = 24, bottom = 228;
+  const rates = new Map(state.history || []), max = Math.max(0.1, ...rates.values());
   ctx.clearRect(0, 0, w, h);
-  ctx.font = "20px -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
-  ctx.fillStyle = "#526b82";
-  ctx.strokeStyle = "#e2ecf6";
-  ctx.lineWidth = 2;
-  ctx.textAlign = "left";
+  Object.assign(ctx, { font: "20px -apple-system, BlinkMacSystemFont, system-ui, sans-serif", fillStyle: "#64748b", strokeStyle: "rgba(148, 163, 184, 0.24)", lineWidth: 2, textAlign: "left" });
   for (let i = 0; i <= 2; i++) {
     const y = top + (i * (bottom - top)) / 2;
     ctx.fillText(((max * (2 - i)) / 2).toFixed(2), 0, y + 6);
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
   }
-  const points = [];
-  for (let i = 0; i <= 180; i++) {
-    const t = now - (180 - i) * 10;
-    const x = left + ((right - left) * i) / 180;
-    const y = bottom - ((bottom - top) * (rates.get(t) || 0)) / max;
-    points.push([x, y]);
-  }
+  const points = Array.from({ length: 181 }, (_, i) => [left + ((right - left) * i) / 180, bottom - ((bottom - top) * (rates.get(now - (180 - i) * 10) || 0)) / max]);
   const grad = ctx.createLinearGradient(0, top, 0, bottom);
-  grad.addColorStop(0, "rgba(24, 182, 212, 0.22)");
-  grad.addColorStop(1, "rgba(10, 102, 210, 0.01)");
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.moveTo(left, bottom);
-  for (const [x, y] of points) ctx.lineTo(x, y);
-  ctx.lineTo(right, bottom);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = "#0a66d2";
-  ctx.lineWidth = 3.5;
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.stroke();
-
-  ctx.fillStyle = "#526b82";
-  ctx.textAlign = "left";
-  ctx.fillText(when(now - 1800), left, 266);
-  ctx.textAlign = "right";
-  ctx.fillText(when(now), right, 266);
+  grad.addColorStop(0, "rgba(56, 189, 248, 0.24)"); grad.addColorStop(0.65, "rgba(37, 99, 235, 0.07)"); grad.addColorStop(1, "rgba(37, 99, 235, 0.0)");
+  ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(left, bottom);
+  points.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.lineTo(right, bottom); ctx.closePath(); ctx.fill();
+  const lineGrad = ctx.createLinearGradient(left, 0, right, 0);
+  lineGrad.addColorStop(0, "#2563eb"); lineGrad.addColorStop(1, "#38bdf8");
+  Object.assign(ctx, { strokeStyle: lineGrad, lineWidth: 3.5, lineJoin: "round", lineCap: "round" });
+  ctx.beginPath(); points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+  ctx.fillStyle = "#64748b"; ctx.textAlign = "left"; ctx.fillText(when(now - 1800), left, 266);
+  ctx.textAlign = "right"; ctx.fillText(when(now), right, 266);
 }
 function details() {
-  const d = state.data || {},
-    files = d.files || [],
-    j = (state.jobs || []).find((x) => x.job_id === job);
-  const liveRate = (d.streams || []).reduce((n, s) => n + (s.bps || 0), 0);
+  const d = state.data || {}, files = d.files || [], streams = d.streams || [], j = (state.jobs || []).find((x) => x.job_id === job);
+  const liveRate = streams.reduce((n, s) => n + (s.bps || 0), 0), simple = el("advanced").hidden;
   el("detail").textContent = [
-    j && tr("目录实时 ", "Directory live ") + mb(liveRate) + " MB/s",
-    j?.output_dir,
-    j && tr("平均 ", "Average ") + mb(j.session_bps) + " MB/s",
-    j?.restarts > 0 && tr("自动重启 ", "Restarts ") + j.restarts,
+    j && tr("目录实时 ", "Directory live ") + mb(liveRate) + " MB/s", j?.output_dir,
+    j && tr("平均 ", "Average ") + mb(j.session_bps) + " MB/s", j?.restarts > 0 && tr("自动重启 ", "Restarts ") + j.restarts,
     j?.runtime.concurrency && tr("并发 ", "Concurrency ") + j.runtime.concurrency,
     Number(j?.runtime.rate_limit_kib) > 0 && j.runtime.rate_limit_kib + " KiB/s",
     j?.waiting_for === "disk" && tr("等待磁盘空间", "Waiting for disk space"),
     j?.runtime.keep_awake && tr("防休眠 ", "Sleep inhibitor ") + j.runtime.keep_awake,
-    ...Object.entries(d.errors || {}).map(([name, count]) => name + " × " + count),
-    j?.error,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  el("tabs").replaceChildren(
-    ...(el("advanced").hidden ? [] : ["文件", "镜像", "分段", "审计", "事件"]).map((name) =>
-      button(
-        name,
-        () => {
-          tab = name;
-          details();
-        },
-        tab === name ? "active" : "",
-      ),
-    ),
-  );
+    ...Object.entries(d.errors || {}).map(([name, count]) => name + " × " + count), j?.error,
+  ].filter(Boolean).join(" · ");
+  el("tabs").replaceChildren(...(simple ? [] : ["文件", "镜像", "分段", "审计", "事件"]).map((name) =>
+    button(name, () => { tab = name; details(); }, tab === name ? "active" : "")));
   if (tab === "文件") {
-    const count = 100,
-      pages = Math.ceil((d.file_count ?? files.length) / count);
+    const pages = Math.ceil((d.file_count ?? files.length) / 100);
     filePage = Math.min(filePage, Math.max(0, pages - 1));
     if (pages > 1) {
-      const prev = button(tr("上一页", "Previous"), () => {
-        filePage--;
-        refresh();
-      });
-      const next = button(tr("下一页", "Next"), () => {
-        filePage++;
-        refresh();
-      });
-      prev.disabled = filePage === 0;
-      next.disabled = filePage >= pages - 1;
+      const prev = Object.assign(button(tr("上一页", "Previous"), () => { filePage--; refresh(); }), { disabled: filePage === 0 });
+      const next = Object.assign(button(tr("下一页", "Next"), () => { filePage++; refresh(); }), { disabled: filePage >= pages - 1 });
       el("tabs").append(prev, node("span", filePage + 1 + " / " + pages), next);
     }
-    if (el("advanced").hidden) {
-      const labels = {
-        VERIFIED: "校验通过",
-        COMPLETE: "已完成",
-        DOWNLOADING: "下载中",
-        VERIFYING: "校验中",
-        RETRY_WAIT: "等待重试",
-        PENDING: "等待中",
-        PAUSED: "已暂停",
-        QUEUED: "排队中",
-        FAILED: "失败",
-        BLOCKED: "已阻塞",
-        CORRUPT: "校验失败",
-        INTERRUPTED: "已中断",
-        REFRESHING: "正在刷新",
-      };
-      table(
-        "content",
-        ["文件", "状态", tr("文件大小", "Size"), "已接收 MB", "错误"],
-        files.map((f) => [
-          f.filename,
-          tr(labels[f.state] || f.state, f.state.toLowerCase().replaceAll("_", " ")),
-          f.size == null ? "—" : mb(f.size) + " MB",
-          mb(f.received + f.active),
-          f.error,
-        ]),
-      );
-      return;
-    }
-    table(
-      "content",
-      ["文件", "状态", "主机", "已接收 MB", "复用 MB", "错误", "重试时间"],
-      files.map((f) => [
-        f.filename,
-        f.state,
-        f.host,
-        mb(f.received + f.active),
-        mb(f.reused),
-        f.error,
-        f.retry ? when(f.retry) : null,
-      ]),
-    );
+    return simple
+      ? table("content", ["文件", "状态", tr("文件大小", "Size"), "已接收 MB", "错误"], files.map((f) => [
+          f.filename, tr(fileStateZh[f.state] || f.state, f.state.toLowerCase().replaceAll("_", " ")),
+          f.size == null ? "—" : mb(f.size) + " MB", mb(f.received + f.active), f.error]))
+      : table("content", ["文件", "状态", "主机", "已接收 MB", "复用 MB", "错误", "重试时间"], files.map((f) => [
+          f.filename, f.state, f.host, mb(f.received + f.active), mb(f.reused), f.error, f.retry ? when(f.retry) : null]));
   }
   if (tab === "分段") {
-    table(
-      "content",
-      ["文件", "主机", "分片范围", "已接收 MB", "进度比例", "MB/s"],
-      (d.streams || []).map((s) => {
-        const m = /^bytes=(\d+)-(\d+)$/.exec(s.span);
-        const pct = m ? ((100 * s.bytes) / (Number(m[2]) - Number(m[1]) + 1)).toFixed(1) + "%" : "—";
-        return [s.filename, s.host, s.span, mb(s.bytes || 0), pct, mb(s.bps || 0)];
-      }),
-    );
-  }
-  if (tab === "镜像") {
+    table("content", ["文件", "主机", "分片范围", "已接收 MB", "进度比例", "MB/s"], streams.map((s) => {
+      const m = /^bytes=(\d+)-(\d+)$/.exec(s.span);
+      const pct = m ? ((100 * s.bytes) / (Number(m[2]) - Number(m[1]) + 1)).toFixed(1) + "%" : "—";
+      return [s.filename, s.host, s.span, mb(s.bytes || 0), pct, mb(s.bps || 0)];
+    }));
+  } else if (tab === "镜像") {
     const hosts = new Map(Object.entries(d.host_counts || {}));
-    const streams = d.streams || [];
     for (const s of streams) if (!hosts.has(s.host)) hosts.set(s.host, 0);
-    table(
-      "content",
-      ["主机", "已记录文件", "活跃连接", "MB/s", "健康状态", "分片范围"],
-      Array.from(hosts, ([k, n]) => {
-        const live = streams.filter((s) => s.host === k);
-        const health = d.hosts?.find((h) => h.host === k);
-        return [
-          k,
-          n,
-          live.length,
-          mb(live.reduce((sum, s) => sum + (s.bps || 0), 0)),
-          health?.status,
-          live.map((s) => s.span).join(", "),
-        ];
-      }),
-    );
-  }
-  if (tab === "事件")
-    table(
-      "content",
-      ["时间", "事件", "文件", "说明"],
-      [...events]
-        .reverse()
-        .map((e) => [when(e.ts), e.event, e.filename, e.reason || e.error_type || e.selected || e.host]),
-    );
-  if (tab === "审计") {
+    table("content", ["主机", "已记录文件", "活跃连接", "MB/s", "健康状态", "分片范围"], Array.from(hosts, ([k, n]) => {
+      const live = streams.filter((s) => s.host === k);
+      return [k, n, live.length, mb(live.reduce((sum, s) => sum + (s.bps || 0), 0)),
+        d.hosts?.find((h) => h.host === k)?.status, live.map((s) => s.span).join(", ")];
+    }));
+  } else if (tab === "事件") {
+    table("content", ["时间", "事件", "文件", "说明"],
+      [...events].reverse().map((e) => [when(e.ts), e.event, e.filename, e.reason || e.error_type || e.selected || e.host]));
+  } else if (tab === "审计") {
     if (j) el("tabs").append(button("检查 NetCDF", () => control(j, "audit")));
-    if (!audit) el("content").replaceChildren(node("p", j ? "手动检查目录中的科学数据。" : "请先选择任务。"));
-    else {
-      table(
-        "content",
-        ["文件", "模式", "成员", "网格", "日历", "检查结果"],
-        audit.files.map((f) => [
-          f.filename,
-          f.model,
-          f.member,
-          f.grid,
-          f.calendar,
-          f.issues.join(", ") || "OK",
-        ]),
-      );
-      el("content").prepend(
-        node(
-          "p",
-          audit.detail ||
-            audit.status +
-              tr(" · 缺少试验 ", " · Missing experiments ") +
-              JSON.stringify(audit.missing_experiments),
-        ),
-      );
-    }
+    if (!audit) return el("content").replaceChildren(node("p", j ? tr("点击上方按钮检查 NetCDF。", "Click above to check NetCDF.") : tr("请先选择任务。", "Select a job first.")));
+    table("content", ["文件", "模式", "成员", "网格", "日历", "检查结果"],
+      audit.files.map((f) => [f.filename, f.model, f.member, f.grid, f.calendar, f.issues.join(", ") || "OK"]));
+    el("content").prepend(node("p", audit.detail || audit.status + tr(" · 缺少试验 ", " · Missing experiments ") + JSON.stringify(audit.missing_experiments)));
   }
 }
 async function refresh() {
   if (busy) return;
   busy = true;
-  const id = job,
-    requestedPage = filePage,
-    home = page === "home",
-    summary = page !== "transfer",
-    advanced = !el("advanced").hidden;
-  const stale = () =>
-    home !== (page === "home") ||
-    job !== id ||
-    requestedPage !== filePage ||
-    summary !== (page !== "transfer") ||
-    advanced !== !el("advanced").hidden;
+  const id = job, requestedPage = filePage, home = page === "home", summary = page !== "transfer", advanced = !el("advanced").hidden;
+  const stale = () => home !== (page === "home") || job !== id || requestedPage !== filePage || summary !== (page !== "transfer") || advanced !== !el("advanced").hidden;
   try {
-    const data = await request(
-      "/state?job=" +
-        encodeURIComponent(summary ? "" : job) +
-        "&home=" +
-        Number(home) +
-        "&summary=" +
-        Number(summary) +
-        "&advanced=" +
-        Number(advanced) +
-        "&offset=" +
-        offset +
-        "&page=" +
-        requestedPage +
-        "&revision=" +
-        (state.revision || ""),
-    );
+    const qs = new URLSearchParams({
+      job: summary ? "" : job, home: Number(home), summary: Number(summary),
+      advanced: Number(advanced), offset, page: requestedPage, revision: state.revision || "",
+    });
+    const data = await request("/state?" + qs);
     if (stale()) return;
     if (data.unchanged) {
+      if (Number.isFinite(data.server_time)) state.server_time = data.server_time;
       el("status").textContent = tr("● 已连接", "● Connected");
       return;
     }
     state = data;
-    events = events.concat(data.events).slice(-1000);
-    offset = data.offset;
-    draw();
-    el("status").textContent = tr("● 已连接", "● Connected");
+    if (Array.isArray(data.events)) events = events.concat(data.events).slice(-1000);
+    if (Number.isInteger(data.offset) && data.offset >= 0) offset = data.offset;
+    draw(); el("status").textContent = tr("● 已连接", "● Connected");
   } catch (e) {
-    el("status").textContent = e.message + tr(" · 正在重连", " · Reconnecting");
-  } finally {
-    busy = false;
-    if (stale()) refresh();
+    el("status").textContent = e.status === 403 ? e.message : e.message + tr(" · 正在重连", " · Reconnecting");
   }
+  finally { busy = false; if (stale()) refresh(); }
 }
 
 const selected = () => state.jobs?.find((j) => j.job_id === job);
-const group = (j) =>
-  !j || ["running", "paused", "queued"].includes(j.status)
-    ? "queue"
-    : j.status === "completed"
-      ? "done"
-      : "issues";
+const group = (j) => (!j || ["running", "paused", "queued"].includes(j.status) ? "queue" : j.status === "completed" ? "done" : "issues");
+const badgeNames = {
+  running: ["运行中", "Running"], queued: ["排队中", "Queued"], paused: ["已暂停", "Paused"], completed: ["已完成", "Completed"],
+  failed: ["失败", "Failed"], cancelled: ["已取消", "Cancelled"], completed_with_errors: ["部分失败", "Partial errors"],
+};
+const waitNames = { disk: ["等待磁盘空间", "Waiting · disk"], restart: ["正在恢复", "Recovering"], retry: ["等待重试", "Waiting · retry"] };
 
-function formatSize(bytes) {
-  if (bytes == null) return "—";
-  const i = Math.max(0, Math.min(4, Math.floor(Math.log10(bytes || 1) / 3)));
-  return Number((bytes / 1000 ** i).toFixed(2)) + " " + ["B", "KB", "MB", "GB", "TB"][i];
-}
 function appendUnbreakableYears(parent, text) {
   const re = /\b\d{4}\s*[–-]\s*\d{4}\b/g;
-  let last = 0,
-    match;
-  while ((match = re.exec(text))) {
-    if (match.index > last) parent.append(document.createTextNode(text.slice(last, match.index)));
-    const years = document.createElement("span");
-    years.className = "jobYears nowrap";
-    years.textContent = match[0];
-    parent.append(years);
-    last = match.index + match[0].length;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) parent.append(text.slice(last, m.index));
+    parent.append(node("span", m[0], "jobYears nowrap")); last = m.index + m[0].length;
   }
-  if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
+  if (last < text.length) parent.append(text.slice(last));
 }
 function jobLabelNodes(label) {
-  const wrap = document.createElement("span");
-  wrap.className = "jobTitle";
-  const raw = String(label || "");
-  const parts = raw.split(/\s*·\s*/).filter(Boolean);
-  if (parts.length <= 1) {
-    appendUnbreakableYears(wrap, raw);
-    return wrap;
-  }
+  const wrap = mk("span", "jobTitle"), raw = String(label || ""), parts = raw.split(/\s*·\s*/).filter(Boolean);
+  if (parts.length <= 1) { appendUnbreakableYears(wrap, raw); return wrap; }
   let start = 0;
-  if (/^CMIP\d+$/i.test(parts[0])) {
-    const tag = document.createElement("span");
-    tag.className = "jobProject";
-    tag.textContent = parts[0];
-    wrap.append(tag, document.createTextNode(" "));
-    start = 1;
-  }
+  if (/^CMIP\d+$/i.test(parts[0])) { wrap.append(node("span", parts[0], "jobProject"), " "); start = 1; }
   for (let i = start; i < parts.length; i++) {
-    const part = parts[i];
-    const seg = document.createElement("span");
-    seg.className = part.length <= 24 && !/\s/.test(part) ? "jobSeg nowrap" : "jobSeg";
+    const part = parts[i], seg = mk("span", part.length <= 24 && !/\s/.test(part) ? "jobSeg nowrap" : "jobSeg");
     appendUnbreakableYears(seg, part);
-    if (i < parts.length - 1) {
-      const sep = document.createElement("span");
-      sep.className = "jobSep";
-      sep.setAttribute("aria-hidden", "true");
-      sep.textContent = "·";
-      seg.append(sep);
-    }
-    wrap.append(seg);
-    if (i < parts.length - 1) wrap.append(document.createTextNode(" "));
+    if (i < parts.length - 1) { const sep = node("span", "·", "jobSep"); sep.setAttribute("aria-hidden", "true"); seg.append(sep); }
+    wrap.append(seg); if (i < parts.length - 1) wrap.append(" ");
   }
   return wrap;
 }
 function jobBadge(j) {
-  const names = {
-    running: ["运行中", "Running"],
-    queued: ["排队中", "Queued"],
-    paused: ["已暂停", "Paused"],
-    completed: ["已完成", "Completed"],
-    failed: ["失败", "Failed"],
-    cancelled: ["已取消", "Cancelled"],
-    completed_with_errors: ["部分失败", "Partial errors"],
-  };
-  const waits = {
-    disk: ["等待磁盘空间", "Waiting · disk"],
-    restart: ["正在恢复", "Recovering"],
-    retry: ["等待重试", "Waiting · retry"],
-  };
-  const label =
-    j.waiting_for && j.status === "running"
-      ? waits[j.waiting_for]
-        ? tr(...waits[j.waiting_for])
-        : tr(j.waiting_for, "Waiting · " + j.waiting_for)
-      : names[j.status]
-        ? tr(...names[j.status])
-        : j.status.replaceAll("_", " ");
-  const badge = document.createElement("span");
-  badge.textContent = label;
-  badge.className = "badge " + j.status;
-  return badge;
+  const label = j.waiting_for && j.status === "running"
+    ? (waitNames[j.waiting_for] ? tr(...waitNames[j.waiting_for]) : tr(j.waiting_for, "Waiting · " + j.waiting_for))
+    : (badgeNames[j.status] ? tr(...badgeNames[j.status]) : j.status.replaceAll("_", " "));
+  return node("span", label, "badge " + j.status);
 }
-function fraction(j) {
-  if (j.status === "completed") return 1;
-  return Math.min(
-    1,
-    j.size_known && j.total_bytes
-      ? j.bytes_downloaded / j.total_bytes
-      : j.completed_files / Math.max(1, j.total_files),
-  );
-}
-function metrics(id, items) {
-  el(id).replaceChildren(
-    ...items.map(([label, value, target]) => {
-      const card = node(target ? "button" : "article", label);
-      card.append(node("b", value));
-      if (target) card.onclick = () => show(target);
-      return card;
-    }),
-  );
-}
+const fraction = (j) => j.status === "completed" ? 1 : Math.min(1, j.size_known && j.total_bytes ? j.bytes_downloaded / j.total_bytes : j.completed_files / Math.max(1, j.total_files));
+const metrics = (id, items) => el(id).replaceChildren(...items.map(([label, value, target]) => {
+  const card = node(target ? "button" : "article", label); card.append(node("b", value));
+  if (target) card.onclick = () => show(target);
+  return card;
+}));
 function controls(j) {
-  const bar = node("nav", "");
+  const bar = mk("nav", "");
   if (group(j) === "queue") {
     const paused = j.status === "paused";
-    bar.append(
-      button(paused ? "继续" : "暂停", () => control(j, paused ? "resume" : "pause")),
-      button("取消", () => control(j, "cancel"), "warn"),
-    );
-  } else if (group(j) === "issues") {
-    bar.append(button("重试", () => control(j, "retry"), "primary"));
-  }
+    bar.append(button(paused ? "继续" : "暂停", () => control(j, paused ? "resume" : "pause")), button("取消", () => control(j, "cancel"), "warn"));
+  } else if (group(j) === "issues") bar.append(button("重试", () => control(j, "retry"), "primary"));
   return bar;
 }
 function jobRow(j) {
-  const row = node("div", "");
-  row.className = "jobRow";
-  const label = j.dataset_label || j.current_file || j.job_id;
-  const name = button("", () => select(j.job_id), "jobLink");
-  name.title = label;
-  const meta = document.createElement("small");
-  meta.className = "jobMeta";
-  const stamp = document.createElement("span");
-  stamp.textContent = new Date(j.created_at).toLocaleString();
-  const idTag = document.createElement("code");
-  idTag.className = "jobId";
-  idTag.textContent = j.job_id;
-  meta.append(stamp, idTag);
-  name.replaceChildren(jobLabelNodes(label), meta);
-
-  const progress = node("div", "");
-  progress.className = "jobProgress";
-  const progressMeta = node("div", "");
-  progressMeta.className = "jobProgressMeta";
-  const ratio = fraction(j);
-  const pct = document.createElement("strong");
-  pct.className = "jobPct";
-  pct.textContent = (ratio * 100).toFixed(1) + "%";
-  const files = document.createElement("small");
-  files.className = "jobFiles";
-  files.textContent = j.completed_files + " / " + j.total_files + tr(" 个文件", " files");
-  progressMeta.append(pct, files);
-  const bar = node("progress", "");
-  bar.className = "is-" + j.status;
-  bar.max = 1;
-  bar.value = ratio;
-  bar.setAttribute("aria-label", j.job_id);
-  progress.append(progressMeta, bar);
-
-  const actions = controls(j);
-  actions.prepend(button(tr("详情", "Details"), () => select(j.job_id), "jobDetailBtn"));
-  row.append(name, jobBadge(j), progress, actions);
+  const label = j.dataset_label || j.current_file || j.job_id, ratio = fraction(j);
+  const name = Object.assign(button("", () => select(j.job_id), "jobLink"), { title: label });
+  name.replaceChildren(jobLabelNodes(label), mk("small", "jobMeta", node("span", new Date(j.created_at).toLocaleString()), node("code", j.job_id, "jobId")));
+  const bar = Object.assign(node("progress", "", "is-" + j.status), { max: 1, value: ratio }); bar.setAttribute("aria-label", j.job_id);
+  const progress = mk("div", "jobProgress", mk("div", "jobProgressMeta", node("strong", (ratio * 100).toFixed(1) + "%", "jobPct"),
+    node("small", j.completed_files + " / " + j.total_files + tr(" 个文件", " files"), "jobFiles")), bar);
+  const actions = controls(j); actions.prepend(button(tr("详情", "Details"), () => select(j.job_id), "jobDetailBtn"));
+  const row = mk("div", "jobRow", name, jobBadge(j), progress, actions);
   if (group(j) === "issues") {
     row.classList.add("has-issue");
-    const reason = document.createElement("div");
-    reason.className = "reason";
-    const text = document.createElement("span");
-    text.textContent = j.error || tr("任务已取消，可重试。", "Cancelled. Retry to continue.");
-    reason.append(text);
-    row.append(reason);
+    row.append(mk("div", "reason", node("span", j.error || tr("已取消", "Cancelled"))));
   }
   return row;
 }
 function jobList(jobs) {
-  const home = page === "home";
-  const active = jobs.filter((j) => group(j) === "queue");
-  const running = active.filter((j) => j.status === "running");
-  if (home)
-    metrics("metrics", [
-      [tr("进行中", "Active"), state.totals?.active ?? active.length, "queue"],
-      [
-        tr("已完成任务", "Completed"),
-        state.totals?.done ?? jobs.filter((j) => group(j) === "done").length,
-        "done",
-      ],
-      [
-        tr("异常与取消", "Issues & cancelled"),
-        state.totals?.issues ?? jobs.filter((j) => group(j) === "issues").length,
-        "issues",
-      ],
-      [
-        tr("合计平均速度", "Combined job averages"),
-        formatSize(state.totals?.rate ?? running.reduce((v, j) => v + j.session_bps, 0)) + "/s",
-      ],
-    ]);
-  const shown = home ? jobs.slice(0, 5) : jobs.filter((j) => group(j) === page);
-  el("listTitle").textContent = home
-    ? tr("最近任务", "Recent jobs")
-    : tr("下载任务", "Download jobs") + " · " + shown.length;
+  const home = page === "home", active = jobs.filter((j) => group(j) === "queue"), running = active.filter((j) => j.status === "running");
+  if (home) metrics("metrics", [
+    [tr("进行中", "Active"), state.totals?.active ?? active.length, "queue"],
+    [tr("已完成任务", "Completed"), state.totals?.done ?? jobs.filter((j) => group(j) === "done").length, "done"],
+    [tr("异常与取消", "Issues & cancelled"), state.totals?.issues ?? jobs.filter((j) => group(j) === "issues").length, "issues"],
+    [tr("总平均速度", "Total average speed"), formatSize(state.totals?.rate ?? running.reduce((v, j) => v + j.session_bps, 0)) + "/s"],
+  ]);
+  const shown = home ? jobs.slice(0, 5) : jobs.filter((j) => group(j) === page), list = el("jobs");
+  el("listTitle").textContent = home ? tr("最近任务", "Recent jobs") : tr("下载任务", "Download jobs") + " · " + shown.length;
   el("bulk").hidden = page !== "queue" || !active.length;
-  el("pauseAll").disabled = !active.some((j) => j.status !== "paused");
-  el("resumeAll").disabled = !active.some((j) => j.status === "paused");
-  const list = el("jobs");
+  el("pauseAll").disabled = !active.some((j) => j.status !== "paused"); el("resumeAll").disabled = !active.some((j) => j.status === "paused");
   if (shown.length) {
-    const head = document.createElement("div");
-    head.className = "jobHead";
-    head.setAttribute("aria-hidden", "true");
-    const actionsHead = node("span", tr("操作", "Actions"));
-    actionsHead.className = "jobHeadActions";
-    head.append(
-      node("span", tr("任务", "Job")),
-      node("span", tr("状态", "Status")),
-      node("span", tr("进度", "Progress")),
-      actionsHead,
-    );
-    list.replaceChildren(head, ...shown.map(jobRow));
-    return;
+    const head = mk("div", "jobHead", node("span", tr("任务", "Job")), node("span", tr("状态", "Status")),
+      node("span", tr("进度", "Progress")), node("span", tr("操作", "Actions"), "jobHeadActions"));
+    head.setAttribute("aria-hidden", "true"); return list.replaceChildren(head, ...shown.map(jobRow));
   }
-  list.replaceChildren();
-  if (home || page === "queue") {
-    const start = node("div", "");
-    start.className = "empty";
-    start.append(
-      node(
-        "h2",
-        home && !jobs.length
-          ? tr("从第一个数据集开始", "Start with a dataset")
-          : tr("暂无进行中的任务", "No active jobs"),
-      ),
-      node(
-        "p",
-        tr(
-          "选择模式、试验与变量 → 核对文件和磁盘空间 → 启动下载",
-          "Choose data → Review files and free space → Start downloading",
-        ),
-      ),
-      button(tr("选择数据", "Choose data"), () => show("search"), "primary"),
-    );
-    list.append(start);
-  } else
-    list.append(
-      node(
-        "p",
-        page === "done"
-          ? tr("暂无已完成任务", "No completed jobs yet")
-          : tr("没有失败或取消的任务", "No failed or cancelled jobs"),
-      ),
-    );
+  if (home || page === "queue") return list.replaceChildren(mk("div", "empty",
+    node("h2", home && !jobs.length ? tr("从第一个数据集开始", "Start with a dataset") : tr("暂无进行中的任务", "No active jobs")),
+    node("p", tr("选择数据 → 核对空间 → 启动下载", "Choose data → Review space → Download")),
+    button(tr("选择数据", "Choose data"), () => show("search"), "primary")));
+  list.replaceChildren(node("p", page === "done" ? tr("暂无已完成任务", "No completed jobs yet") : tr("没有失败或取消的任务", "No failed or cancelled jobs")));
 }
 function openLibrary(id, j) {
   show(id);
-  const list = el("dataset");
-  const value =
-    id === "report" && j.authorization.approved_id
-      ? "plan:" + state.jobs.find((x) => x.authorization.approved_id === j.authorization.approved_id).job_id
-      : j.output_dir === config.output
-        ? ""
-        : state.jobs.find((x) => x.output_dir === j.output_dir).job_id;
-  list.value = value;
+  const jobs = state.jobs || [];
+  const planMatch = j.authorization.approved_id
+    ? jobs.find((x) => x.authorization.approved_id === j.authorization.approved_id)
+    : null;
+  const dirMatch = jobs.find((x) => x.output_dir === j.output_dir);
+  el("dataset").value = id === "report" && planMatch
+    ? "plan:" + planMatch.job_id
+    : j.output_dir === config?.output ? "" : (dirMatch?.job_id || "");
   libraryView();
 }
 function transfer(j) {
-  el("back").textContent = tr("← 返回列表", "← Back to list");
-  el("back").onclick = () => show(group(j));
-  el("speed").hidden = !j;
-  if (!j) {
-    el("notice").textContent = tr("正在读取任务…", "Loading job…");
-    return;
-  }
-  if (el("notice").textContent === tr("正在读取任务…", "Loading job…")) el("notice").textContent = "";
-  for (const [id] of pages) {
-    const link = el("nav-" + id);
-    link.classList.toggle("active", id === group(j));
-    link.setAttribute("aria-current", id === group(j) ? "page" : "false");
-  }
-  const live = j.status === "running" && !j.waiting_for;
-  const left = j.total_bytes - j.bytes_downloaded;
-  const eta =
-    live && j.size_known && j.session_bps && left > 0 ? Math.ceil(left / j.session_bps / 60) + " min" : "—";
+  el("back").textContent = tr("← 返回列表", "← Back to list"); el("back").onclick = () => show(group(j)); el("speed").hidden = !j;
+  const loading = tr("正在读取任务…", "Loading job…");
+  if (!j) { el("notice").textContent = loading; return; }
+  if (el("notice").textContent === loading) el("notice").textContent = "";
+  setNavActive(group(j), false);
+  const live = j.status === "running" && !j.waiting_for, left = j.total_bytes - j.bytes_downloaded;
+  const mins = live && j.size_known && j.session_bps && left > 0 ? Math.ceil(left / j.session_bps / 60) : 0;
+  const eta = mins ? (mins >= 60 ? Math.floor(mins / 60) + tr(" 小时 ", "h ") + (mins % 60) + tr(" 分钟", "m") : mins + tr(" 分钟", " min")) : "—";
   metrics("progressMetrics", [
-    [tr("已传输及复用", "Transferred & reused"), formatSize(j.bytes_downloaded)],
-    [tr("完成文件", "Files done"), j.completed_files + " / " + j.total_files],
+    [tr("已下载（含复用）", "Downloaded (incl. reused)"), formatSize(j.bytes_downloaded)],
+    [tr("已完成文件", "Files done"), j.completed_files + " / " + j.total_files],
     [tr("本次平均速度", "Session average"), formatSize(j.session_bps) + "/s"],
-    [tr("预计剩余时间", "Time remaining"), eta],
+    [tr("预计剩余", "Time remaining"), eta],
   ]);
   el("jobName").replaceChildren(jobLabelNodes(j.dataset_label || j.job_id), jobBadge(j));
-  el("total").className = "is-" + j.status;
-  el("total").max = 1;
-  el("total").value = fraction(j);
+  Object.assign(el("total"), { className: "is-" + j.status, max: 1, value: fraction(j) });
   el("percent").textContent = (fraction(j) * 100).toFixed(1) + "%";
-  el("destination").textContent =
-    j.output_dir +
-    " · " +
-    (j.size_known && j.total_bytes ? formatSize(j.total_bytes) : tr("按文件数计算", "File-based progress")) +
-    tr(" · 已复用 ", " · Reused ") +
-    j.skipped_files +
-    tr(" 个文件", " files");
-  el("current").textContent =
-    j.current_file && live ? tr("当前文件 · ", "Current file · ") + j.current_file : "";
-  el("problem").textContent =
-    j.waiting_for === "disk"
-      ? tr("请释放下载目录的磁盘空间。", "Free space on the destination disk.")
-      : j.error ||
-        (j.status === "cancelled"
-          ? tr("已取消。重试将复用可校验的断点。", "Cancelled. Retry to reuse valid partial files.")
-          : "");
-  el("controls").replaceChildren(...controls(j).children);
-  el("followup").replaceChildren();
-  if (group(j) !== "queue" && config) {
-    el("followup").append(
-      button(tr("本地校验", "Local data"), () => openLibrary("local", j), "primary"),
-      button(tr("查看报告选项", "Report options"), () => openLibrary("report", j)),
-    );
+  el("destination").textContent = j.output_dir + " · " +
+    (j.size_known && j.total_bytes ? formatSize(j.total_bytes) : tr("按文件数计算", "File-based")) +
+    (j.skipped_files ? tr(" · 复用 ", " · Reused ") + j.skipped_files : "");
+  if (Number(j.runtime?.request_failures) || Number(j.runtime?.retry_waits)) {
+    el("destination").textContent += tr(" · 失败 ", " · Failures ") +
+      j.runtime.request_failures + tr(" · 重试 ", " · Retries ") + j.runtime.retry_waits;
   }
+  el("current").textContent = j.current_file && live ? j.current_file : "";
+  el("problem").textContent = j.waiting_for === "disk" ? tr("磁盘空间不足。", "Low disk space.")
+    : j.error || (j.status === "cancelled" ? tr("已取消（重试将续传）", "Cancelled (retry resumes)") : "");
+  el("controls").replaceChildren(...controls(j).children);
+  el("followup").replaceChildren(...(group(j) !== "queue" && config ? [
+    button(tr("本地校验", "Local data"), () => openLibrary("local", j), "primary"),
+    button(tr("生成报告", "Reports"), () => openLibrary("report", j)),
+  ] : []));
   el("priority").hidden = group(j) !== "queue";
   if (group(j) === "queue" && !el("priority").contains(document.activeElement)) {
-    const label = node("label", tr("优先级", "Priority"));
     const picker = node("select", "");
-    for (const [value, zh] of [
-      ["high", "高"],
-      ["normal", "普通"],
-      ["low", "低"],
-    ])
-      picker.add(new Option(tr(zh, value), value, false, value === j.priority));
+    for (const [val, zh, en] of [["high", "高", "High"], ["normal", "普通", "Normal"], ["low", "低", "Low"]]) picker.add(new Option(tr(zh, en), val, false, val === j.priority));
     picker.onchange = () => control(j, picker.value);
-    label.append(picker);
-    el("priority").replaceChildren(label);
+    el("priority").replaceChildren(mk("label", "", tr("优先级", "Priority"), picker));
   }
   const bps = (state.data?.streams || []).reduce((n, s) => n + (s.bps || 0), 0);
-  el("scope").textContent =
-    tr("目录实时速度 ", "Directory live rate ") +
-    formatSize(bps) +
-    tr("/s · 最近 30 分钟 (MB/s)", "/s · Last 30 min (MB/s)");
-  el("snapshot").disabled = !state.data;
-  chart();
-  details();
+  el("scope").textContent = tr("实时 ", "Live ") + formatSize(bps) + tr("/s · 近 30 分钟", "/s · 30m");
+  el("snapshot").disabled = !state.data; chart(); details();
 }
-function draw() {
-  directories();
-  if (!el("queue").hidden) jobList(state.jobs || []);
-  if (page === "transfer") transfer(selected());
-}
+function draw() { directories(); if (!el("queue").hidden) jobList(state.jobs || []); if (page === "transfer") transfer(selected()); }
 
 const pages = [
-  ["home", "首页", "Home"],
-  ["search", "新建下载", "New download"],
-  ["queue", "进行中", "Active"],
-  ["done", "已完成", "Completed"],
-  ["issues", "异常与取消", "Issues & cancelled"],
-  ["settings", "设置", "Settings"],
+  ["home", "首页", "Home"], ["search", "新建下载", "New download"], ["queue", "进行中", "Active"],
+  ["done", "已完成", "Completed"], ["issues", "异常与取消", "Issues & cancelled"], ["settings", "设置", "Settings"],
 ];
 const libraryPages = [
-  ["done", "下载记录", "History"],
-  ["local", "本地校验", "Local data"],
-  ["science", "科学审计", "Audit"],
-  ["report", "科研报告", "Reports"],
+  ["done", "下载记录", "History"], ["local", "本地校验", "Local data"],
+  ["science", "科学审计", "Audit"], ["report", "科研报告", "Reports"],
 ];
-let page = "home",
-  config,
-  reviewing = null,
-  working = false,
-  view = 0;
+let page = "home", config, reviewing = null, working = false, view = 0;
 const workspace = (action, fields = {}) => request("/workspace", { action, ...fields });
+
 async function task(fn) {
-  if (working) return;
-  working = true;
-  el("notice").textContent = "";
-  el("pending").textContent = tr("处理中，请稍候…", "Working…");
-  try {
-    await fn();
-  } catch (e) {
-    el("notice").textContent = e.message;
-  } finally {
-    working = false;
-    el("pending").textContent = "";
+  if (working) {
+    el("notice").textContent = tr("上一项操作仍在进行，请稍候…", "Another request is still running; please wait…");
+    return;
   }
+  working = true; el("notice").textContent = ""; el("pending").textContent = tr("处理中…", "Working…");
+  try { await fn(); } catch (e) { el("notice").textContent = e.message; }
+  finally { working = false; el("pending").textContent = ""; }
 }
 function show(id) {
   const leavingHome = page === "home" && id !== "home";
-  page = id;
+  page = id; view++; el("notice").textContent = "";
   if (leavingHome && id !== "transfer") refresh();
   if (id === "home" && config) refreshSpace();
-  view++;
-  el("notice").textContent = "";
   const library = ["local", "science", "report"].includes(id);
   const parent = library ? "done" : id === "plan" ? "search" : id === "transfer" ? group(selected()) : id;
-  for (const [name, zh, en] of pages) {
-    const link = el("nav-" + name);
-    link.classList.toggle("active", name === parent);
-    link.setAttribute("aria-current", name === parent ? "page" : "false");
-    if (name === parent) el("title").textContent = tr(zh, en);
-  }
+  setNavActive(parent);
   if (id === "transfer") el("title").textContent = tr("下载详情", "Transfer details");
-  for (const section of ["search", "plan", "settings"]) el(section).hidden = id !== section;
+  for (const s of ["search", "plan", "settings"]) el(s).hidden = id !== s;
   el("new").hidden = ["search", "plan", "transfer"].includes(id);
   el("welcome").hidden = id !== "home";
   el("queue").hidden = !["home", "queue", "done", "issues"].includes(id);
@@ -2549,15 +1604,10 @@ function show(id) {
   el("steps").hidden = parent !== "search";
   el("stepSearch").classList.toggle("active", id === "search");
   el("steps").lastElementChild.classList.remove("active");
-  el("stepPlan").disabled = !reviewing;
-  el("stepPlan").classList.toggle("active", id === "plan");
-  if (library) {
-    directories();
-    libraryView();
-  }
+  el("stepPlan").disabled = !reviewing; el("stepPlan").classList.toggle("active", id === "plan");
+  if (library) { directories(); libraryView(); }
   if (id === "plan") review();
-  draw();
-  window.scrollTo(0, 0);
+  draw(); window.scrollTo(0, 0);
 }
 
 function directories() {
@@ -2568,330 +1618,136 @@ function directories() {
     const id = j.authorization.approved_id;
     if (page === "report" && id && !plans.has(id)) plans.set(id, j);
   }
-  const options = Array.from(dirs, ([path, id]) => [id, tr("整个目录 · ", "Directory · ") + path]);
-  for (const [id, j] of plans)
-    options.push(["plan:" + j.job_id, tr("计划 · ", "Plan · ") + id.slice(0,12) + " · " + j.output_dir]);
-  const list = el("dataset"), previous = list.value;
-  const signature = JSON.stringify(options);
-  if (signature === list.dataset.entries) return;
-  list.dataset.entries = signature;
-  list.replaceChildren(...options.map(([value, label]) => new Option(label, value, false, value === previous)));
+  const options = [
+    ...Array.from(dirs, ([path, id]) => [id, tr("整个目录 · ", "Directory · ") + path]),
+    ...Array.from(plans, ([id, j]) => ["plan:" + j.job_id, tr("计划 · ", "Plan · ") + id.slice(0, 12) + " · " + j.output_dir]),
+  ];
+  const list = el("dataset"), previous = list.value, sig = JSON.stringify(options);
+  if (sig === list.dataset.entries) return;
+  list.dataset.entries = sig;
+  list.replaceChildren(...options.map(([val, lbl]) => new Option(lbl, val, false, val === previous)));
   if (previous !== list.value && !el("library").hidden) libraryView();
 }
 function download(name, body) {
-  const a = node("a", "");
-  a.download = name;
-  a.href = URL.createObjectURL(new Blob([body], { type: name.endsWith(".csv") ? "text/csv;charset=utf-8" : name.endsWith(".json") ? "application/json" : "text/html;charset=utf-8" }));
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  const mime = name.endsWith(".csv") ? "text/csv;charset=utf-8" : name.endsWith(".json") ? "application/json" : "text/html;charset=utf-8";
+  const a = Object.assign(node("a", ""), { download: name, href: URL.createObjectURL(new Blob([body], { type: mime })) });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+const libraryRenderers = {
+  verify: (d) => [
+    tr("SHA-256 通过 ", "SHA-256 verified ") + d.ok + " / " + d.total + tr(" · 无校验值 ", " · No checksum ") +
+      d.no_checksum + tr(" · 失败 ", " · Failed ") + d.failed + tr(" · 待查可读性 ", " · Readability pending ") + d.checks_pending,
+    ["文件", "状态", "SHA-256"], d.results.map((f) => [f.filename, f.status, f.actual_sha256]),
+  ],
+  versions: (d) => [
+    tr("当前版本 ", "Current ") + d.current + " / " + d.total + tr(" · 错误 ", " · Errors ") + d.errors,
+    tr("文件|状态|最新版本|说明", "File|Status|Latest|Details"), d.results.map((f) => [f.filename, f.status, f.latest_version, f.message]),
+  ],
+  science: (d) => [
+    d.detail || d.status + tr(" · 缺少试验 ", " · Missing experiments ") + JSON.stringify(d.missing_experiments) +
+      tr(" · 混合成员或网格 ", " · Mixed members or grids ") + JSON.stringify(d.mixed_members_or_grids),
+    tr("文件|模式|成员|网格|开始|结束|日历|单位|检查结果", "File|Model|Member|Grid|Start|End|Calendar|Units|Findings"),
+    d.files.map((f) => [f.filename, f.model, f.member, f.grid, f.start, f.end, f.calendar, f.units, f.issues.join(", ") || "OK"]),
+  ],
+  report: (d) => [
+    d.summary.status + " · SHA-256 " + d.summary.verified + " / " + d.summary.files + " · NetCDF " + d.summary.science,
+    tr("文件|模式|版本|来源|主机|校验|SHA-256", "File|Model|Version|Source|Host|Check|SHA-256"),
+    d.records.map((f) => [f.file, f.model, f.version, f.source, f.host, f.check, f.actual]),
+  ],
+};
 function libraryView() {
-  view++;
-  el("summary").replaceChildren();
-  el("results").replaceChildren();
-  el("notice").textContent = "";
-  const actions =
-    page === "local"
-      ? [
-          ["verify", "核验 SHA-256", "Verify SHA-256"],
-          ["versions", "检查在线版本", "Check online versions"],
-        ]
-      : page === "science"
-        ? [["science", "检查 NetCDF", "Check NetCDF"]]
-        : [["report", "生成溯源报告", "Generate report"]];
-  el("actions").replaceChildren(
-    ...actions.map(([action, zh, en]) =>
-      button(
-        tr(zh, en),
-        () =>
-          task(async () => {
-            const current = view;
-            const selection = el("dataset").value;
-            const r = await workspace(action, { job: selection.replace(/^plan:/, ""),
-              scope: selection.startsWith("plan:") ? "plan" : "directory" });
-            if (current !== view) return;
-            const d = r.data || r;
-            const summary = el("summary");
-            summary.replaceChildren();
-            const rows = (titles, values) => table("results", titles.split("|"), values);
-            if (action === "verify") {
-              summary.append(
-                node(
-                  "p",
-                  tr("SHA-256 通过 ", "SHA-256 verified ") +
-                    d.ok +
-                    " / " +
-                    d.total +
-                    tr(" · 无校验值 ", " · No checksum ") +
-                    d.no_checksum +
-                    tr(" · 失败 ", " · Failed ") +
-                    d.failed +
-                    tr(" · 可读性待检查 ", " · Readability pending ") +
-                    d.checks_pending,
-                ),
-              );
-              rows(
-                ["文件", "状态", "SHA-256"].map(translate).join("|"),
-                d.results.map((f) => [f.filename, f.status, f.actual_sha256]),
-              );
-            } else if (action === "versions") {
-              summary.append(
-                node(
-                  "p",
-                  tr("当前版本 ", "Current ") +
-                    d.current +
-                    " / " +
-                    d.total +
-                    tr(" · 错误 ", " · Errors ") +
-                    d.errors,
-                ),
-              );
-              rows(
-                tr("文件|状态|最新版本|说明", "File|Status|Latest|Details"),
-                d.results.map((f) => [f.filename, f.status, f.latest_version, f.message]),
-              );
-            } else if (action === "science") {
-              summary.append(
-                node(
-                  "p",
-                  d.detail ||
-                    d.status +
-                      tr(" · 缺少试验 ", " · Missing experiments ") +
-                      JSON.stringify(d.missing_experiments) +
-                      tr(" · 混合成员或网格 ", " · Mixed members or grids ") +
-                      JSON.stringify(d.mixed_members_or_grids),
-                ),
-              );
-              rows(
-                tr(
-                  "文件|模式|成员|网格|开始|结束|日历|单位|检查结果",
-                  "File|Model|Member|Grid|Start|End|Calendar|Units|Findings",
-                ),
-                d.files.map((f) => [
-                  f.filename,
-                  f.model,
-                  f.member,
-                  f.grid,
-                  f.start,
-                  f.end,
-                  f.calendar,
-                  f.units,
-                  f.issues.join(", ") || "OK",
-                ]),
-              );
-            } else {
-              summary.append(
-                node(
-                  "p",
-                  d.summary.status +
-                    " · SHA-256 " +
-                    d.summary.verified +
-                    " / " +
-                    d.summary.files +
-                    " · NetCDF " +
-                    d.summary.science,
-                ),
-              );
-              rows(
-                tr("文件|模式|版本|来源|主机|校验|SHA-256", "File|Model|Version|Source|Host|Check|SHA-256"),
-                d.records.map((f) => [f.file, f.model, f.version, f.source, f.host, f.check, f.actual]),
-              );
-            }
-            if (d.summary?.matrix?.length) {
-              const panel = node("details","");
-              panel.append(node("summary",tr("计划覆盖情况","Plan coverage")));
-              for (const cell of d.summary.matrix) {
-                panel.append(node("p",[cell.model,cell.experiment,cell.variable,cell.member,cell.grid,cell.frequency,cell.years,
-                  cell.expected == null ? cell.status : cell.verified + "/" + cell.expected, cell.missing ? tr("缺失 ","Missing ") + cell.missing : ""].filter(Boolean).join(" · ")));
-              }
-              summary.append(panel);
-            }
-            if (r.csv !== undefined) {
-              summary.append(button(tr("导出 CSV","Export CSV"), () => download("report.csv",r.csv)),
-                button(tr("导出 JSON","Export JSON"), () => download("report.json",JSON.stringify(d,null,2))));
-            }
-            if (r.html)
-              summary.append(
-                button(tr("导出 HTML", "Export HTML"), () => download(action + ".html", r.html)),
-              );
-          }),
-        "primary",
-      ),
-    ),
-  );
+  view++; el("summary").replaceChildren(); el("results").replaceChildren(); el("notice").textContent = "";
+  const actions = {
+    local: [["verify", "核验 SHA-256", "Verify SHA-256"], ["versions", "核对线上版本", "Check latest versions"]],
+    science: [["science", "检查 NetCDF", "Check NetCDF"]], report: [["report", "生成下载报告", "Generate report"]],
+  }[page];
+  el("actions").replaceChildren(...actions.map(([action, zh, en]) => button(tr(zh, en), () => task(async () => {
+    const current = view, sel = el("dataset").value;
+    const r = await workspace(action, { job: sel.replace(/^plan:/, ""), scope: sel.startsWith("plan:") ? "plan" : "directory" });
+    if (current !== view) return;
+    const d = r.data || r, summary = el("summary"), [text, cols, rows] = libraryRenderers[action](d);
+    summary.replaceChildren(node("p", text)); table("results", cols, rows);
+    if (d.summary?.matrix?.length) {
+      summary.append(mk("details", "", node("summary", tr("计划覆盖情况", "Plan coverage")), ...d.summary.matrix.map((c) =>
+        node("p", [c.model, c.experiment, c.variable, c.member, c.grid, c.frequency, c.years,
+          c.expected == null ? c.status : c.verified + "/" + c.expected, c.missing ? tr("缺失 ", "Missing ") + c.missing : ""].filter(Boolean).join(" · ")))));
+    }
+    if (r.csv !== undefined)
+      summary.append(button(tr("导出 CSV", "Export CSV"), () => download("report.csv", r.csv)),
+        button(tr("导出 JSON", "Export JSON"), () => download("report.json", JSON.stringify(d, null, 2))));
+    if (r.html) summary.append(button(tr("导出 HTML", "Export HTML"), () => download(action + ".html", r.html)));
+  }), "primary")));
 }
 
 function review() {
-  const panel = el("review");
-  panel.replaceChildren();
-  el("files").hidden = true;
-  const edit = button(tr("修改检索条件", "Edit search"), () => show("search"));
-  if (!reviewing) {
-    panel.append(node("p", tr("尚未生成计划。请先检索数据。", "Search for data to prepare a plan.")), edit);
-    return;
-  }
+  const panel = el("review"), edit = button(tr("修改检索条件", "Edit search"), () => show("search"));
+  panel.replaceChildren(); el("files").hidden = true;
+  if (!reviewing) return panel.append(node("p", tr("尚未生成计划。请先检索数据。", "Search for data to prepare a plan.")), edit);
   const { plan: p, plan_id, reason, stage } = reviewing;
-
-  const unknown = p.files.some((f) => f.status === "download" && f.size_bytes == null);
-  const approved = stage === "approved";
-  el("stepPlan").classList.toggle("active", !approved);
-  el("steps").lastElementChild.classList.toggle("active", approved);
+  const unknown = p.files.some((f) => f.status === "download" && f.size_bytes == null), approved = stage === "approved";
+  el("stepPlan").classList.toggle("active", !approved); el("steps").lastElementChild.classList.toggle("active", approved);
+  const heading = [p.query.project.toUpperCase(), ...p.query.source_id, ...p.query.experiment_id, ...p.query.variable_id, p.query.years].filter(Boolean).join(" · ");
   panel.append(
-    node(
-      "h2",
-      [
-        p.query.project.toUpperCase(),
-        ...p.query.source_id,
-        ...p.query.experiment_id,
-        ...p.query.variable_id,
-        p.query.years,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    ),
-    node("p", tr("保存到 · ", "Save to · ") + p.output_dir),
-    node(
-      "strong",
-      tr("待下载 ", "To download ") +
-        p.files_to_download +
-        " / " +
-        p.total_files +
-        " · " +
-        (unknown ? tr("总大小未知", "Unknown total") : formatSize(p.bytes_to_download)) +
-        tr(" · 可用空间 ", " · Free space ") +
-        formatSize(p.free_disk_bytes),
-    ),
+    node("h2", heading), node("p", tr("保存到 · ", "Save to · ") + p.output_dir),
+    node("strong", tr("待下载 ", "To download ") + p.files_to_download + " / " + p.total_files + " · " +
+      (unknown ? tr("总大小未知", "Unknown total") : formatSize(p.bytes_to_download)) + tr(" · 可用空间 ", " · Free space ") + formatSize(p.free_disk_bytes)),
   );
-  if (!plan_id)
-    panel.append(node("p", tr("未找到文件，请调整检索条件。", "No matches. Edit the search criteria.")));
-  for (const message of [
-    ...p.notices,
-    ...p.hints.map((h) => h.message),
-    ...p.warnings.map((w) => w.field + " · " + w.top_values.join(", ") + " · " + w.suggestion),
-  ])
-    panel.append(node("p", message));
+  if (!plan_id) panel.append(node("p", tr("未找到文件，请调整检索条件。", "No matches. Edit the search criteria.")));
+  [...p.notices, ...p.hints.map((h) => h.message), ...p.warnings.map((w) => w.field + " · " + w.top_values.join(", ") + " · " + w.suggestion)]
+    .forEach((m) => panel.append(node("p", m)));
   if (!p.disk_ok) panel.append(node("p", tr("磁盘空间不足", "Insufficient disk space")));
-  const bar = node("nav", "");
-  bar.append(edit);
-  panel.append(bar);
+  const bar = mk("nav", "", edit); panel.append(bar);
   if (!plan_id) return;
   el("files").hidden = false;
-  table(
-    "files",
-    tr(
-      "文件|模式|成员|网格|版本|大小|状态|来源|副本|SHA-256",
-      "File|Model|Member|Grid|Version|Size|Status|Source|Replicas|SHA-256",
-    ).split("|"),
-    p.files.map((f) => [
-      f.filename,
-      f.source_id,
-      f.member,
-      f.grid,
-      f.dataset_version,
-      f.size_bytes == null ? "?" : formatSize(f.size_bytes),
-      f.status,
-      f.source,
-      f.replica_count,
-      f.sha256,
-    ]),
-  );
-  if (!p.files_to_download)
-    panel.append(
-      node("p", tr("本地已具备全部文件，无需下载。", "All files already available locally.")),
-      button(tr("本地校验", "Local data"), () => {
-        show("local");
-        el("dataset").value = "";
-        libraryView();
-      }),
-    );
+  table("files", tr("文件|模式|成员|网格|版本|大小|状态|来源|副本|SHA-256", "File|Model|Member|Grid|Version|Size|Status|Source|Replicas|SHA-256"),
+    p.files.map((f) => [f.filename, f.source_id, f.member, f.grid, f.dataset_version, f.size_bytes == null ? "?" : formatSize(f.size_bytes), f.status, f.source, f.replica_count, f.sha256]));
+  if (!p.files_to_download) {
+    panel.append(node("p", tr("本地已具备全部文件，无需下载。", "All files already available locally.")),
+      button(tr("本地校验", "Local data"), () => { show("local"); el("dataset").value = ""; libraryView(); }));
+  }
   if (!p.disk_ok || p.warnings.length || !p.files_to_download) return;
-  const check = document.createElement("input");
-  check.type = "checkbox";
+  const check = Object.assign(document.createElement("input"), { type: "checkbox" });
   if (reason && stage === "review") {
-    const label = node(
-      "label",
-      tr("确认大容量或未知大小的下载 · ", "Confirm large or unknown transfer · ") + reason,
-    );
-    label.prepend(check);
-    bar.before(label);
+    const label = node("label", tr("确认大容量或未知大小的下载 · ", "Confirm large or unknown transfer · ") + reason);
+    label.prepend(check); bar.before(label);
   }
   if (stage === "review") {
-    bar.before(
-      node(
-        "p",
-        tr(
-          "核对下方文件清单。批准后还需点击启动，才会下载。",
-          "Review the file list below. After approval, choose Start download to begin.",
-        ),
-      ),
-    );
-    const approve = button(
-      tr("批准此计划", "Approve plan"),
-      () =>
-        task(async () => {
-          await workspace("approve", { plan_id, confirm_large: check.checked });
-          if (reviewing?.plan_id !== plan_id) return;
-          reviewing.stage = "approved";
-          review();
-        }),
-      "primary",
-    );
-    approve.disabled = !!reason;
-    check.onchange = () => (approve.disabled = !check.checked);
-    bar.append(approve);
-  } else if (stage === "approved")
-    bar.append(
-      button(
-        tr("启动后台下载", "Start download"),
-        () =>
-          task(async () => {
-            const r = await workspace("run", { plan_id });
-            if (reviewing?.plan_id === plan_id) reviewing.stage = "started";
-            select(r.job_id);
-          }),
-        "primary",
-      ),
-    );
-  else bar.append(node("p", tr("已启动", "Started")));
+    const approve = button(tr("批准此计划", "Approve plan"), () => task(async () => {
+      await workspace("approve", { plan_id, confirm_large: check.checked });
+      if (reviewing?.plan_id === plan_id) { reviewing.stage = "approved"; review(); }
+    }), "primary");
+    approve.disabled = !!reason; check.onchange = () => (approve.disabled = !check.checked); bar.append(approve);
+  } else if (stage === "approved") {
+    bar.append(button(tr("启动后台下载", "Start download"), () => task(async () => {
+      const r = await workspace("run", { plan_id });
+      if (reviewing?.plan_id === plan_id) reviewing.stage = "started";
+      select(r.job_id);
+    }), "primary"));
+  } else bar.append(node("p", tr("已启动", "Started")));
 }
 
 function showSpace(bytes) {
-  el("space").textContent =
-    tr("可用空间 ", "Free space ") +
-    formatSize(bytes) +
-    (bytes == null ? "" : " · " + new Date().toLocaleTimeString());
+  el("space").textContent = tr("可用空间 ", "Free ") + formatSize(bytes);
 }
 function setup(data) {
   config = data;
   el("location").textContent = data.output;
   showSpace(data.free_bytes);
-  document
-    .querySelectorAll(".path")
-    .forEach((e) => (e.textContent = tr("下载目录 · ", "Output · ") + data.output));
-  for (const [k, v] of Object.entries(data.values)) {
-    const input = el("options").elements.namedItem(k);
-    if (input.type === "checkbox") input.checked = v;
-    else input.value = v;
-  }
+  document.querySelectorAll(".path").forEach((e) => (e.textContent = tr("下载目录 · ", "Output · ") + data.output));
+  fillForm(el("options"), data.values);
   fieldStates(el("options"));
   directories();
 }
 
 function fieldStates(form) {
-  let required = 0,
-    complete = 0,
-    filled = 0,
-    empty = 0,
-    errors = 0;
+  let req = 0, done = 0, filled = 0, empty = 0, errs = 0;
   for (const input of form.querySelectorAll("input, select")) {
     const label = input.closest("label");
     if (!label || label.hidden) continue;
     const toggle = input.type === "checkbox";
     let tag = label.querySelector(".field-state");
     if (!tag) {
-      tag = node("small", "");
-      tag.className = "field-state";
-      tag.id = "state-" + input.name;
+      tag = Object.assign(node("small", "", "field-state"), { id: "state-" + input.name });
       input.setAttribute("aria-describedby", tag.id);
       if (toggle) label.append(tag);
       else {
@@ -2902,149 +1758,95 @@ function fieldStates(form) {
       }
     }
     if (toggle) {
-      tag.textContent = input.disabled
-        ? tr("已指定成员", "Member specified")
-        : input.checked
-          ? tr("已开启", "On")
-          : tr("已关闭", "Off");
+      tag.textContent = input.disabled ? tr("已指定成员", "Member specified") : input.checked ? tr("已开启", "On") : tr("已关闭", "Off");
       tag.dataset.state = input.checked && !input.disabled ? "filled" : "empty";
       continue;
     }
-    const value = input.value.trim();
-    let error = "";
-    if (input.required && !value.replaceAll(",", "").trim()) error = tr("必填未填", "Required field missing");
-    if (input.name === "years" && value) {
-      const m = value.match(/^(\d{4})(?:\s*[-–:]\s*(\d{4}))?$/);
-      if (!m || (m[2] && m[1] > m[2])) error = tr("请输入年份或升序范围", "Enter a year or ascending range");
+    const val = input.value.trim(), v = input.validity;
+    let err = input.required && !val.replaceAll(",", "").trim() ? tr("必填未填", "Required field missing") : "";
+    if (input.name === "years" && val) {
+      const m = val.match(/^(\d{4})(?:\s*[-–:]\s*(\d{4}))?$/);
+      if (!m || (m[2] && m[1] > m[2])) err = tr("请输入年份或升序范围", "Enter a year or ascending range");
     }
-    if (
-      input.type === "number" &&
-      (input.validity.badInput ||
-        input.validity.rangeUnderflow ||
-        input.validity.rangeOverflow ||
-        input.validity.stepMismatch)
-    )
-      error = tr("整数 ", "Integer ") + input.min + "–" + input.max;
-    input.setCustomValidity(error);
-    input.setAttribute("aria-invalid", String(!!error));
-    if (input.required) {
-      required++;
-      if (!error) complete++;
-    }
-    if (error) errors++;
-    else if (value) filled++;
-    else empty++;
-    label.dataset.state = error ? "error" : value ? "filled" : "empty";
-    tag.textContent = error ? "! " + error : value ? tr("✓ 已填", "✓ Filled") : tr("未填", "Unfilled");
+    if (input.type === "number" && (v.badInput || v.rangeUnderflow || v.rangeOverflow || v.stepMismatch))
+      err = tr("整数 ", "Integer ") + input.min + "–" + input.max;
+    const showErr = Boolean(err) && (
+      !input.required || Boolean(val) || input.dataset.touched === "1" || form.dataset.submitted === "1"
+    );
+    input.setCustomValidity(err); input.setAttribute("aria-invalid", String(showErr));
+    if (input.required) { req++; if (!err) done++; }
+    if (showErr) errs++; else if (val) filled++; else empty++;
+    label.dataset.state = showErr ? "error" : val ? "filled" : "empty";
+    tag.textContent = showErr ? "! " + err : val ? tr("✓ 已填", "✓ Filled") : tr("未填", "Unfilled");
   }
   const summary = form.querySelector(".field-summary");
   summary.textContent = [
-    tr("必填 ", "Required ") + complete + "/" + required,
-    tr("已填 ", "Filled ") + filled,
-    tr("未填 ", "Unfilled ") + empty,
-    errors ? tr("待检查 ", "Check ") + errors : "",
-  ]
-    .filter(Boolean)
-    .join("  ·  ");
-  summary.classList.toggle("invalid", errors > 0);
+    tr("必填 ", "Required ") + done + "/" + req, tr("已填 ", "Filled ") + filled,
+    tr("未填 ", "Unfilled ") + empty, errs ? tr("待检查 ", "Check ") + errs : "",
+  ].filter(Boolean).join("  ·  ");
+  summary.classList.toggle("invalid", errs > 0);
 }
 
 if (english) {
   document.documentElement.lang = "en";
   document.querySelectorAll("[data-en]").forEach((e) => (e.textContent = e.dataset.en));
   el("language").textContent = "中文";
+} else if (document.title === "cmipget · Workspace") {
+  document.title = "cmipget · 下载中心";
 }
-el("language").onclick = () => {
-  sessionStorage.setItem("lang", english ? "zh" : "en");
-  location.reload();
-};
-for (const [id, zh, en] of pages) {
-  const item = button(tr(zh, en), () => show(id));
-  item.id = "nav-" + id;
-  el("menu").append(item);
-}
-for (const [id, zh, en] of libraryPages) {
-  const item = button(tr(zh, en), () => show(id));
-  item.id = "tool-" + id;
-  el("tools").append(item);
-}
-el("stepSearch").onclick = () => show("search");
+el("language").onclick = () => { sessionStorage.setItem("lang", english ? "zh" : "en"); location.reload(); };
+for (const [list, parent, prefix] of [[pages, "menu", "nav-"], [libraryPages, "tools", "tool-"]])
+  for (const [id, zh, en] of list) el(parent).append(Object.assign(button(tr(zh, en), () => show(id)), { id: prefix + id }));
+el("stepSearch").onclick = el("new").onclick = () => show("search");
 el("stepPlan").onclick = () => show("plan");
-el("new").onclick = () => show("search");
 el("dataset").onchange = libraryView;
-for (const [id, action] of [
-  ["pauseAll", "pause"],
-  ["resumeAll", "resume"],
-  ["applyLimits", "limits"],
-]) {
-  el(id).onclick = () =>
-    task(async () => {
-      // The home snapshot contains only the five most recent jobs.
-      const { jobs } = await request("/state?summary=1");
-      const targets = jobs.filter((j) =>
-        action === "resume" ? j.status === "paused" : ["running", "queued"].includes(j.status),
-      );
-      if (!targets.length) return;
-      const limits =
-        action === "limits"
-          ? { concurrency: config.values.concurrency, rate_limit_kib: config.values.rate_limit_kib }
-          : undefined;
-      if (
-        limits &&
-        !confirm(tr("重新打开活动任务并从断点恢复？", "Restart active transfers from saved ranges?"))
-      )
-        return;
-      const errors = [];
-      for (const j of targets) {
-        try {
-          await request("/control", {
-            job: j.job_id,
-            action,
-            digest: j.authorization.plan_sha256 || "",
-            limits,
-          });
-        } catch (e) {
-          errors.push(j.job_id + " " + e.message);
-        }
-      }
-      el("notice").textContent = errors.join(" · ");
-      refresh();
-    });
+
+for (const [id, action] of [["pauseAll", "pause"], ["resumeAll", "resume"], ["applyLimits", "limits"]]) {
+  el(id).onclick = () => task(async () => {
+    // The home snapshot contains only the five most recent jobs.
+    const { jobs } = await request("/state?summary=1");
+    const targets = jobs.filter((j) => (action === "resume" ? j.status === "paused" : ["running", "queued"].includes(j.status)));
+    if (!targets.length) return;
+    const limits = action === "limits" && config ? { concurrency: config.values.concurrency, rate_limit_kib: config.values.rate_limit_kib } : undefined;
+    if (action === "limits" && !limits) return;
+    if (limits && !confirm(tr("重新打开活动任务并从断点恢复？", "Restart active transfers from saved ranges?"))) return;
+    const errors = [];
+    for (const j of targets) {
+      try { await request("/control", { job: j.job_id, action, digest: j.authorization.plan_sha256 || "", limits }); }
+      catch (e) { errors.push(j.job_id + " " + e.message); }
+    }
+    el("notice").textContent = errors.join(" · "); refresh();
+  });
 }
-el("snapshot").onclick = () =>
-  task(async () => download("transfers.html", (await workspace("snapshot", { job })).html));
+el("snapshot").onclick = () => task(async () => download("transfers.html", (await workspace("snapshot", { job })).html));
+
 const form = el("search");
 let formRevision = 0;
 form.oninput = form.onchange = (event) => {
   if (event) formRevision++;
-  if (event && reviewing) {
-    reviewing = null;
-    sessionStorage.removeItem("plan_id");
-    el("stepPlan").disabled = true;
-  }
+  if (event?.target?.dataset) event.target.dataset.touched = "1";
+  if (event && reviewing) { reviewing = null; sessionStorage.removeItem("plan_id"); el("stepPlan").disabled = true; }
   const six = form.elements.project.value === "cmip6";
   el("tableField").hidden = form.elements.table_id.disabled = !six;
   el("regionField").hidden = form.elements.region.disabled = six;
   el("brandField").hidden = form.elements.branding_suffix.disabled = six;
+  form.elements.experiment_id.setAttribute("list", six ? "exp-cmip6" : "exp-cmip7");
+  form.elements.source_id.setAttribute("list", six ? "models-cmip6" : "models-cmip7");
+  form.elements.source_id.placeholder = six ? "ACCESS-CM2" : "ACCESS-ESM1-6";
   form.elements.one_member.disabled = !!form.elements.variant_label.value.trim();
   fieldStates(form);
 };
+form.addEventListener("invalid", () => { form.dataset.submitted = "1"; fieldStates(form); }, true);
 form.onchange();
 form.onsubmit = (e) => {
   e.preventDefault();
   task(async () => {
-    const query = Object.fromEntries(
-      [...new FormData(form)].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v),
-    );
+    const query = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
     query.one_member = !query.variant_label && form.elements.one_member.checked;
-    const current = view,
-      revision = formRevision;
-    const result = await workspace("plan", { query });
+    const current = view, revision = formRevision, result = await workspace("plan", { query });
     if (current !== view || revision !== formRevision) return;
-    reviewing = result;
-    el("stepPlan").disabled = false;
-    sessionStorage.setItem("plan_id", reviewing.plan_id || "");
-    show("plan");
+    reviewing = result; el("stepPlan").disabled = false;
+    sessionStorage.setItem("plan_id", reviewing.plan_id || ""); show("plan");
   });
 };
 el("options").oninput = () => fieldStates(el("options"));
@@ -3052,61 +1854,32 @@ el("options").onsubmit = (e) => {
   e.preventDefault();
   task(async () => {
     const values = {};
-    for (const input of el("options").elements)
-      if (input.name) values[input.name] = input.type === "checkbox" ? input.checked : Number(input.value);
-    setup(await workspace("settings", { values }));
-    el("notice").textContent = tr("已保存", "Saved");
+    for (const i of el("options").elements) if (i.name) values[i.name] = i.type === "checkbox" ? i.checked : Number(i.value);
+    setup(await workspace("settings", { values })); el("notice").textContent = tr("已保存", "Saved");
   });
 };
-el("doctor").onclick = () =>
-  task(async () => {
-    const r = await workspace("doctor");
-    el("health").textContent =
-      r.status + " · " + (r.free_bytes / 1e9).toFixed(1) + " GB · " + tr("可写 ", "Writable ") + r.writable;
-    table(
-      "checks",
-      tr("类型|主机|状态", "Type|Host|Status").split("|"),
-      r.checks.map((c) => [c.kind, c.host, c.error || c.http || c.ok]),
-    );
-  });
+el("doctor").onclick = () => task(async () => {
+  const r = await workspace("doctor");
+  el("health").textContent = r.status + " · " + formatSize(r.free_bytes) + " · " + tr("可写 ", "Writable ") + (r.writable ? tr("是", "yes") : tr("否", "no"));
+  table("checks", tr("类型|主机|状态", "Type|Host|Status"), r.checks.map((c) => [c.kind, c.host, c.error || c.http || c.ok]));
+});
 async function refreshSpace() {
   if (document.hidden || page !== "home") return;
-  try {
-    const data = await workspace("space");
-    showSpace(data.free_bytes);
-  } catch {
-    showSpace(null);
-  }
+  try { showSpace((await workspace("space")).free_bytes); } catch { showSpace(null); }
 }
 setInterval(refreshSpace, 30000);
-document.addEventListener("visibilitychange", refreshSpace);
+document.addEventListener("visibilitychange", () => { refreshSpace(); if (!document.hidden) refresh(); });
 show("home");
 task(async () => {
   setup(await workspace("settings"));
   const plan_id = sessionStorage.getItem("plan_id");
-  if (plan_id) {
-    reviewing = await workspace("inspect", { plan_id });
-    for (const [key, value] of Object.entries(reviewing.plan.query)) {
-      const input = form.elements.namedItem(key);
-      if (!input) continue;
-      if (input.type === "checkbox") input.checked = value;
-      else input.value = value ?? "";
-    }
-    form.onchange();
-    el("stepPlan").disabled = false;
-    if (page === "plan") review();
-  }
+  if (!plan_id) return;
+  reviewing = await workspace("inspect", { plan_id });
+  fillForm(form, reviewing.plan.query); form.onchange();
+  el("stepPlan").disabled = false; if (page === "plan") review();
 });
-window.onresize = () => {
-  if (page === "transfer") chart();
-};
-refresh();
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refresh();
-});
-setInterval(() => {
-  if (!document.hidden) refresh();
-}, 3000);
+window.onresize = () => { if (page === "transfer") chart(); };
+refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 3000);
 
 el("language").onclick = () => location.search = english ? "?lang=zh" : "?lang=en";
 })();

@@ -24,19 +24,42 @@ from cmipget.validation.science import scientific_audit
 from cmipget.validation.verify import verify_manifest
 from cmipget.web.reports import render
 
+_OPTIONS = frozenset(
+    "rate_limit_kib concurrency segment_count segmented recovery_rounds keep_awake".split()
+)
+_QUERY_FIELDS = frozenset(
+    "project source_id experiment_id variable_id frequency years "
+    "variant_label grid_label table_id branding_suffix region one_member".split()
+)
+_PLAN_EXCLUDE = {
+    "globus_urls": True, "kerchunk_urls": True, "routes": True,
+    "files": {"__all__": {"urls", "local_source_path"}},
+}
+_HISTORY_SQL = (
+    "SELECT CAST(ts/10 AS INTEGER)*10,sum(received)/1e7 "
+    "FROM samples WHERE ts>? GROUP BY 1 ORDER BY 1"
+)
+
+
+def _check(ok: bool, msg: str):
+    if not ok:
+        raise ValueError(msg)
+
 
 def replay(root: Path, offset: int):
-    log = journal_path(root).with_name("events.jsonl")
-    events: list[dict] = []
+    log, events = journal_path(root).with_name("events.jsonl"), []
     if not log.exists():
         return events, 0
     with log.open("rb") as stream:
-        if offset > log.stat().st_size:
-            offset = 0
-        stream.seek(max(0, offset))
+        size = log.stat().st_size
+        if offset == 0 and size > 131_072:
+            stream.seek(size - 131_072 - 1)
+            stream.readline()
+            offset = stream.tell()
+        else:
+            stream.seek(0 if offset > size else max(0, offset))
         for _ in range(200):
-            line = stream.readline()
-            if not line.endswith(b"\n"):
+            if not (line := stream.readline()).endswith(b"\n"):
                 break
             offset = stream.tell()
             try:
@@ -46,7 +69,7 @@ def replay(root: Path, offset: int):
     return events, offset
 
 
-def _stamp(path):
+def _stamp(path: Path):
     try:
         st = path.stat()
         return st.st_ino, st.st_size, st.st_mtime_ns
@@ -55,80 +78,46 @@ def _stamp(path):
 
 
 def snapshot(
-    scope: Path | None,
-    job_id: str,
-    offset: int,
-    page: int | None = None,
-    revision: str = "",
-    *,
-    summary=False,
-    home=False,
-    advanced=True,
+    scope: Path | None, job_id: str, offset: int, page: int | None = None, revision: str = "",
+    *, summary=False, home=False, advanced=True,
 ):
-    jobs = [
-        j for j in list_jobs(cached=True) if scope is None or Path(j.output_dir).resolve() == scope
-    ]
+    jobs = [j for j in list_jobs(cached=True) if not scope or Path(j.output_dir).resolve() == scope]
     root = scope
     if job_id:
         job = next((j for j in jobs if j.job_id == job_id), None)
-        if not job:
-            raise ValueError("Job outside dashboard scope")
+        _check(job is not None, "Job outside dashboard scope")
         root = Path(job.output_dir)
     totals = None
     if home:
         active = sum(j.status in ("queued", "paused", "running") for j in jobs)
         done = sum(j.status == "completed" for j in jobs)
-        totals = dict(
-            active=active,
-            done=done,
-            issues=len(jobs) - active - done,
-            rate=sum(j.session_bps for j in jobs if j.status == "running"),
-        )
-        jobs = jobs[:5]
+        rate = sum(j.session_bps for j in jobs if j.status == "running")
+        totals, jobs = dict(active=active, done=done, issues=len(jobs) - active - done,
+                            rate=rate), jobs[:5]
     result = dict(
         jobs=[j.model_dump(mode="json", exclude={"plan_path", "report_path"}) for j in jobs],
-        events=[],
-        offset=0,
-        history=[],
-        data=None,
+        events=[], offset=0, history=[], data=None, server_time=int(time.time()),
+        **({"totals": totals} if home else {}),
     )
-    if home:
-        result["totals"] = totals
     if summary or home:
         root = None
     if page is not None:
         stamps = []
         if root:
-            db_path = journal_path(root)
-            stamps = [
-                _stamp(p)
-                for p in (
-                    db_path,
-                    Path(str(db_path) + "-wal"),
-                    db_path.with_name("events.jsonl"),
-                    default_host_stats_path(),
-                )
-            ]
+            db = journal_path(root)
+            stamps = [_stamp(p) for p in (
+                db, Path(f"{db}-wal"), db.with_name("events.jsonl"), default_host_stats_path()
+            )]
         # Expire even unchanged snapshots to age out stalled streams and chart history.
-        key = (
-            summary,
-            totals,
-            advanced,
-            job_id,
-            page,
-            result["jobs"],
-            stamps,
-            int(time.time() // 30),
-        )
+        key = (summary, totals, advanced, job_id, page, result["jobs"], stamps,
+               int(time.time() // 30))
         token = hashlib.blake2s(repr(key).encode(), digest_size=12).hexdigest()
-        if revision == token and (
-            not advanced or not root or not stamps[2] or stamps[2][1] == offset
-        ):
-            return {"unchanged": True}
+        if revision == token and (not advanced or not root or not stamps[2]
+                                  or stamps[2][1] == offset):
+            return {"unchanged": True, "server_time": int(time.time())}
         result["revision"] = token
     if root and journal_path(root).is_file():
-        data = _diagnose(root, page, advanced=advanced)
-        result["data"] = data
+        data = result["data"] = _diagnose(root, page, advanced=advanced)
         if advanced:
             tracker = HostHealthTracker(persist_path=default_host_stats_path())
             tracker.load()
@@ -139,165 +128,109 @@ def snapshot(
         else:
             result["offset"] = offset
         with _open(root) as db:
-            result["history"] = [
-                list(r)
-                for r in db.execute(
-                    "SELECT CAST(ts/10 AS INTEGER)*10,sum(received)/1e7 "
-                    "FROM samples WHERE ts>? GROUP BY 1 ORDER BY 1",
-                    (time.time() - 1800,),
-                )
-            ]
+            result["history"] = [list(r) for r in db.execute(_HISTORY_SQL, (time.time() - 1800,))]
     return result
 
 
 def make_workspace(scope: Path | None):
     """Keep approval state and its lock private to one dashboard instance."""
-    output = scope or Path("cmip_data").resolve()
-    plans: dict[str, str] = {}
-    lock = Lock()
-    options = {
-        "rate_limit_kib",
-        "concurrency",
-        "segment_count",
-        "segmented",
-        "recovery_rounds",
-        "keep_awake",
-    }
+    output, plans, lock = scope or Path("cmip_data").resolve(), {}, Lock()
 
     def preview(plan, key):
-        data = plan.model_dump(
-            mode="json",
-            exclude={
-                "globus_urls": True,
-                "kerchunk_urls": True,
-                "routes": True,
-                "files": {"__all__": {"urls", "local_source_path"}},
-            },
-        )
         return dict(
-            plan=data,
-            plan_id=key,
+            plan=plan.model_dump(mode="json", exclude=_PLAN_EXCLUDE), plan_id=key,
             stage=plans.get(key, "review"),
             reason=plan.confirmation_reason() if plan.exceeds_limit else "",
         )
 
     def workspace(payload):
         action = payload.get("action")
-        if not isinstance(action, str):
-            raise ValueError("Expected an action")
+        _check(isinstance(action, str), "Expected an action")
         if action == "space":
             return dict(free_bytes=_free_disk_bytes(output))
         if action == "settings":
-            config = operations.settings()
-            values = payload.get("values")
-            if values is not None:
-                if not isinstance(values, dict) or not values.keys() <= options:
-                    raise ValueError("Unsupported settings")
-                config = DownloadConfig.model_validate(
-                    {**config.model_dump(), **values}, strict=True
-                )
-                operations.save_settings(config)
-            return dict(
-                output=str(output),
-                free_bytes=_free_disk_bytes(output),
-                version=__version__,
-                values=config.model_dump(include=options),
-            )
+            cfg = operations.settings()
+            if (vals := payload.get("values")) is not None:
+                _check(isinstance(vals, dict) and vals.keys() <= _OPTIONS, "Unsupported settings")
+                cfg = DownloadConfig.model_validate({**cfg.model_dump(), **vals}, strict=True)
+                operations.save_settings(cfg)
+            return dict(output=str(output), free_bytes=_free_disk_bytes(output),
+                        version=__version__, values=cfg.model_dump(include=_OPTIONS))
         if action == "plan":
-            fields = {
-                "project",
-                "source_id",
-                "experiment_id",
-                "variable_id",
-                "frequency",
-                "years",
-                "variant_label",
-                "grid_label",
-                "table_id",
-                "branding_suffix",
-                "region",
-                "one_member",
-            }
             raw = payload.get("query")
-            if (
-                not isinstance(raw, dict)
-                or not raw.keys() <= fields
-                or not all(
-                    isinstance(v, str) or (k == "one_member" and isinstance(v, bool))
-                    for k, v in raw.items()
-                )
-            ):
-                raise ValueError("Invalid search fields")
-            if not isinstance(raw.get("one_member", False), bool):
-                raise ValueError("Invalid member selection")
-            query = Query.model_validate(raw)
-            if not query.variable_id or not query.experiment_id:
-                raise ValueError("Variable and experiment required")
-            plan = CMIPClient().plan_sync(query, output, max_total_gb=10)
+            ok = isinstance(raw, dict) and raw.keys() <= _QUERY_FIELDS and all(
+                isinstance(v, str) or (k == "one_member" and isinstance(v, bool))
+                for k, v in raw.items()
+            )
+            _check(ok, "Invalid search fields")
+            _check(isinstance(raw.get("one_member", False), bool), "Invalid member selection")
+            q = Query.model_validate(raw)
+            _check(bool(q.variable_id and q.experiment_id), "Variable and experiment required")
+            try:
+                node_pref = operations.settings().node
+            except ValueError:
+                node_pref = "auto"
+            plan = CMIPClient(node=node_pref).plan_sync(
+                q, output, max_total_gb=10
+            )
             key = operations.freeze(plan) if plan.files else None
             if key:
                 with lock:
-                    plans.setdefault(key, "review")
+                    stage = plans.pop(key, "review")
+                    if len(plans) >= 128:
+                        plans.pop(next(iter(plans)))
+                    plans[key] = stage
             return preview(plan, key)
         if action == "inspect":
             key = payload.get("plan_id")
-            if not isinstance(key, str) or key not in plans:
-                raise ValueError("Unknown plan")
-            return preview(refresh_space(operations.saved(key)[0]), key)
+            with lock:
+                _check(isinstance(key, str) and key in plans, "Unknown plan")
+                plans[key] = plans.pop(key)
+                saved_plan = refresh_space(operations.saved(key)[0])
+            return preview(saved_plan, key)
         if action in ("approve", "run"):
             key = payload.get("plan_id")
             with lock:
-                if not isinstance(key, str) or key not in plans:
-                    raise ValueError("Review the plan in this session first")
+                _check(isinstance(key, str) and key in plans,
+                       "Review the plan in this session first")
                 plan, _ = operations.saved(key)
                 blocker = transfer_blocker(refresh_space(plan))
-                if (
-                    Path(plan.output_dir) != output
-                    or plan.warnings
-                    or blocker == "insufficient_disk_space"
-                ):
-                    raise ValueError("Resolve plan warnings or disk space first")
-                if not plan.files_to_download:
-                    raise ValueError("No files to download")
+                ok_dir = Path(plan.output_dir) == output and not plan.warnings
+                _check(ok_dir and blocker != "insufficient_disk_space",
+                       "Resolve plan warnings or disk space first")
+                _check(bool(plan.files_to_download), "No files to download")
                 if action == "approve":
-                    if (
-                        blocker == "confirmation_required"
-                        and payload.get("confirm_large") is not True
-                    ):
-                        raise ValueError("confirmation_required: " + plan.confirmation_reason())
-                    if plans[key] != "review":
-                        raise ValueError("Plan already approved or started")
-                    operations.saved(key, approve=True, yes=payload.get("confirm_large") is True)
+                    yes = payload.get("confirm_large") is True
+                    _check(blocker != "confirmation_required" or yes,
+                           f"confirmation_required: {plan.confirmation_reason()}")
+                    _check(plans[key] == "review", "Plan already approved or started")
+                    operations.saved(key, approve=True, yes=yes)
                     plans[key] = "approved"
                     return dict(approved=True)
-                if plans[key] != "approved":
-                    raise ValueError("Approval required")
+                _check(plans[key] == "approved", "Approval required")
                 job = operations.run_saved(key)
                 plans[key] = "started"
                 return dict(job_id=job.job_id)
-        root = output
-        approved_id = None
+        root, approved_id = output, None
         if payload.get("job"):
-            if not isinstance(payload["job"], str):
-                raise ValueError("Invalid job")
-            selected = get_job(payload["job"])
-            root = Path(selected.output_dir).resolve()
-            if scope and root != scope:
-                raise ValueError("Job outside dashboard scope")
+            _check(isinstance(payload["job"], str), "Invalid job")
+            sel = get_job(payload["job"])
+            root = Path(sel.output_dir).resolve()
+            _check(not scope or root == scope, "Job outside dashboard scope")
             if action == "report" and payload.get("scope") == "plan":
-                approved_id = selected.authorization.get("approved_id")
-        if action == "report" and payload.get("scope") == "plan" and not approved_id:
-            raise ValueError("Select a job with an approved plan")
+                approved_id = sel.authorization.get("approved_id")
+        if action == "report" and payload.get("scope") == "plan":
+            _check(bool(approved_id), "Select a job with an approved plan")
         if action == "verify":
             return verify_manifest(root).model_dump(mode="json")
         if action == "versions":
             return CMIPClient().audit_sync(root).model_dump(mode="json")
         if action == "science":
-            data = scientific_audit(root)
-            return dict(data=data, html=render(data) if "coverage" in data else None)
+            d = scientific_audit(root)
+            return dict(data=d, html=render(d) if "coverage" in d else None)
         if action == "report":
-            data = report(root, approved_id)
-            return dict(data=data, html=render_report(data, "html"), csv=render_report(data, "csv"))
+            d = report(root, approved_id)
+            return dict(data=d, html=render_report(d, "html"), csv=render_report(d, "csv"))
         if action == "snapshot":
             return dict(html=render(diagnose(root)))
         if action == "doctor":

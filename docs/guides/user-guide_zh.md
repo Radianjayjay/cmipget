@@ -15,7 +15,7 @@
 
 ## 1. 安装与运行
 
-`cmipget` 是纯 Python 包（`py3-none-any`，需要 Python 3.10 及以上版本），不依赖 Rust 或 C 编译器。
+`cmipget` 是纯 Python 包（`py3-none-any`，需要 Python 3.10 及以上版本），不依赖 Rust 或 C 编译器。Conda / Mamba 用户也可直接使用根目录下的 [`environment.yml`](../../environment.yml) 创建环境。
 
 ### 1.1 标准安装
 
@@ -188,7 +188,17 @@ cmipget audit ./cmip_data --json
 
 CMIP6 同时指定模式和变量时，STAC 返回空结果或请求失败会自动补查 Solr。使用 `--solr-search` 可在 STAC 有结果时也联合检索。在线审计在 STAC 查不到版本时按完整 CMIP6 数据集标识复查 Solr。同版本还需确认文件名和清单中已有的 SHA-256。索引缺失不能证明数据已撤回。
 
-### 3.8 `cmipget export`：导出外部下载列表
+### 3.8 `cmipget cite` 与 `cmipget reproduce`：论文引用与确定性复现锁文件
+
+从已校验的数据目录导出 BibTeX / Markdown / CSV 引用表以及锁定版本与 SHA-256 的 `cmipget.lock`，供论文致谢、审稿人核验或合作者一键复现完全一致的数据集：
+
+```bash
+cmipget cite ./cmip_data --format bibtex --lock ./cmipget.lock
+cmipget cite ./cmip_data --format markdown -o ./citations.md
+cmipget reproduce ./cmipget.lock -o ./repro_data --json
+```
+
+### 3.9 `cmipget export`：导出外部下载列表
 
 ```bash
 cmipget export --format aria2c --out-file cmip.aria2 -p cmip7 -e historical -v tas -f mon --one-member
@@ -197,7 +207,7 @@ cmipget export --format wget --out-file download.sh -p cmip7 -e historical -v ta
 
 支持 `urls`、`aria2c`、`wget`（生成带 `.part` 原子重命名和可移植 SHA-256 校验的 shell 脚本）、`globus`、`opendap`、`kerchunk` 六种格式。
 
-### 3.9 `cmipget cloud`：第三方 Pangeo GCS / AWS 云端 Zarr
+### 3.10 `cmipget cloud`：第三方 Pangeo GCS / AWS 云端 Zarr
 
 ```bash
 cmipget cloud search -v tos -e historical -t Omon --one-member --provider all
@@ -206,7 +216,7 @@ cmipget cloud download -v tos -e historical -t Omon -m CanESM5 -yr 2000-2014 --p
 
 Pangeo 云端镜像只包含 CMIP6 数据，属于第三方转制的 Zarr，内容与 ESGF 原始 NetCDF 不保证逐字节一致，也没有 ESGF SHA-256（在 `manifest.json` 中标记为 `cloud_zarr_gcs` 或 `cloud_zarr_aws`）。`cloud download` 默认限制每次最多导出 `--max-stores 5`，超出需传 `--yes` 或调高上限。索引文件会缓存在本地缓存目录，加 `--refresh` 可强制刷新。
 
-### 3.10 `cmipget mcp` 与 `cmipget skill`
+### 3.11 `cmipget mcp` 与 `cmipget skill`
 
 ```bash
 cmipget mcp                                # 以 stdio 方式启动 MCP Server
@@ -413,6 +423,8 @@ if cloud_res.stores:
 | `${XDG_CONFIG_HOME:-~/.config}/cmipget/mirrors.toml` | `~/.config/cmipget/mirrors.toml` | 全局默认镜像规则文件（`[[mirrors]]`） |
 | `CMIPGET_LOCAL_ROOTS` | 未设置 | 只读共享本地 CMIP 目录列表（POSIX 用 `:` 分隔，Windows 用 `;` 分隔） |
 | `CMIPGET_JOBS_DIR` | `~/.cmipget/jobs` | 后台作业的状态文件、日志、文件锁与计划文件存放目录 |
+| `CMIPGET_ALLOWED_ROOTS` | 未设置 | 可选的 MCP 工具目录白名单（POSIX 用 `:` 分隔，Windows 用 `;` 分隔），限制可访问的读写路径 |
+| `CMIPGET_ALLOW_FAKE_IP` | 未设置 | 设为 `1` 允许 TUN fake-IP 透明代理返回的 RFC 2544（`198.18.0.0/15`）DNS 解析地址（或直接传 `--proxy`） |
 | `CMIPGET_WORKER_PROXY` | 内部使用 | 用于把包含账号密码的代理 URL 从主进程安全传给后台子进程 |
 
 ## 8. 常见问题

@@ -97,6 +97,14 @@ async def test_mcp_direct_tools_guards_and_isolated_stdio(
     )
     assert p_out["total_files"] == 1
 
+    from cmipget.mcp.tools import manage_catalog
+
+    monkeypatch.setenv("CMIPGET_CACHE_DIR", str(tmp_path / "cat_cache"))
+    ref_out = await manage_catalog(action="refresh", project="cmip7", variable_id=["tas"])
+    assert ref_out["project"] == "cmip7" and "diff" in ref_out
+    off_out = await manage_catalog(action="offline", project="cmip7", variable_id=["tas"])
+    assert off_out["offline"] is True and len(off_out["coverage"]) >= 1
+
     monkeypatch.setattr(
         "cmipget.client.CMIPClient.plan",
         lambda *_a, **_kw: _async_val(
@@ -188,11 +196,44 @@ async def test_mcp_direct_tools_guards_and_isolated_stdio(
                 "repair_download",
                 "audit_scientific_data",
                 "acquisition_report",
+                "manage_catalog",
+                "prune_jobs",
+                "adopt_local_files",
+                "generate_citations",
+                "reproduce_lockfile",
             } == names
             schemas = {t.name: t.model_dump(by_alias=True)["inputSchema"] for t in tools_res.tools}
             assert schemas["plan_download"]["properties"]["freeze_plan"]["default"] is False
             assert schemas["repair_download"]["properties"]["dry_run"]["default"] is True
+            assert schemas["prune_jobs"]["properties"]["dry_run"]["default"] is True
             assert "plan_sha256" in schemas["control_download_job"]["required"]
+            assert "action" in schemas["manage_catalog"]["required"]
+
+            sub_add = await session.call_tool(
+                "manage_catalog",
+                {
+                    "action": "subscribe",
+                    "name": "cmip7-tas",
+                    "project": "cmip7",
+                    "variable_id": ["tas"],
+                },
+            )
+            assert sub_add.is_error is False
+            assert json.loads(sub_add.content[0].text)["auto_download"] is False
+
+            sub_list = await session.call_tool("manage_catalog", {"action": "subscriptions"})
+            assert sub_list.is_error is False
+            assert len(json.loads(sub_list.content[0].text)["subscriptions"]) == 1
+
+            offline_res = await session.call_tool(
+                "manage_catalog", {"action": "offline", "project": "cmip7", "variable_id": ["tas"]}
+            )
+            assert offline_res.is_error is False
+            assert json.loads(offline_res.content[0].text)["total_matched"] == 0
+
+            prune_res = await session.call_tool("prune_jobs", {"dry_run": True})
+            assert prune_res.is_error is False
+            assert json.loads(prune_res.content[0].text)["removed_jobs"] == 0
 
             cloud_call = await session.call_tool(
                 "search_cloud_mirrors",

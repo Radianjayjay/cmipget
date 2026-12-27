@@ -4,404 +4,402 @@ import asyncio
 import csv
 import gzip
 import os
+import re
+import sqlite3
+import stat
 import tempfile
+import threading
 import time
 import zlib
+from collections import OrderedDict
 from pathlib import Path
-from urllib.parse import urljoin
 
 import httpx
 
+from cmipget import models as m
 from cmipget.core.filesystem import default_cache_dir, file_lock
-from cmipget.core.security import has_control_chars, is_safe_http_url, same_origin
+from cmipget.discovery.nodes import _HttpClientOwner, stream_same_origin
 from cmipget.discovery.semantics import _variant_sort_key
-from cmipget.models import (
-    USER_AGENT,
-    CloudProvider,
-    CloudSearchResult,
-    CloudStoreRecord,
-    Query,
-    SingleCloudProvider,
-)
 
-CLOUD_CATALOGS: dict[SingleCloudProvider, tuple[str, str]] = {
-    "gcs": (
-        "https://storage.googleapis.com/cmip6/pangeo-cmip6.csv.gz",
-        "pangeo-cmip6-gcs.csv.gz",
-    ),
-    "aws": (
-        "https://cmip6-pds.s3.amazonaws.com/pangeo-cmip6.csv.gz",
-        "pangeo-cmip6-aws.csv.gz",
-    ),
+CLOUD_CATALOGS: dict[m.SingleCloudProvider, tuple[str, str]] = {
+    "gcs": ("https://storage.googleapis.com/cmip6/pangeo-cmip6.csv.gz", "pangeo-cmip6-gcs.csv.gz"),
+    "aws": ("https://cmip6-pds.s3.amazonaws.com/pangeo-cmip6.csv.gz", "pangeo-cmip6-aws.csv.gz"),
 }
+_MAX_GZ_BYTES, _SCHEMA_V = 128 * 1024 * 1024, 2
+_BAD_ZSTORE_RE = re.compile(r"[\x00-\x1f\x7f\s\\?#]|::")
+_COLS = ("activity_id", "institution_id", "source_id", "experiment_id", "member_id",
+         "table_id", "variable_id", "grid_label", "version", "zstore")
+_COLS_SQL = ",".join(_COLS)
+_FILTERS = (("source_id", "source_id"), ("experiment_id", "experiment_id"),
+            ("variable_id", "variable_id"), ("table_id", "table_id"),
+            ("member_id", "variant_label"), ("grid_label", "grid_label"),
+            ("activity_id", "activity_id"), ("institution_id", "institution_id"))
+_SQL_SCHEMA = (
+    "CREATE TABLE meta (size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL, schema_v INTEGER);"
+    "CREATE TABLE stores (activity_id TEXT, institution_id TEXT, source_id TEXT NOT NULL,"
+    " experiment_id TEXT NOT NULL, member_id TEXT NOT NULL, table_id TEXT NOT NULL,"
+    " variable_id TEXT NOT NULL, grid_label TEXT NOT NULL, version TEXT, zstore TEXT NOT NULL,"
+    " is_latest INTEGER NOT NULL);"
+)
+_DB_LOCK = threading.Lock()
+_DB_CACHE: OrderedDict[tuple[str, int, int, int, int, int], sqlite3.Connection] = OrderedDict()
 
-
-_MAX_CATALOG_GZ_BYTES = 128 * 1024 * 1024
-
-
-def validate_zstore(zstore: str, provider: SingleCloudProvider) -> str:
+def validate_zstore(zstore: str, provider: m.SingleCloudProvider) -> str:
     """Ensure zstore uses the expected cloud scheme without :: chaining or traversal."""
-    s = zstore.strip()
-    expected = "gs://" if provider == "gcs" else "s3://"
-    if (
-        not s.startswith(expected)
-        or len(s) <= len(expected)
-        or "::" in s
-        or "\\" in s
-        or "?" in s
-        or "#" in s
-        or has_control_chars(s)
-        or any(c.isspace() for c in s)
-    ):
+    s, exp = zstore.strip(), ("gs://" if provider == "gcs" else "s3://")
+    if not s.startswith(exp) or len(s) <= len(exp) or _BAD_ZSTORE_RE.search(s):
         raise ValueError(f"Unsafe or invalid {provider} Zarr URI: {zstore!r}")
-    rest = s[len(expected) :].strip("/")
-    if not rest or any(seg == ".." for seg in rest.split("/")):
+    rest = s[len(exp):].strip("/")
+    if not rest or ".." in rest.split("/"):
         raise ValueError(f"Unsafe or empty {provider} Zarr path: {zstore!r}")
     return s
 
-
 def zstore_to_https(zstore: str) -> str:
-    """Convert gs://cmip6/... or s3://cmip6-pds/... URI into its public HTTPS URL."""
     s = zstore.strip()
     if s.startswith("gs://cmip6/"):
-        return "https://storage.googleapis.com/cmip6/" + s[len("gs://cmip6/") :].lstrip("/")
+        return "https://storage.googleapis.com/cmip6/" + s[11:].lstrip("/")
     if s.startswith("s3://cmip6-pds/"):
-        return "https://cmip6-pds.s3.amazonaws.com/" + s[len("s3://cmip6-pds/") :].lstrip("/")
+        return "https://cmip6-pds.s3.amazonaws.com/" + s[15:].lstrip("/")
     return s
 
+def _evict_db(db: Path) -> None:
+    k0 = str(db)
+    with _DB_LOCK:
+        for k in [k for k in _DB_CACHE if k[0] == k0]:
+            _DB_CACHE.pop(k).close()
 
-def _validate_gzip_file(path: Path) -> None:
-    with gzip.open(path, mode="rb") as gz:
+def _commit_catalog(lock_path: Path, tmp_path: Path, target: Path) -> None:
+    with gzip.open(tmp_path, mode="rb") as gz:
         gz.read(1)
-
-
-def _commit_catalog_file(lock_path: Path, tmp_path: Path, target: Path) -> None:
-    _validate_gzip_file(tmp_path)
     with file_lock(lock_path):
         os.replace(tmp_path, target)
 
-
-def _unlink_catalog_locked(lock_path: Path, target: Path) -> None:
+def _unlink_locked(lock_path: Path, *paths: Path) -> None:
+    for p in paths:
+        if p.suffix == ".sqlite":
+            _evict_db(p)
     with file_lock(lock_path):
-        if target.exists() and not target.is_symlink():
-            target.unlink(missing_ok=True)
+        for p in paths:
+            if p.exists() and not p.is_symlink():
+                p.unlink(missing_ok=True)
 
-
-def _filter_catalog_file(
-    csv_gz_path: Path,
-    provider: SingleCloudProvider,
-    query: Query,
-) -> list[CloudStoreRecord]:
-    active_filters = tuple(
-        (col, set(wanted))
-        for col, wanted in (
-            ("source_id", query.source_id),
-            ("experiment_id", query.experiment_id),
-            ("variable_id", query.variable_id),
-            ("table_id", query.table_id),
-            ("member_id", query.variant_label),
-            ("grid_label", query.grid_label),
-            ("activity_id", query.activity_id),
-            ("institution_id", query.institution_id),
-        )
-        if wanted
-    )
-    matched: list[CloudStoreRecord] = []
-    with gzip.open(csv_gz_path, mode="rt", encoding="utf-8", errors="replace", newline="") as fh:
-        reader = csv.DictReader(fh)
+def _iter_csv_tuples(csv_gz: Path, prov: m.SingleCloudProvider):
+    with gzip.open(csv_gz, mode="rt", encoding="utf-8", errors="replace", newline="") as fh:
+        reader = csv.reader(fh)
+        if not (hdr := next(reader, None)):
+            return
+        cmap = {name: i for i, name in enumerate(hdr)}
+        idx = tuple(cmap.get(c, -1) for c in _COLS)
+        if (z_i := idx[9]) < 0:
+            return
+        head = idx[:9]
         for row in reader:
-            if active_filters and not all(
-                row.get(col, "") in wanted for col, wanted in active_filters
-            ):
-                continue
-            raw_z = (row.get("zstore") or "").strip()
+            n = len(row)
             try:
-                zstore = validate_zstore(raw_z, provider)
+                z = validate_zstore(row[z_i].strip() if z_i < n else "", prov)
             except ValueError:
                 continue
-            matched.append(
-                CloudStoreRecord(
-                    provider=provider,
-                    activity_id=row.get("activity_id") or None,
-                    institution_id=row.get("institution_id") or None,
-                    source_id=row.get("source_id") or "",
-                    experiment_id=row.get("experiment_id") or "",
-                    member_id=row.get("member_id") or "",
-                    table_id=row.get("table_id") or "",
-                    variable_id=row.get("variable_id") or "",
-                    grid_label=row.get("grid_label") or "",
-                    version=row.get("version") or None,
-                    zstore=zstore,
-                    https_url=zstore_to_https(zstore),
-                )
+            yield (*(row[i] if 0 <= i < n else "" for i in head), z)
+
+def _ver_key(v: str) -> tuple[int, int, str]:
+    raw = v.lstrip("v")
+    return (1, int(raw), raw) if raw.isascii() and raw.isdigit() else (0, 0, raw)
+
+
+def _build_index(csv_gz: Path, db: Path, prov: m.SingleCloudProvider, sz: int, mt: int) -> None:
+    if db.is_symlink():
+        raise OSError(f"Refusing symlinked cloud index path: {db}")
+    tmp: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=csv_gz.parent, prefix=f".{db.name}.", suffix=".tmp", delete=False
+        ) as fh:
+            tmp = Path(fh.name)
+        conn = sqlite3.connect(tmp)
+        try:
+            conn.executescript("PRAGMA synchronous=OFF; PRAGMA journal_mode=MEMORY;" + _SQL_SCHEMA)
+            best: dict[tuple[str, ...], tuple[int, tuple[int, int, str]]] = {}
+            batch: list[tuple[str | int, ...]] = []
+            rowid = 0
+            for r in _iter_csv_tuples(csv_gz, prov):
+                rowid += 1
+                k, vk = r[:8], _ver_key(r[8])
+                if (prev := best.get(k)) is None or vk > prev[1]:
+                    best[k] = (rowid, vk)
+                batch.append((*r, 0))
+                if len(batch) >= 2000:
+                    conn.executemany("INSERT INTO stores VALUES (?,?,?,?,?,?,?,?,?,?,?)", batch)
+                    batch.clear()
+            if batch:
+                conn.executemany("INSERT INTO stores VALUES (?,?,?,?,?,?,?,?,?,?,?)", batch)
+                batch.clear()
+            wins = [idx for idx, _ in best.values()]
+            for i in range(0, len(wins), 900):
+                chunk = wins[i : i + 900]
+                marks = ",".join("?" * len(chunk))
+                conn.execute(f"UPDATE stores SET is_latest = 1 WHERE rowid IN ({marks})", chunk)
+            conn.executescript(
+                "CREATE INDEX idx_lat ON stores "
+                "(is_latest, variable_id, experiment_id, source_id, table_id);"
+                "CREATE INDEX idx_src ON stores (source_id, experiment_id, table_id);"
             )
-    return matched
+            conn.execute("INSERT INTO meta VALUES (?, ?, ?)", (sz, mt, _SCHEMA_V))
+            conn.commit()
+        finally:
+            conn.close()
+        with file_lock(csv_gz.parent / f".{db.name}.lock"):
+            os.replace(tmp, db)
+            tmp = None
+        _evict_db(db)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
+def _dedup_rows(
+    rows: list[tuple[str, ...]], query: m.Query, *, need_latest: bool = True
+) -> list[tuple[str, ...]]:
+    if need_latest and query.latest:
+        best: dict[tuple[str, ...], tuple[str, ...]] = {}
+        for r in rows:
+            k = r[:8]
+            if (p := best.get(k)) is None or (r[8] != p[8] and _ver_key(r[8]) > _ver_key(p[8])):
+                best[k] = r
+        rows = list(best.values())
+    if query.one_member:
+        vkey, best2 = _variant_sort_key, {}
+        for r in rows:
+            k = (r[2], r[3], r[5], r[6], r[7])
+            p = best2.get(k)
+            if p is None:
+                best2[k] = r
+            else:
+                rk, pk = vkey(r[4]), vkey(p[4])
+                if rk < pk or (rk == pk and _ver_key(r[8]) > _ver_key(p[8])):
+                    best2[k] = r
+        rows = list(best2.values())
+    return rows
 
-class CloudCatalogClient:
-    """Client for Pangeo GCS & AWS CMIP6 Zarr catalogs with local .csv.gz caching."""
+def _query_conn(conn: sqlite3.Connection, query: m.Query) -> list[tuple[str, ...]]:
+    clauses, params = (["is_latest = 1"] if query.latest else []), []
+    for col, attr in _FILTERS:
+        if wanted := getattr(query, attr):
+            clauses.append(f"{col} IN ({','.join('?' * len(wanted))})")
+            params.extend(wanted)
+    if len(params) > 900:
+        raise sqlite3.OperationalError("Too many SQL parameters")
+    sql = f"SELECT {_COLS_SQL} FROM stores" + (" WHERE " + " AND ".join(clauses) if clauses else "")
+    return _dedup_rows(conn.execute(sql, params).fetchall(), query, need_latest=False)
+
+def _query_cached_db(
+    db: Path, st: os.stat_result, query: m.Query
+) -> list[tuple[str, ...]] | None:
+    try:
+        dst = os.lstat(db)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(dst.st_mode):
+        raise OSError(f"Refusing symlinked cloud index path: {db}")
+    key = (str(db), st.st_size, st.st_mtime_ns, dst.st_ino, dst.st_size, dst.st_mtime_ns)
+    with _DB_LOCK:
+        if (conn := _DB_CACHE.get(key)) is not None:
+            _DB_CACHE.move_to_end(key)
+            return _query_conn(conn, query)
+    cand = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, check_same_thread=False)
+    try:
+        if cand.execute("SELECT size, mtime_ns, schema_v FROM meta LIMIT 1").fetchone() != (
+            st.st_size, st.st_mtime_ns, _SCHEMA_V
+        ):
+            cand.close()
+            return None
+        cand.execute("PRAGMA cache_size=-16000")
+    except sqlite3.Error:
+        cand.close()
+        return None
+    with _DB_LOCK:
+        for k in [k for k in _DB_CACHE if k[0] == key[0]]:
+            _DB_CACHE.pop(k).close()
+        while len(_DB_CACHE) >= 4:
+            _DB_CACHE.popitem(last=False)[1].close()
+        _DB_CACHE[key] = cand
+        return _query_conn(cand, query)
+
+def _filter_catalog_file(
+    csv_gz: Path, prov: m.SingleCloudProvider, query: m.Query
+) -> list[tuple[str, ...]]:
+    db = csv_gz.with_name(f"pangeo-cmip6-{prov}.sqlite")
+    try:
+        st = csv_gz.stat()
+        if (rows := _query_cached_db(db, st, query)) is None:
+            _build_index(csv_gz, db, prov, st.st_size, st.st_mtime_ns)
+            rows = _query_cached_db(db, st, query)
+        if rows is not None:
+            return rows
+    except (gzip.BadGzipFile, EOFError, zlib.error):
+        raise
+    except (sqlite3.Error, OSError):
+        _evict_db(db)
+    pos = {c: i for i, c in enumerate(_COLS)}
+    active = tuple((pos[c], set(w)) for c, a in _FILTERS if (w := getattr(query, a)))
+    rows = [t for t in _iter_csv_tuples(csv_gz, prov)
+            if not active or all(t[i] in w for i, w in active)]
+    return _dedup_rows(rows, query)
+
+class CloudCatalogClient(_HttpClientOwner):
+    """Client for Pangeo GCS & AWS CMIP6 Zarr catalogs with local .csv.gz + SQLite caching."""
 
     def __init__(
-        self,
-        *,
-        proxy: str | None = None,
-        timeout: float = 60.0,
-        cache_dir: str | Path | None = None,
-        ttl_seconds: int = 86400,
+        self, *, proxy: str | None = None, timeout: float = 60.0,
+        cache_dir: str | Path | None = None, ttl_seconds: int = 86400,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
-        self.proxy = proxy
-        self.timeout = timeout
-        self._explicit_cache_dir = Path(cache_dir).expanduser() if cache_dir is not None else None
+        super().__init__(proxy, timeout, http_client)
         self.ttl_seconds = ttl_seconds
-        self._owns_client = http_client is None
-        self._client = http_client
+        self._explicit_cache_dir = Path(cache_dir).expanduser() if cache_dir is not None else None
         self._locks: dict[str, asyncio.Lock] = {}
-
-    def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            self._client = httpx.AsyncClient(
-                proxy=self.proxy,
-                timeout=httpx.Timeout(self.timeout),
-                follow_redirects=False,
-                headers={"User-Agent": USER_AGENT},
-            )
-        return self._client
-
-    async def aclose(self) -> None:
-        if self._owns_client and self._client is not None:
-            await self._client.aclose()
-            self._client = None
-
-    async def __aenter__(self) -> CloudCatalogClient:
-        return self
-
-    async def __aexit__(self, *_: object) -> None:
-        await self.aclose()
 
     def _cache_dir(self) -> Path:
         return self._explicit_cache_dir or (default_cache_dir() / "cloud")
 
     async def _ensure_catalog_unlocked(
-        self,
-        provider: SingleCloudProvider,
-        *,
-        refresh: bool = False,
+        self, provider: m.SingleCloudProvider, *, refresh: bool = False
     ) -> Path:
-        url, filename = CLOUD_CATALOGS[provider]
+        url, fn = CLOUD_CATALOGS[provider]
         cdir = self._cache_dir().resolve()
-        cdir.mkdir(parents=True, exist_ok=True)
-        target = cdir / filename
-        if target.is_symlink():
-            raise ValueError(f"Refusing symlinked cloud catalog cache path: {target}")
-        if target.is_file() and not refresh:
-            age = time.time() - target.stat().st_mtime
-            if 0 <= age < self.ttl_seconds:
+        target = cdir / fn
+        try:
+            st = os.lstat(target)
+            if stat.S_ISLNK(st.st_mode):
+                raise ValueError(f"Refusing symlinked cloud catalog cache path: {target}")
+            if (stat.S_ISREG(st.st_mode) and not refresh
+                    and 0 <= time.time() - st.st_mtime < self.ttl_seconds):
                 return target
-
-        tmp_path: Path | None = None
-        client = self._get_client()
-        lock_path = cdir / f".{filename}.lock"
+        except FileNotFoundError:
+            cdir.mkdir(parents=True, exist_ok=True)
+        tmp: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
-                dir=cdir,
-                prefix=f".{filename}.",
-                suffix=".tmp",
-                delete=False,
+                dir=cdir, prefix=f".{fn}.", suffix=".tmp", delete=False
             ) as fh:
-                tmp_path = Path(fh.name)
-
-            cur = url
-            for _ in range(4):
-                total_bytes = 0
-                chunks_fh = tmp_path.open("wb")
-                write_task: asyncio.Task[int] | None = None
-                redirected = False
-                try:
-                    async with client.stream(
-                        "GET", cur, headers={"Accept-Encoding": "identity"}, follow_redirects=False
-                    ) as resp:
-                        if resp.status_code in (301, 302, 303, 307, 308):
-                            loc = resp.headers.get("location")
-                            if not loc:
-                                raise RuntimeError(f"Redirect without Location from {cur}")
-                            nxt = urljoin(cur, loc)
-                            if not is_safe_http_url(nxt) or not same_origin(nxt, url):
-                                raise RuntimeError(
-                                    f"Refusing cross-origin or unsafe redirect: {nxt}"
-                                )
-                            cur = nxt
-                            redirected = True
-                        else:
-                            resp.raise_for_status()
-                            cenc = resp.headers.get("content-encoding", "").strip().lower()
-                            if resp.is_stream_consumed:
-                                if cenc and cenc != "identity":
-                                    raise ValueError(
-                                        f"Unexpected Content-Encoding {cenc!r} for {cur}"
-                                    )
-                                byte_iter = resp.aiter_bytes(chunk_size=1024 * 1024)
-                            else:
-                                if cenc and cenc not in ("identity", "gzip", "x-gzip"):
-                                    raise ValueError(
-                                        f"Unexpected Content-Encoding {cenc!r} for {cur}"
-                                    )
-                                byte_iter = resp.aiter_raw(chunk_size=1024 * 1024)
-                            async for chunk in byte_iter:
-                                total_bytes += len(chunk)
-                                if total_bytes > _MAX_CATALOG_GZ_BYTES:
-                                    raise ValueError(
-                                        f"Cloud catalog exceeded {_MAX_CATALOG_GZ_BYTES} bytes."
-                                    )
-                                write_task = asyncio.create_task(
-                                    asyncio.to_thread(chunks_fh.write, chunk)
-                                )
-                                await write_task
-                                write_task = None
-                finally:
-                    if write_task is not None:
-                        await asyncio.gather(write_task, return_exceptions=True)
-                    chunks_fh.close()
-                if not redirected:
-                    break
-            else:
-                raise RuntimeError(f"Too many redirects from {url}")
-
-            await asyncio.to_thread(_commit_catalog_file, lock_path, tmp_path, target)
-            tmp_path = None
+                tmp = Path(fh.name)
+            with tmp.open("wb") as out_fh:
+                async with stream_same_origin(
+                    self._get_client(), "GET", url, headers={"Accept-Encoding": "identity"}
+                ) as resp:
+                    resp.raise_for_status()
+                    cenc = resp.headers.get("content-encoding", "").strip().lower()
+                    ok_enc = (("", "identity") if resp.is_stream_consumed
+                              else ("", "identity", "gzip", "x-gzip"))
+                    if cenc not in ok_enc:
+                        raise ValueError(f"Unexpected Content-Encoding {cenc!r} for {url}")
+                    fn_it = resp.aiter_bytes if resp.is_stream_consumed else resp.aiter_raw
+                    total = 0
+                    async for chunk in fn_it(chunk_size=1 << 20):
+                        total += len(chunk)
+                        if total > _MAX_GZ_BYTES:
+                            raise ValueError(f"Cloud catalog exceeded {_MAX_GZ_BYTES} bytes.")
+                        await asyncio.to_thread(out_fh.write, chunk)
+            await asyncio.to_thread(_commit_catalog, cdir / f".{fn}.lock", tmp, target)
+            tmp = None
         finally:
-            if tmp_path is not None:
-                tmp_path.unlink(missing_ok=True)
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
         return target
 
     async def _ensure_catalog(
-        self,
-        provider: SingleCloudProvider,
-        *,
-        refresh: bool = False,
+        self, provider: m.SingleCloudProvider, *, refresh: bool = False
     ) -> Path:
-        lock = self._locks.setdefault(provider, asyncio.Lock())
-        async with lock:
+        async with self._locks.setdefault(provider, asyncio.Lock()):
             return await self._ensure_catalog_unlocked(provider, refresh=refresh)
 
     async def _load_provider_rows(
-        self,
-        provider: SingleCloudProvider,
-        query: Query,
-        *,
-        refresh: bool,
-    ) -> list[CloudStoreRecord]:
-        lock = self._locks.setdefault(provider, asyncio.Lock())
-        async with lock:
-            cat_path = await self._ensure_catalog_unlocked(provider, refresh=refresh)
+        self, provider: m.SingleCloudProvider, query: m.Query, *, refresh: bool
+    ) -> list[tuple[str, ...]]:
+        async with self._locks.setdefault(provider, asyncio.Lock()):
+            cat = await self._ensure_catalog_unlocked(provider, refresh=refresh)
+            db = cat.with_name(f"pangeo-cmip6-{provider}.sqlite")
+            if not refresh:
+                try:
+                    rows = await asyncio.to_thread(_query_cached_db, db, os.stat(cat), query)
+                    if rows is not None:
+                        return rows
+                except (sqlite3.Error, OSError):
+                    _evict_db(db)
             try:
-                return await asyncio.to_thread(_filter_catalog_file, cat_path, provider, query)
+                return await asyncio.to_thread(_filter_catalog_file, cat, provider, query)
             except (gzip.BadGzipFile, EOFError, zlib.error, OSError):
                 if refresh:
                     raise
-                lock_path = cat_path.parent / f".{cat_path.name}.lock"
-                await asyncio.to_thread(_unlink_catalog_locked, lock_path, cat_path)
-                cat_path = await self._ensure_catalog_unlocked(provider, refresh=True)
-                return await asyncio.to_thread(_filter_catalog_file, cat_path, provider, query)
+                await asyncio.to_thread(_unlink_locked, cat.parent / f".{cat.name}.lock", cat, db)
+                cat = await self._ensure_catalog_unlocked(provider, refresh=True)
+                return await asyncio.to_thread(_filter_catalog_file, cat, provider, query)
 
     async def search(
-        self,
-        query: Query,
-        *,
-        provider: CloudProvider = "all",
-        refresh: bool = False,
-    ) -> CloudSearchResult:
-        providers: list[SingleCloudProvider] = ["gcs", "aws"] if provider == "all" else [provider]
-        notices = [
-            "Cloud Zarr stores (Pangeo GCS / AWS) are third-party CMIP6 mirrors without "
-            "original ESGF NetCDF SHA-256 digests."
-        ]
+        self, query: m.Query, *, provider: m.CloudProvider = "all", refresh: bool = False
+    ) -> m.CloudSearchResult:
+        provs: list[m.SingleCloudProvider] = ["gcs", "aws"] if provider == "all" else [provider]
+        notices = ["Cloud Zarr stores (Pangeo GCS / AWS) are third-party CMIP6 mirrors without "
+                   "original ESGF NetCDF SHA-256 digests."]
         if query.project == "cmip7":
-            notices.append(
-                "Pangeo GCS/AWS physical Zarr catalogs cover CMIP6 only; use ESGF-NG STAC "
-                "(cmipget search -p cmip7) for CMIP7 data."
-            )
-            return CloudSearchResult(
-                query=query,
-                providers=providers,
-                total_matched=0,
-                returned=0,
-                stores=[],
-                notices=notices,
-            )
-        if (query.frequency or query.realm) and not query.table_id:
-            notices.append(
-                "Pangeo cloud catalogs index CMIP6 by table_id "
-                "(e.g. Amon, Omon); pass -t / --table."
-            )
-        if query.years:
-            notices.append(
-                "Pangeo cloud search catalogs do not filter by --years; pass --years to "
-                "`cmipget cloud download` to slice time coordinates during export."
-            )
-        if query.require_complete:
-            notices.append("Cloud Zarr catalog search does not enforce --complete grouping.")
-
-        all_stores: list[CloudStoreRecord] = []
-        errors: list[str] = []
-        for prov in providers:
+            notices.append("Pangeo GCS/AWS physical Zarr catalogs cover CMIP6 only; use ESGF-NG "
+                           "STAC (cmipget search -p cmip7) for CMIP7 data.")
+            return m.CloudSearchResult(query=query, providers=provs, total_matched=0, returned=0,
+                                       stores=[], notices=notices)
+        for cond, msg in (
+            ((query.frequency or query.realm) and not query.table_id,
+             "Pangeo cloud catalogs index CMIP6 by table_id (e.g. Amon, Omon); pass -t / --table."),
+            (bool(query.years), "Pangeo cloud search catalogs do not filter by --years; pass "
+             "--years to `cmipget cloud download` to slice time coordinates during export."),
+            (query.require_complete,
+             "Cloud Zarr catalog search does not enforce --complete grouping."),
+        ):
+            if cond:
+                notices.append(msg)
+        paired, errors = [], []
+        if len(provs) == 1:
             try:
-                rows = await self._load_provider_rows(prov, query, refresh=refresh)
-                all_stores.extend(rows)
+                outcomes: list[object] = [
+                    await self._load_provider_rows(provs[0], query, refresh=refresh)
+                ]
             except Exception as exc:
-                msg = f"Failed to query {prov} cloud catalog: {exc}"
+                outcomes = [exc]
+        else:
+            outcomes = list(await asyncio.gather(
+                *(self._load_provider_rows(p, query, refresh=refresh) for p in provs),
+                return_exceptions=True,
+            ))
+        buckets: list[list[tuple[m.SingleCloudProvider, tuple[str, ...]]]] = []
+        for prov, res in zip(provs, outcomes, strict=True):
+            if isinstance(res, BaseException):
+                if not isinstance(res, Exception):
+                    raise res
+                msg = f"Failed to query {prov} cloud catalog: {res}"
                 errors.append(msg)
                 notices.append(msg)
-
-        if errors and len(errors) == len(providers):
+            else:
+                buckets.append([(prov, r) for r in res])  # type: ignore[union-attr]
+        if errors and len(errors) == len(provs):
             raise RuntimeError("; ".join(errors))
-
-        if query.latest:
-            latest_map: dict[tuple[object, ...], CloudStoreRecord] = {}
-            for st in all_stores:
-                key = (
-                    st.provider,
-                    st.activity_id,
-                    st.institution_id,
-                    st.source_id,
-                    st.experiment_id,
-                    st.member_id,
-                    st.table_id,
-                    st.variable_id,
-                    st.grid_label,
-                )
-                prev = latest_map.get(key)
-                ver = (st.version or "").lstrip("v")
-                pver = (prev.version or "").lstrip("v") if prev else ""
-                if prev is None or ver > pver:
-                    latest_map[key] = st
-            all_stores = list(latest_map.values())
-
-        if query.one_member:
-            member_map: dict[tuple[object, ...], CloudStoreRecord] = {}
-            for st in all_stores:
-                member_key = (
-                    st.provider,
-                    st.source_id,
-                    st.experiment_id,
-                    st.table_id,
-                    st.variable_id,
-                    st.grid_label,
-                )
-                prev = member_map.get(member_key)
-                if prev is None or (
-                    _variant_sort_key(st.member_id) < _variant_sort_key(prev.member_id)
-                ):
-                    member_map[member_key] = st
-            all_stores = list(member_map.values())
-
-        total_matched = len(all_stores)
-        limited = all_stores[: query.limit]
-        return CloudSearchResult(
-            query=query,
-            providers=providers,
-            total_matched=total_matched,
-            returned=len(limited),
-            stores=limited,
-            notices=notices,
+        total_paired = sum(len(b) for b in buckets)
+        idx = 0
+        while len(paired) < query.limit:
+            added_any = False
+            for b in buckets:
+                if idx < len(b):
+                    paired.append(b[idx])
+                    added_any = True
+                    if len(paired) >= query.limit:
+                        break
+            if not added_any:
+                break
+            idx += 1
+        limited = [
+            m.CloudStoreRecord.model_construct(
+                provider=p, activity_id=r[0] or None, institution_id=r[1] or None, source_id=r[2],
+                experiment_id=r[3], member_id=r[4], table_id=r[5], variable_id=r[6],
+                grid_label=r[7], version=r[8] or None, zstore=r[9], https_url=zstore_to_https(r[9]),
+            ) for p, r in paired
+        ]
+        return m.CloudSearchResult.model_construct(
+            query=query, providers=provs, total_matched=total_paired,
+            returned=len(limited), stores=limited, notices=notices,
         )

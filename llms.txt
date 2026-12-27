@@ -5,18 +5,19 @@
 ## Route by intent
 
 - Search only with `search_datasets`. For an estimate call `plan_download`. Stop at the requested stage.
+- For offline cached queries, WCRP CV sync, or notify-only release alerts use `manage_catalog` (or `cmipget catalog`).
 - For exact replay use `freeze_plan=True`, obtain approval via CLI on the same host, then call `run_approved_plan`. Its top-level `job_id` identifies a submitted job.
-- For progress read `get_download_status`. Inspect `diagnose_download` before repair. Use `verify_local_files` for integrity and `audit_local_files` for online version checks.
+- For progress read `get_download_status`. Run `check_environment` (layered search/catalog/file diagnostics) and `diagnose_download` before repair. Use `verify_local_files` for integrity, `audit_scientific_data` for local CF metadata, `audit_local_files` for online version checks, `adopt_local_files` for existing directories, `generate_citations` / `reproduce_lockfile` for paper citations & reproducible lockfiles, and `prune_jobs(dry_run=True)` before removing old job folders. For large directories pass `summary_only=True` or `issues_only=True`.
 - Open `cmipget dashboard ./cmip_data` for the private local workspace. For MCP clients use `cmipget mcp config --command python --json` in the matching environment.
 
 ## Entrypoints
 
 - [README](README.md): Project overview, installation, quickstart commands, and copy-paste prompts.
 - [Chinese README](README_zh.md): Chinese overview and quickstart.
-- [Prompt templates](docs/agents/prompts.md): Eight bilingual copy-paste prompt templates for researchers.
+- [Prompt templates](docs/agents/prompts.md): Eleven bilingual copy-paste prompt templates for researchers.
 - [User guide (EN)](docs/guides/user-guide.md): Full CLI, SDK, layouts, mirrors, local pools, cloud Zarr, and FAQ reference.
 - [User guide (ZH)](docs/guides/user-guide_zh.md): Chinese user reference.
-- [Agent and MCP guide (EN)](docs/agents/agent-guide.md): MCP client setup, 19-tool table, `--json` statuses, and safety checks.
+- [Agent and MCP guide (EN)](docs/agents/agent-guide.md): MCP client setup, 24-tool table, `--json` statuses, troubleshooting, and safety checks.
 - [Agent and MCP guide (ZH)](docs/agents/agent-guide_zh.md): Chinese agent and MCP reference.
 - [Agent skill](skills/cmipget-agent/SKILL.md): 5-step workflow for translating queries, checking live availability, planning sizes, downloading, and verifying SHA-256 digests.
 - [CMIP7 vs CMIP6 reference](skills/cmipget-agent/references/cmip7-vs-cmip6.md): Scenario, branding suffix, and variable ID table.

@@ -9,126 +9,65 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
+from cmipget import models as m
 from cmipget.core.security import is_safe_http_url, same_origin
+from cmipget.discovery import parsing as P
+from cmipget.discovery import semantics as S
 from cmipget.discovery.audit import audit_manifest
-from cmipget.discovery.nodes import NODES
-from cmipget.discovery.parsing import (
-    _ATMOS_REALMS,
-    _OCEAN_REALMS,
-    _SHARED_FILTER_ATTRS,
-    _apply_dataset_years_precheck,
-    _apply_years_filter,
-    _as_list,
-    _is_valid_stac_item_id,
-    _merge_dataset_records,
-    _valid_nonneg_int,
-    build_cql2_filter,
-    parse_stac_feature,
-)
+from cmipget.discovery.cell_measures import fetch_cell_measures
+from cmipget.discovery.facets import fetch_facets
+from cmipget.discovery.nodes import NODES, _HttpClientOwner, gather_bounded, request_json
 from cmipget.discovery.probe import probe_dataset_missing
-from cmipget.discovery.semantics import (
-    analyze_ambiguities,
-    collect_semantic_hints,
-    filter_complete_series,
-    limit_complete_groups,
-    select_one_member,
-)
 from cmipget.discovery.solr import search_solr_datasets
-from cmipget.models import (
-    USER_AGENT,
-    AuditReport,
-    DatasetRecord,
-    FacetBucket,
-    FacetResult,
-    FileAsset,
-    NodeName,
-    Query,
-    SearchResult,
-    SingleProject,
-    parse_year_range,
-)
-
-_FACET_FIELD_TO_STAC: dict[SingleProject, dict[str, str]] = {
-    "cmip7": {
-        "source_id": "source_id",
-        "experiment_id": "experiment_id",
-        "variable_id": "variable_id",
-        "frequency": "frequency",
-        "realm": "realm",
-        "variant_label": "variant_label",
-        "grid_label": "grid_label",
-        "activity_id": "activity_id",
-        "institution_id": "institution_id",
-        "branding_suffix": "variable_branding_suffix",
-        "variable_branding_suffix": "variable_branding_suffix",
-        "region": "region",
-    },
-    "cmip6": {
-        "source_id": "source_id",
-        "experiment_id": "experiment_id",
-        "variable_id": "variable_id",
-        "frequency": "frequency",
-        "realm": "realm",
-        "variant_label": "variant_label",
-        "grid_label": "grid_label",
-        "activity_id": "activity_id",
-        "institution_id": "institution_id",
-        "table_id": "table_id",
-    },
-}
-
 
 _MAX_JSON_BYTES = 32 * 1024 * 1024
 
 
-class ESGFStacClient:
+def _finalize_records(
+    query: m.Query, records: list[m.DatasetRecord], notices: list[str]
+) -> list[m.DatasetRecord]:
+    if query.require_complete:
+        records, cn = S.filter_complete_series(query, records)
+        notices.extend(cn)
+        if query.one_member:
+            records = S.select_one_member(records, by_model_group=True)
+        records, ln = S.limit_complete_groups(records, query.limit)
+        notices.extend(ln)
+        return records
+    return (S.select_one_member(records) if query.one_member else records)[: query.limit]
+
+
+class ESGFStacClient(_HttpClientOwner):
     """Async ESGF-NG STAC client with West/East discovery failover."""
 
     def __init__(
         self,
         *,
-        node: NodeName = "auto",
+        node: m.NodeName = "auto",
         proxy: str | None = None,
         timeout: float = 20.0,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
+        super().__init__(proxy, timeout, http_client)
         self.node = node
-        self.proxy = proxy
-        self.timeout = timeout
-        self._owns_client = http_client is None
         self.discovery_health: dict[str, dict[str, int]] = {}
-        self._client = http_client
-        self._summaries_cache: dict[SingleProject, dict[str, list[str]]] = {}
-        self._replicas: dict[str, tuple[float, DatasetRecord]] = {}
+        self._summaries_cache: dict[m.SingleProject, dict[str, list[str]]] = {}
+        self._summaries_node: dict[m.SingleProject, str] = {}
+        self._summaries_locks: dict[m.SingleProject, asyncio.Lock] = {}
+        self._replicas: dict[str, tuple[float, m.DatasetRecord]] = {}
         self._replica_locks: dict[str, asyncio.Lock] = {}
-        self._summaries_node: dict[SingleProject, str] = {}
-        self._summaries_locks: dict[SingleProject, asyncio.Lock] = {}
-
-    def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            self._client = httpx.AsyncClient(
-                proxy=self.proxy,
-                timeout=httpx.Timeout(self.timeout),
-                follow_redirects=False,
-                headers={"User-Agent": USER_AGENT},
-            )
-        return self._client
-
-    async def aclose(self) -> None:
-        if self._owns_client and self._client is not None:
-            await self._client.aclose()
-            self._client = None
-
-    async def __aenter__(self) -> ESGFStacClient:
-        return self
-
-    async def __aexit__(self, *_: object) -> None:
-        await self.aclose()
 
     def _node_order(self, prefer_east: bool = False) -> list[str]:
-        if self.node in ("west", "east"):
-            return [self.node]
-        return ["east", "west"] if prefer_east else ["west", "east"]
+        return (
+            [self.node]
+            if self.node in ("west", "east")
+            else (["east", "west"] if prefer_east else ["west", "east"])
+        )
+
+    def _iter_nodes(self, project: m.SingleProject, prefer_east: bool = False):
+        for n in self._node_order(prefer_east):
+            base, cols = NODES[n]
+            yield n, base, cols[project]
 
     async def _request_json(
         self, method: str, url: str, json_body: dict[str, Any] | None = None
@@ -137,285 +76,88 @@ class ESGFStacClient:
             "stac:" + str(httpx.URL(url).host), {"ok": 0, "failed": 0}
         )
         try:
-            data = await self._fetch_json(method, url, json_body)
+            data = await request_json(
+                self._get_client(), method, url, json_body=json_body, max_bytes=_MAX_JSON_BYTES
+            )
+            if not isinstance(data, dict):
+                raise ValueError(f"Expected JSON object from {url}, got {type(data).__name__}")
         except Exception:
             stats["failed"] += 1
             raise
         stats["ok"] += 1
         return data
 
-    async def _fetch_json(
-        self,
-        method: str,
-        url: str,
-        json_body: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
-        cur_method = method
-        cur_url = url
-        cur_body = json_body
-        client = self._get_client()
-        for _ in range(4):
-            async with client.stream(
-                cur_method, cur_url, json=cur_body, follow_redirects=False
-            ) as resp:
-                if resp.status_code in (301, 302, 303, 307, 308):
-                    loc = resp.headers.get("location")
-                    if not loc:
-                        raise RuntimeError(f"Redirect without Location from {cur_url}")
-                    nxt = urljoin(cur_url, loc)
-                    if not is_safe_http_url(nxt) or not same_origin(nxt, url):
-                        raise RuntimeError(f"Refusing cross-origin or unsafe redirect: {nxt}")
-                    if resp.status_code in (301, 302, 303) and cur_method == "POST":
-                        cur_method = "GET"
-                        cur_body = None
-                    cur_url = nxt
-                    continue
-                resp.raise_for_status()
-                buf = bytearray()
-                async for chunk in resp.aiter_bytes(chunk_size=65536):
-                    buf.extend(chunk)
-                    if len(buf) > _MAX_JSON_BYTES:
-                        raise ValueError(
-                            f"STAC JSON response exceeded {_MAX_JSON_BYTES} bytes: {cur_url}"
-                        )
-                data = json.loads(bytes(buf))
-                if not isinstance(data, dict):
-                    raise ValueError(
-                        f"Expected JSON object from {cur_url}, got {type(data).__name__}"
-                    )
-                return data
-        raise RuntimeError(f"Too many redirects from {url}")
-
-    async def get_summaries(self, project: SingleProject) -> dict[str, list[str]]:
+    async def get_summaries(self, project: m.SingleProject) -> dict[str, list[str]]:
         if project in self._summaries_cache:
             return self._summaries_cache[project]
-        lock = self._summaries_locks.setdefault(project, asyncio.Lock())
-        async with lock:
+        async with self._summaries_locks.setdefault(project, asyncio.Lock()):
             if project in self._summaries_cache:
                 return self._summaries_cache[project]
-            last_err: Exception | None = None
-            pfx = f"{project}:"
-            for node_name in self._node_order():
-                base_url, cols = NODES[node_name]
-                col_id = cols[project]
+            last_err, pfx = None, f"{project}:"
+            for node, base, col in self._iter_nodes(project):
                 try:
-                    data = await self._request_json("GET", f"{base_url}/collections/{col_id}")
-                    out: dict[str, list[str]] = {}
-                    for k, v in (data.get("summaries") or {}).items():
-                        if isinstance(v, list):
-                            clean_key = k[len(pfx) :] if k.startswith(pfx) else k
-                            out[clean_key] = [str(item) for item in v if item != ""]
-                    self._summaries_cache[project] = out
-                    self._summaries_node[project] = node_name
+                    data = await self._request_json("GET", f"{base}/collections/{col}")
+                    out = {
+                        (k[len(pfx) :] if k.startswith(pfx) else k): [str(i) for i in v if i != ""]
+                        for k, v in (data.get("summaries") or {}).items()
+                        if isinstance(v, list)
+                    }
+                    self._summaries_cache[project], self._summaries_node[project] = out, node
                     return out
                 except Exception as exc:
                     last_err = exc
-            raise RuntimeError(
-                f"Failed to fetch STAC summaries for {project}: {last_err}"
-            ) from last_err
+            raise RuntimeError(f"Failed STAC summaries for {project}: {last_err}") from last_err
 
     async def facets(
         self,
-        project: SingleProject,
+        project: m.SingleProject,
         fields: list[str] | None = None,
-        query: Query | None = None,
-    ) -> FacetResult:
-        requested = (
-            [p.strip() for f in fields for p in f.split(",") if p.strip()]
-            if fields
-            else (
-                ["source_id", "experiment_id", "variable_id", "frequency", "realm"]
-                if project == "cmip7"
-                else ["source_id", "experiment_id", "variable_id", "table_id", "frequency"]
-            )
-        )
-        mapping = _FACET_FIELD_TO_STAC[project]
-        warnings: list[str] = []
-        valid_pairs: list[tuple[str, str]] = []
-        for f in requested:
-            if f in mapping:
-                valid_pairs.append((f, mapping[f]))
-            else:
-                warnings.append(f"Field '{f}' is not applicable to {project} and was ignored.")
-
-        q = query or Query(project=project)
-        if project == "cmip7" and q.table_id:
-            warnings.append(
-                "CMIP7 does not support table_id; filter by frequency and realm instead."
-            )
-            return FacetResult(
-                project=project,
-                node=self._node_order()[0],
-                facets={},
-                source="none",
-                warnings=warnings,
-            )
-        if project == "cmip6" and (q.branding_suffix or q.region):
-            warnings.append("CMIP6 does not support CMIP7-only branding_suffix or region.")
-            return FacetResult(
-                project=project,
-                node=self._node_order()[0],
-                facets={},
-                source="none",
-                warnings=warnings,
-            )
-
-        if not valid_pairs:
-            return FacetResult(
-                project=project,
-                node=self._node_order()[0],
-                facets={},
-                source="none",
-                warnings=warnings,
-            )
-
-        cql_filter = build_cql2_filter(q, project)
-        agg_names = [f"{project}_{stac_f}_frequency" for _, stac_f in valid_pairs]
-
-        for node_name in self._node_order(prefer_east=(project == "cmip7")):
-            base_url, cols = NODES[node_name]
-            body: dict[str, Any] = {"collections": [cols[project]], "aggregations": agg_names}
-            if cql_filter:
-                body["filter-lang"] = "cql2-json"
-                body["filter"] = cql_filter
-            try:
-                data = await self._request_json("POST", f"{base_url}/aggregate", body)
-                by_name = {
-                    a.get("name"): a.get("buckets", [])
-                    for a in data.get("aggregations", [])
-                    if isinstance(a, dict)
-                }
-                if valid_pairs and not any(name in by_name for name in agg_names):
-                    warnings.append(
-                        f"/aggregate on {node_name} returned no matching aggregations; "
-                        "trying fallback."
-                    )
-                    continue
-                facets_out: dict[str, list[FacetBucket]] = {}
-                for orig_f, stac_f in valid_pairs:
-                    buckets = by_name.get(f"{project}_{stac_f}_frequency", [])
-                    facets_out[orig_f] = [
-                        FacetBucket(value=str(b["key"]), count=b.get("frequency"))
-                        for b in buckets
-                        if b.get("key") not in (None, "")
-                    ]
-                return FacetResult(
-                    project=project,
-                    node=node_name,
-                    facets=facets_out,
-                    source="aggregate",
-                    warnings=warnings,
-                )
-            except Exception as exc:
-                warnings.append(f"/aggregate on {node_name} failed ({exc}); trying fallback.")
-
-        applicable_attrs = _SHARED_FILTER_ATTRS + (
-            ("branding_suffix", "region") if project == "cmip7" else ("table_id",)
-        )
-        has_facet_filters = any(getattr(q, attr) for attr in applicable_attrs)
-        if not has_facet_filters:
-            sums = await self.get_summaries(project)
-            return FacetResult(
-                project=project,
-                node=self._summaries_node.get(project, self._node_order()[0]),
-                facets={
-                    orig_f: [FacetBucket(value=v, count=None) for v in sums.get(stac_f, [])]
-                    for orig_f, stac_f in valid_pairs
-                },
-                source="summaries",
-                warnings=warnings,
-            )
-
-        counts: dict[str, Counter[str]] = {orig_f: Counter() for orig_f, _ in valid_pairs}
-        include_props = [f"properties.{project}:{stac_f}" for _, stac_f in valid_pairs]
-        features, matched, used_node = await self._fetch_raw_features(
-            project, q, max_items=500, fields_include=include_props
-        )
-        if matched > len(features):
-            warnings.append(
-                f"Facet counts are sampled from {len(features)} of {matched} matching datasets."
-            )
-        for feat in features:
-            props = feat.get("properties") or {}
-            for orig_f, stac_f in valid_pairs:
-                for val in _as_list(props.get(f"{project}:{stac_f}")):
-                    if val:
-                        counts[orig_f][val] += 1
-        return FacetResult(
-            project=project,
-            node=used_node,
-            facets={
-                orig_f: [FacetBucket(value=k, count=c) for k, c in counts[orig_f].most_common()]
-                for orig_f, _ in valid_pairs
-            },
-            source="search_sample",
-            warnings=warnings,
-        )
+        query: m.Query | None = None,
+    ) -> m.FacetResult:
+        return await fetch_facets(self, project, fields, query)
 
     async def _fetch_raw_features(
         self,
-        project: SingleProject,
-        query: Query,
+        project: m.SingleProject,
+        query: m.Query,
         max_items: int,
         fields_include: list[str] | None = None,
     ) -> tuple[list[dict[str, Any]], int, str]:
-        cql_filter = build_cql2_filter(query, project)
-        last_err: Exception | None = None
+        cql, last_err, empty_node = P.build_cql2_filter(query, project), None, None
         max_pages = max(20, (max_items // 10) + 10)
-        empty_node = None
-        for node_name in self._node_order():
-            base_url, cols = NODES[node_name]
-            col_id = cols[project]
-            body: dict[str, Any] = {
-                "collections": [col_id],
-                "limit": min(100, max_items),
-            }
-            if cql_filter:
-                body["filter-lang"] = "cql2-json"
-                body["filter"] = cql_filter
+        for node, base, col in self._iter_nodes(project):
+            body: dict[str, Any] = {"collections": [col], "limit": min(100, max_items)}
+            if cql:
+                body["filter-lang"], body["filter"] = "cql2-json", cql
             if fields_include is not None:
                 body["fields"] = {"include": fields_include, "exclude": ["assets", "geometry"]}
             try:
-                features: list[dict[str, Any]] = []
-                server_matched: int | None = None
-                current_body = body
-                seen_reqs: set[tuple[str, str, str]] = set()
-                pages = 0
+                features, server_m, cur_body, seen_r, pages = [], None, body, set(), 0
                 next_req: tuple[str, str, dict[str, Any] | None] | None = (
                     "POST",
-                    f"{base_url}/search",
+                    f"{base}/search",
                     body,
                 )
                 while next_req and len(features) < max_items and pages < max_pages:
                     method, url, payload = next_req
-                    req_key = (
-                        method,
-                        url,
-                        json.dumps(payload, sort_keys=True) if payload is not None else "",
-                    )
-                    if req_key in seen_reqs:
+                    rkey = (method, url, json.dumps(payload, sort_keys=True) if payload else "")
+                    if rkey in seen_r:
                         break
-                    seen_reqs.add(req_key)
+                    seen_r.add(rkey)
                     pages += 1
-
                     page = await self._request_json(method, url, payload)
-                    if server_matched is None:
-                        raw_matched = page.get("numberMatched")
-                        if raw_matched is None:
-                            ctx = page.get("context")
-                            if isinstance(ctx, dict):
-                                raw_matched = ctx.get("matched")
-                        parsed_matched = _valid_nonneg_int(raw_matched)
-                        if parsed_matched is not None:
-                            server_matched = parsed_matched
-                    batch = page.get("features")
-                    if not isinstance(batch, list):
+                    if server_m is None:
+                        ctx, raw_m = page.get("context"), page.get("numberMatched")
+                        if raw_m is None and isinstance(ctx, dict):
+                            raw_m = ctx.get("matched")
+                        server_m = P._valid_nonneg_int(raw_m)
+                    if not isinstance(batch := page.get("features"), list):
                         raise ValueError("Invalid STAC features")
-                    valid_batch = [b for b in batch if isinstance(b, dict)]
-                    features.extend(valid_batch)
-                    if not valid_batch or len(features) >= max_items:
+                    vbatch = [b for b in batch if isinstance(b, dict)]
+                    features.extend(vbatch)
+                    if not vbatch or len(features) >= max_items:
                         break
-                    next_link = next(
+                    nxt = next(
                         (
                             ln
                             for ln in (page.get("links") or [])
@@ -423,28 +165,25 @@ class ESGFStacClient:
                         ),
                         None,
                     )
-                    if not next_link or not next_link.get("href"):
+                    if not nxt or not nxt.get("href"):
                         break
-                    l_method = str(next_link.get("method", "GET")).upper()
-                    if l_method not in ("GET", "POST"):
-                        raise RuntimeError(f"Unsupported STAC pagination HTTP method: {l_method}")
-                    l_href = urljoin(url, str(next_link["href"]))
-                    if not is_safe_http_url(l_href) or not same_origin(l_href, base_url):
-                        raise RuntimeError(f"Refusing cross-origin STAC pagination link: {l_href}")
-                    if l_method == "POST":
-                        link_body = next_link.get("body") or {}
-                        l_body = (
-                            {**current_body, **link_body} if next_link.get("merge") else link_body
-                        )
-                        current_body = l_body
+                    lm = str(nxt.get("method", "GET")).upper()
+                    if lm not in ("GET", "POST"):
+                        raise RuntimeError(f"Unsupported STAC pagination HTTP method: {lm}")
+                    lh = urljoin(url, str(nxt["href"]))
+                    if not is_safe_http_url(lh) or not same_origin(lh, base):
+                        raise RuntimeError(f"Refusing cross-origin STAC pagination link: {lh}")
+                    if lm == "POST":
+                        lb = nxt.get("body") or {}
+                        cur_body = {**cur_body, **lb} if nxt.get("merge") else lb
+                        next_req = (lm, lh, cur_body)
                     else:
-                        l_body = None
-                    next_req = (l_method, l_href, l_body)
-                matched = server_matched if server_matched is not None else len(features)
+                        next_req = (lm, lh, None)
+                matched = server_m if server_m is not None else len(features)
                 if not features and not matched:
-                    empty_node = node_name
+                    empty_node = node
                     continue
-                return features[:max_items], matched, node_name
+                return features[:max_items], matched, node
             except Exception as exc:
                 last_err = exc
         if empty_node:
@@ -453,141 +192,33 @@ class ESGFStacClient:
             f"STAC search failed on all nodes for {project}: {last_err}"
         ) from last_err
 
-    async def _probe_records(
-        self, records: list[DatasetRecord], notices: list[str]
-    ) -> list[DatasetRecord]:
+    async def _probe_records(self, records: list[m.DatasetRecord], notices: list[str]):
         client = self._get_client()
-        sem = asyncio.Semaphore(4)
-
-        async def _probe_one(rec: DatasetRecord) -> DatasetRecord:
-            async with sem:
-                updated, _, _ = await probe_dataset_missing(rec, client, notices)
-                return updated
-
-        return list(await asyncio.gather(*(_probe_one(r) for r in records)))
+        return await gather_bounded(4, records, lambda r: probe_dataset_missing(r, client, notices))
 
     async def _fetch_cell_measures(
-        self,
-        project: SingleProject,
-        datasets: list[DatasetRecord],
-    ) -> tuple[list[DatasetRecord], list[str]]:
-        """Fetch matching fx/Ofx cell-measure datasets (areacello, areacella, sftof, sftlf)."""
-        existing_ids = {d.id for d in datasets}
-        needed: dict[
-            tuple[str, str | None, str], tuple[list[str], str | None, str | None, str | None]
-        ] = {}
-        for ds in datasets:
-            if not ds.source_id or ds.variable_id in {"areacello", "areacella", "sftof", "sftlf"}:
-                continue
-            realms = set(ds.realm)
-            if realms & _OCEAN_REALMS or (ds.table_id or "").startswith("O"):
-                domain = "ocean"
-                cand_vars = ["areacello", "sftof"]
-                cmip6_table = "Ofx"
-            elif realms & _ATMOS_REALMS or (ds.table_id or "").startswith(("A", "L", "E")):
-                domain = "atmos"
-                cand_vars = ["areacella", "sftlf"]
-                cmip6_table = "fx"
-            else:
-                continue
-            key = (ds.source_id, ds.grid_label, domain)
-            if key not in needed:
-                needed[key] = (cand_vars, ds.experiment_id, cmip6_table, ds.region)
-
-        if not needed:
-            return [], []
-
-        sem = asyncio.Semaphore(4)
-        extra_datasets: list[DatasetRecord] = []
-        seen_vars: set[str] = set()
-        failed_vars: list[str] = []
-
-        async def _query_one_var(
-            source_id: str,
-            grid_label: str | None,
-            var_name: str,
-            pref_exp: str | None,
-            cmip6_table: str | None,
-            pref_region: str | None,
-        ) -> list[DatasetRecord]:
-            async with sem:
-                q_kwargs: dict[str, Any] = {
-                    "project": project,
-                    "source_id": [source_id],
-                    "variable_id": [var_name],
-                    "grid_label": [grid_label] if grid_label else [],
-                    "limit": 8,
-                }
-                if project == "cmip7":
-                    q_kwargs["frequency"] = ["fx"]
-                    if pref_region:
-                        q_kwargs["region"] = [pref_region]
-                elif cmip6_table:
-                    q_kwargs["table_id"] = [cmip6_table]
-                try:
-                    feats, _, node_used = await self._fetch_raw_features(
-                        project, Query(**q_kwargs), max_items=8
-                    )
-                except Exception:
-                    failed_vars.append(f"{source_id}:{var_name}")
-                    return []
-                parsed = [parse_stac_feature(f, project, node_used) for f in feats]
-                best: DatasetRecord | None = None
-                for d in parsed:
-                    if not d.files or d.id in existing_ids:
-                        continue
-                    if best is None or (
-                        d.experiment_id == pref_exp and best.experiment_id != pref_exp
-                    ):
-                        best = d
-                return [best] if best is not None else []
-
-        coros = [
-            _query_one_var(src, grid, vname, pexp, ctbl, preg)
-            for (src, grid, _dom), (vlist, pexp, ctbl, preg) in needed.items()
-            for vname in vlist
-        ]
-        results = await asyncio.gather(*coros)
-        for batch in results:
-            for d in batch:
-                if d.id not in existing_ids:
-                    existing_ids.add(d.id)
-                    extra_datasets.append(d)
-                    if d.variable_id:
-                        seen_vars.add(d.variable_id)
-
-        notices: list[str] = []
-        if extra_datasets:
-            notices.append(
-                f"Attached {len(extra_datasets)} cell-measure/ancillary dataset(s): "
-                f"{', '.join(sorted(seen_vars))} (--with-cell-measures)."
-            )
-        if failed_vars:
-            notices.append(f"Some cell-measure lookups failed ({', '.join(failed_vars[:4])}).")
-        return extra_datasets, notices
+        self, project: m.SingleProject, datasets: list[m.DatasetRecord]
+    ) -> tuple[list[m.DatasetRecord], list[str]]:
+        return await fetch_cell_measures(self._fetch_raw_features, project, datasets)
 
     async def _fetch_complete_candidates(
-        self,
-        project: SingleProject,
-        query: Query,
-        raw_limit: int,
+        self, project: m.SingleProject, query: m.Query, raw_limit: int
     ) -> tuple[list[dict[str, Any]], int, str, list[str]]:
-        """Partition STAC queries across exp x var when --complete spans multiple buckets."""
-        exps = sorted(set(query.experiment_id))
-        vars_ = sorted(set(query.variable_id))
-        combos: list[tuple[list[str], list[str]]] = []
-        if exps and vars_:
-            combos = [([e], [v]) for e in exps for v in vars_]
-        elif len(exps) > 1:
-            combos = [([e], []) for e in exps]
-        elif len(vars_) > 1:
-            combos = [([], [v]) for v in vars_]
-
+        exps, vars_ = sorted(set(query.experiment_id)), sorted(set(query.variable_id))
+        combos = (
+            [([e], [v]) for e in exps for v in vars_]
+            if exps and vars_
+            else [([e], []) for e in exps]
+            if len(exps) > 1
+            else [([], [v]) for v in vars_]
+            if len(vars_) > 1
+            else []
+        )
         if len(combos) <= 1 or len(combos) > 12:
             notices = (
                 [
                     f"--complete query spans {len(combos)} (experiment, variable) pairs (>12); "
-                    "skipped bucket partitioning (narrow filters or raise --limit if needed)."
+                    "skipped bucket partitioning."
                 ]
                 if len(combos) > 12
                 else []
@@ -596,234 +227,249 @@ class ESGFStacClient:
                 project, query, max_items=raw_limit
             )
             return feats, matched, node, notices
-
-        per_bucket = min(
-            2000,
-            max(query.limit * 10, 250) if query.one_member else max(query.limit * 4, 200),
+        per_b = min(
+            2000, max(query.limit * 10, 250) if query.one_member else max(query.limit * 4, 200)
         )
-        sem = asyncio.Semaphore(4)
-
-        async def _run_bucket(
-            e_list: list[str], v_list: list[str]
-        ) -> tuple[list[dict[str, Any]], int, str]:
-            async with sem:
-                sub_q = query.model_copy(update={"experiment_id": e_list, "variable_id": v_list})
-                return await self._fetch_raw_features(project, sub_q, max_items=per_bucket)
-
-        tasks = [asyncio.create_task(_run_bucket(e, v)) for e, v in combos]
-        try:
-            bucket_results = list(await asyncio.gather(*tasks))
-        except BaseException:
-            for t in tasks:
-                t.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            raise
-
-        merged: list[dict[str, Any]] = []
-        seen_ids: set[str] = set()
-        total_matched = 0
-        node_used = self._node_order()[0]
-        for feats, b_matched, b_node in bucket_results:
-            node_used = b_node
-            total_matched += b_matched
+        bres = await gather_bounded(
+            4,
+            combos,
+            lambda pair: self._fetch_raw_features(
+                project,
+                query.model_copy(update={"experiment_id": pair[0], "variable_id": pair[1]}),
+                max_items=per_b,
+            ),
+        )
+        merged, seen_ids, total_m, node = [], set(), 0, self._node_order()[0]
+        for feats, bm, bn in bres:
+            node, total_m = bn, total_m + bm
             for feat in feats:
                 fid = str(feat.get("id") or "")
-                if fid and fid in seen_ids:
-                    continue
-                if fid:
-                    seen_ids.add(fid)
-                merged.append(feat)
-        return merged, total_matched, node_used, []
+                if not fid or fid not in seen_ids:
+                    if fid:
+                        seen_ids.add(fid)
+                    merged.append(feat)
+        return merged, total_m, node, []
 
     async def _search_single(
-        self,
-        project: SingleProject,
-        query: Query,
-    ) -> tuple[list[DatasetRecord], list[DatasetRecord], int, str | None, list[str]]:
-        if project == "cmip7" and query.table_id:
+        self, project: m.SingleProject, query: m.Query
+    ) -> tuple[list[m.DatasetRecord], list[m.DatasetRecord], int, str | None, list[str]]:
+        if (project == "cmip7" and query.table_id) or (
+            project == "cmip6" and (query.branding_suffix or query.region)
+        ):
             return [], [], 0, None, []
-        if project == "cmip6" and (query.branding_suffix or query.region):
-            return [], [], 0, None, []
-
-        raw_limit = (
+        raw_lim = (
             min(5000, max(query.limit * 4, 100))
-            if (query.one_member or query.require_complete)
+            if (query.one_member or query.require_complete or query.years)
             else query.limit
         )
-        notices: list[str] = []
-        if project == "cmip7" and query.solr_search and query.project == "cmip7":
-            notices.append("--solr-search applies to CMIP6 only; ignored for CMIP7.")
-
-        features: list[dict[str, Any]] = []
-        failures = sum(s["failed"] for s in self.discovery_health.values())
+        notices = (
+            ["--solr-search applies to CMIP6 only; ignored for CMIP7."]
+            if project == "cmip7" and query.solr_search and query.project == "cmip7"
+            else []
+        )
+        features, fails = [], sum(s["failed"] for s in self.discovery_health.values())
         targeted = bool(query.source_id and query.variable_id)
-        total_matched, node_name, stac_exc = 0, None, None
+        total_m, node_name, stac_exc = 0, None, None
         try:
             if query.require_complete:
-                (
-                    features,
-                    total_matched,
-                    node_name,
-                    c_fetch_notices,
-                ) = await self._fetch_complete_candidates(project, query, raw_limit)
-                notices.extend(c_fetch_notices)
+                features, total_m, node_name, cn = await self._fetch_complete_candidates(
+                    project, query, raw_lim
+                )
+                notices.extend(cn)
             else:
-                features, total_matched, node_name = await self._fetch_raw_features(
-                    project, query, max_items=raw_limit
+                features, total_m, node_name = await self._fetch_raw_features(
+                    project, query, max_items=raw_lim
                 )
         except Exception as exc:
             if project != "cmip6" or not (query.solr_search or targeted):
                 raise
             stac_exc = exc
             notices.append(f"STAC search failed ({exc}); falling back to CMIP6 Solr discovery.")
-
-        if not features and sum(s["failed"] for s in self.discovery_health.values()) > failures:
+        if not features and sum(s["failed"] for s in self.discovery_health.values()) > fails:
             notices.append("Some discovery requests failed. Empty results are inconclusive.")
-        node_fallback = node_name or self._node_order()[0]
-        records = [parse_stac_feature(f, project, node_fallback) for f in features]
+        node_fb = node_name or self._node_order()[0]
+        records = [P.parse_stac_feature(f, project, node_fb) for f in features]
         if project == "cmip6" and (query.solr_search or (targeted and not records)):
-            solr_recs, solr_notes = await search_solr_datasets(
+            srecs, snotes = await search_solr_datasets(
                 query,
                 proxy=self.proxy,
                 timeout=max(self.timeout, 15.0),
-                max_files=max(raw_limit * 10, 2000),
+                max_files=max(raw_lim * 10, 2000),
                 health=self.discovery_health,
                 http_client=self._get_client(),
             )
-            notices.extend(solr_notes)
-            if solr_recs:
-                records, added_ds, merged_rep = _merge_dataset_records(records, solr_recs)
-                total_matched = (
-                    len(records) if stac_exc else max(total_matched + added_ds, len(records))
-                )
+            notices.extend(snotes)
+            if srecs:
+                records, added, mrep = P._merge_dataset_records(records, srecs)
+                total_m = len(records) if stac_exc else max(total_m + added, len(records))
                 notices.append(
-                    f"CMIP6 Solr joint discovery added {added_ds} dataset(s) and merged "
-                    f"{merged_rep} replica(s)."
+                    f"CMIP6 Solr joint discovery added {added} dataset(s) and "
+                    f"merged {mrep} replica(s)."
                 )
                 node_name = node_name or "solr"
             elif stac_exc is not None:
                 raise stac_exc
             else:
                 notices.append("CMIP6 Solr joint discovery returned no usable datasets.")
-        year_range = parse_year_range(query.years)
-
-        if year_range is None:
-            if query.require_complete:
-                records, c_notices = filter_complete_series(query, records)
-                notices.extend(c_notices)
-                if query.one_member:
-                    records = select_one_member(records, by_model_group=True)
-                records, lim_notices = limit_complete_groups(records, query.limit)
-                notices.extend(lim_notices)
-            else:
-                if query.one_member:
-                    records = select_one_member(records)
-                records = records[: query.limit]
+        yr = m.parse_year_range(query.years)
+        if yr is None:
+            records = _finalize_records(query, records, notices)
             if query.probe_missing and records:
-                records = await self._probe_records(records, notices)
+                records = [r[0] for r in await self._probe_records(records, notices)]
         else:
             if query.probe_missing and records:
-                pre_filtered = _apply_dataset_years_precheck(records, year_range)
-                max_probe = max(query.limit * 2, 40)
-                if len(pre_filtered) > max_probe:
-                    notices.append(
-                        f"Capped --probe-missing pre-filter probing to {max_probe} of "
-                        f"{len(pre_filtered)} candidate datasets."
-                    )
-                    probed_head = await self._probe_records(pre_filtered[:max_probe], notices)
-                    records = [*probed_head, *pre_filtered[max_probe:]]
+                mp = max(query.limit * 2, 40)
+                if len(records) > mp:
+                    notices.append(f"Capped --probe-missing to {mp} of {len(records)} candidates.")
+                    head = [r[0] for r in await self._probe_records(records[:mp], notices)]
+                    records = [*head, *records[mp:]]
                 else:
-                    records = await self._probe_records(pre_filtered, notices)
-            records = _apply_years_filter(records, year_range)
-            if query.require_complete:
-                records, c_notices = filter_complete_series(query, records)
-                notices.extend(c_notices)
-                if query.one_member:
-                    records = select_one_member(records, by_model_group=True)
-                records, lim_notices = limit_complete_groups(records, query.limit)
-                notices.extend(lim_notices)
-            else:
-                if query.one_member:
-                    records = select_one_member(records)
-                records = records[: query.limit]
-
-        ancillary: list[DatasetRecord] = []
+                    records = [r[0] for r in await self._probe_records(records, notices)]
+            filtered = P._apply_years_filter(records, yr)
+            if (
+                not query.require_complete
+                and len(filtered) < query.limit
+                and total_m > len(features)
+                and raw_lim < min(total_m, 2000)
+            ):
+                wider_lim = min(total_m, 2000)
+                try:
+                    w_feats, w_tot, w_node = await self._fetch_raw_features(
+                        project, query, max_items=wider_lim
+                    )
+                except Exception:
+                    w_feats = []
+                if len(w_feats) > len(features):
+                    prev_ids = {f.get("id") for f in features if f.get("id")}
+                    features = w_feats
+                    total_m = max(total_m, w_tot)
+                    node_name = w_node or node_name
+                    use_node = node_name or node_fb
+                    extra_recs = [
+                        P.parse_stac_feature(f, project, use_node)
+                        for f in w_feats
+                        if not f.get("id") or f.get("id") not in prev_ids
+                    ]
+                    if extra_recs:
+                        records, _, _ = P._merge_dataset_records(records, extra_recs)
+                    filtered = P._apply_years_filter(records, yr)
+            if (
+                project == "cmip6"
+                and targeted
+                and not filtered
+                and not query.solr_search
+                and node_name != "solr"
+            ):
+                srecs, snotes = await search_solr_datasets(
+                    query,
+                    proxy=self.proxy,
+                    timeout=max(self.timeout, 15.0),
+                    max_files=max(raw_lim * 10, 2000),
+                    health=self.discovery_health,
+                    http_client=self._get_client(),
+                )
+                notices.extend(snotes)
+                if srecs:
+                    records, added, mrep = P._merge_dataset_records(records, srecs)
+                    total_m = max(total_m + added, len(records))
+                    notices.append(
+                        f"CMIP6 Solr joint discovery added {added} dataset(s) and "
+                        f"merged {mrep} replica(s)."
+                    )
+                    node_name = node_name or "solr"
+                    filtered = P._apply_years_filter(records, yr)
+            if total_m > len(features) and len(filtered) < query.limit:
+                notices.append(
+                    f"Year filter scanned {len(features)} of {total_m} matched datasets; "
+                    "narrow your query or raise --limit if expected years were missed."
+                )
+            records = _finalize_records(query, filtered, notices)
+        ancillary: list[m.DatasetRecord] = []
         if query.with_cell_measures and records:
-            ancillary, anc_notices = await self._fetch_cell_measures(project, records)
-            notices.extend(anc_notices)
+            ancillary, anc_n = await self._fetch_cell_measures(project, records)
+            notices.extend(anc_n)
+        return records, ancillary, total_m, node_name, notices
 
-        return records, ancillary, total_matched, node_name, notices
-
-    async def search(self, query: Query) -> SearchResult:
-        targets: list[SingleProject] = (
+    async def search(self, query: m.Query) -> m.SearchResult:
+        targets: list[m.SingleProject] = (
             ["cmip7", "cmip6"] if query.project == "all" else [query.project]
         )
-        primary_datasets: list[DatasetRecord] = []
-        ancillary_datasets: list[DatasetRecord] = []
-        total_matched = 0
-        nodes_used: list[str] = []
-        hints = []
-        notices: list[str] = []
 
-        for proj in targets:
-            prim, anc, matched, node_name, p_notices = await self._search_single(proj, query)
-            primary_datasets.extend(prim)
-            ancillary_datasets.extend(anc)
-            total_matched += matched
-            notices.extend(p_notices)
-            if node_name and node_name not in nodes_used:
-                nodes_used.append(node_name)
+        async def _run_proj(proj: m.SingleProject):
+            prim, anc, matched, node, p_notes = await self._search_single(proj, query)
+            cross = (proj == "cmip7" and bool(query.table_id)) or (
+                proj == "cmip6" and bool(query.branding_suffix or query.region)
+            )
+            p_hints = []
+            if matched == 0 or cross:
+                sums = None
+                if S.needs_semantic_summaries(query):
+                    try:
+                        sums = await self.get_summaries(proj)
+                    except Exception:
+                        pass
+                p_hints = S.collect_semantic_hints(query, proj, sums)
+            return proj, prim, anc, matched, node, p_notes, p_hints
+
+        proj_res = (
+            list(await asyncio.gather(*(_run_proj(p) for p in targets)))
+            if len(targets) > 1
+            else [await _run_proj(targets[0])]
+        )
+        prim_all, anc_all, total_m, nodes_used, hints, notices = [], [], 0, [], [], []
+        for proj, prim, anc, matched, node, p_notes, p_hints in proj_res:
+            prim_all.extend(prim)
+            anc_all.extend(anc)
+            total_m += matched
+            notices.extend(p_notes)
+            hints.extend(p_hints)
+            if node and node not in nodes_used:
+                nodes_used.append(node)
             if (
                 proj == "cmip6"
                 and "solr" not in nodes_used
-                and any("CMIP6 Solr joint discovery" in n for n in p_notices)
+                and any("CMIP6 Solr joint discovery" in n for n in p_notes)
             ):
                 nodes_used.append("solr")
-
-            has_cross_gen = (proj == "cmip7" and bool(query.table_id)) or (
-                proj == "cmip6" and bool(query.branding_suffix or query.region)
-            )
-            if matched == 0 or has_cross_gen:
-                try:
-                    sums = await self.get_summaries(proj)
-                except Exception:
-                    sums = None
-                hints.extend(collect_semantic_hints(query, proj, sums))
-
-        if query.project == "all" and len(primary_datasets) > query.limit:
+        if query.project == "all" and len(prim_all) > query.limit:
             if query.require_complete:
-                primary_datasets, lim_notices = limit_complete_groups(primary_datasets, query.limit)
-                notices.extend(lim_notices)
+                prim_all, ln = S.limit_complete_groups(prim_all, query.limit)
+                notices.extend(ln)
             else:
-                primary_datasets = primary_datasets[: query.limit]
-            kept_keys = {(d.project, d.source_id, d.grid_label) for d in primary_datasets}
-            ancillary_datasets = [
-                a for a in ancillary_datasets if (a.project, a.source_id, a.grid_label) in kept_keys
-            ]
-
-        warnings = analyze_ambiguities(query, primary_datasets)
-        all_datasets = [*primary_datasets, *ancillary_datasets]
-        total_cat_added = sum(
-            1 for r in all_datasets for f in r.files if f.source == "catalog_probe"
-        )
-        total_guessed_added = sum(1 for r in all_datasets for f in r.files if f.source == "guessed")
-        if total_cat_added > 0:
-            notices.append(
-                f"Probed {total_cat_added} unindexed file(s) via THREDDS catalog.xml "
-                "(source='catalog_probe', sha256=null, not verified against STAC retraction)."
-            )
-        if total_guessed_added > 0:
-            notices.append(
-                f"Probed {total_guessed_added} unindexed file(s) via time-gap guessing "
-                "(source='guessed', sha256=null, not verified against STAC retraction)."
-            )
-
-        return SearchResult(
+                buckets = [p[1] for p in proj_res if p[1]]
+                interleaved: list[m.DatasetRecord] = []
+                idx = 0
+                while len(interleaved) < query.limit:
+                    added_any = False
+                    for b in buckets:
+                        if idx < len(b):
+                            interleaved.append(b[idx])
+                            added_any = True
+                            if len(interleaved) >= query.limit:
+                                break
+                    if not added_any:
+                        break
+                    idx += 1
+                prim_all = interleaved
+            kept = {(d.project, d.source_id, d.grid_label) for d in prim_all}
+            anc_all = [a for a in anc_all if (a.project, a.source_id, a.grid_label) in kept]
+        all_ds = [*prim_all, *anc_all]
+        probe_counts = Counter(f.source for r in all_ds for f in r.files)
+        for src, lbl in (
+            ("catalog_probe", "THREDDS catalog.xml"),
+            ("guessed", "time-gap guessing"),
+        ):
+            if cnt := probe_counts[src]:
+                notices.append(
+                    f"Probed {cnt} unindexed file(s) via {lbl} "
+                    f"(source='{src}', sha256=null, not verified against STAC)."
+                )
+        return m.SearchResult(
             query=query,
-            total_matched=total_matched,
-            returned=len(all_datasets),
-            datasets=all_datasets,
-            warnings=warnings,
+            total_matched=total_m,
+            returned=len(all_ds),
+            datasets=all_ds,
+            warnings=S.analyze_ambiguities(query, prim_all),
             hints=hints,
             notices=notices,
             discovery_nodes=nodes_used,
@@ -831,7 +477,7 @@ class ESGFStacClient:
 
     async def lookup_replica_urls(
         self,
-        project: SingleProject,
+        project: m.SingleProject,
         item_id: str,
         filename: str,
         exclude_urls: set[str] | None = None,
@@ -839,29 +485,53 @@ class ESGFStacClient:
         pid: str | None = None,
         expected_sha256: str | None = None,
         expected_size: int | None = None,
+        require_confirmed: bool = False,
     ) -> list[str]:
         """Look up alternate download URLs across West/East STAC nodes (and PID fallback)."""
+        excl = set(exclude_urls or ())
+        confirmed: list[str] = []
+        unconfirmed: list[str] = []
+        seen_c, seen_u = set(excl), set(excl)
 
-        def matches(f: FileAsset):
-            return (
-                f.filename == filename
-                and (not expected_size or not f.size_bytes or expected_size == f.size_bytes)
-                and (
-                    not expected_sha256
-                    or not f.sha256
-                    or expected_sha256.lower() == f.sha256.lower()
-                )
-            )
+        def _collect(recs: list[m.DatasetRecord]) -> None:
+            for rec in recs:
+                for f in rec.files:
+                    if f.filename != filename:
+                        continue
+                    if (
+                        expected_size is not None
+                        and f.size_bytes is not None
+                        and expected_size != f.size_bytes
+                    ):
+                        continue
+                    if (
+                        expected_sha256 is not None
+                        and f.sha256 is not None
+                        and expected_sha256.lower() != f.sha256.lower()
+                    ):
+                        continue
+                    has_exp = expected_size is not None or expected_sha256 is not None
+                    sz_ok = expected_size is None or (
+                        f.size_bytes is not None and f.size_bytes == expected_size
+                    )
+                    sha_ok = expected_sha256 is None or (
+                        f.sha256 is not None and f.sha256.lower() == expected_sha256.lower()
+                    )
+                    bucket, seen = (
+                        (confirmed, seen_c)
+                        if (has_exp and sz_ok and sha_ok)
+                        else (unconfirmed, seen_u)
+                    )
+                    for u in (f.href, *f.alternate_urls):
+                        if u not in seen:
+                            seen.add(u)
+                            bucket.append(u)
 
-        seen = set(exclude_urls or set())
-        urls: list[str] = []
-        if _is_valid_stac_item_id(item_id):
-            encoded_id = quote(item_id, safe="")
-            for node_name in self._node_order():
-                base_url, cols = NODES[node_name]
-                col_id = cols[project]
+        if P._is_valid_stac_item_id(item_id):
+            enc = quote(item_id, safe="")
+            for node, base, col in self._iter_nodes(project):
+                url = f"{base}/collections/{col}/items/{enc}"
                 try:
-                    url = f"{base_url}/collections/{col_id}/items/{encoded_id}"
                     async with self._replica_locks.setdefault(url, asyncio.Lock()):
                         cached = self._replicas.get(url)
                         if cached and cached[0] > time.monotonic():
@@ -871,25 +541,21 @@ class ESGFStacClient:
                             props = feat.get("properties")
                             if isinstance(props, dict) and props.get("retracted") is True:
                                 continue
-                            rec = parse_stac_feature(feat, project, node_name)
+                            rec = P.parse_stac_feature(feat, project, node)
                             if len(self._replicas) >= 64:
-                                self._replicas.pop(next(iter(self._replicas)))
+                                old_u = next(iter(self._replicas))
+                                self._replicas.pop(old_u, None)
+                                lk = self._replica_locks.get(old_u)
+                                if lk is not None and not lk.locked():
+                                    self._replica_locks.pop(old_u, None)
                             self._replicas[url] = (time.monotonic() + 60, rec)
                 except Exception:
                     continue
-                for f in rec.files:
-                    if matches(f):
-                        for u in [f.href, *f.alternate_urls]:
-                            if u not in seen:
-                                seen.add(u)
-                                urls.append(u)
-
-        if not urls and pid:
-            for node_name in self._node_order():
-                base_url, cols = NODES[node_name]
-                col_id = cols[project]
+                _collect([rec])
+        if not confirmed and pid:
+            for node, base, col in self._iter_nodes(project):
                 body = {
-                    "collections": [col_id],
+                    "collections": [col],
                     "limit": 10,
                     "filter-lang": "cql2-json",
                     "filter": {
@@ -901,26 +567,20 @@ class ESGFStacClient:
                     },
                 }
                 try:
-                    page = await self._request_json("POST", f"{base_url}/search", body)
-                    feats = page.get("features") or []
-                    if not isinstance(feats, list):
-                        continue
-                    recs = [
-                        parse_stac_feature(feat, project, node_name)
-                        for feat in feats
-                        if isinstance(feat, dict)
-                    ]
+                    page = await self._request_json("POST", f"{base}/search", body)
+                    if isinstance(feats := page.get("features") or [], list):
+                        _collect(
+                            [
+                                P.parse_stac_feature(f, project, node)
+                                for f in feats
+                                if isinstance(f, dict)
+                            ]
+                        )
                 except Exception:
                     continue
-                for rec in recs:
-                    for f in rec.files:
-                        if matches(f):
-                            for u in [f.href, *f.alternate_urls]:
-                                if u not in seen:
-                                    seen.add(u)
-                                    urls.append(u)
-        return urls
+        if require_confirmed:
+            return confirmed
+        return [*confirmed, *(u for u in unconfirmed if u not in seen_c)]
 
-    async def audit_manifest(self, target: str | Any) -> AuditReport:
-        """Audit manifest.json entries against STAC with CMIP6 Solr fallback."""
+    async def audit_manifest(self, target: str | Any) -> m.AuditReport:
         return await audit_manifest(self, target)

@@ -241,3 +241,46 @@ def test_repair_is_scoped_to_latest_plan(tmp_path):
     Journal(tmp_path, plan(tmp_path)).close()
     assert [f.filename for f in repair_plan(tmp_path).files] == ["0.nc"]
     assert [f["filename"] for f in diagnose(tmp_path)["files"]] == ["0.nc"]
+
+
+async def test_prune_only_expired_completed_orphan_queues(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from cmipget.jobs.manager import prune_jobs
+
+    output = tmp_path / "completed"
+    failed = tmp_path / "failed"
+    cfg = DownloadConfig(max_retries=0, fallback_node_lookup=False, solr_fallback=False)
+
+    def serve(request):
+        return httpx.Response(200, content=DATA)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as client:
+        assert (await download_plan(plan(output), cfg, http_client=client)).downloaded == 1
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: httpx.Response(404))
+    ) as client:
+        assert (await download_plan(plan(failed), cfg, http_client=client)).failed == 1
+
+    queue = journal_path(output)
+    lease = queue.with_name("writer.sqlite")
+    assert prune_jobs(older_than_days=0, clean_orphans=True)["removed_transfers"] == 0
+    output.rename(tmp_path / "moved")
+    failed.rename(tmp_path / "failed-moved")
+    assert prune_jobs(clean_orphans=True)["removed_transfers"] == 0
+    assert prune_jobs(older_than_days=0)["removed_transfers"] == 0
+    with closing(sqlite3.connect(lease)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        assert prune_jobs(older_than_days=0, clean_orphans=True)["removed_transfers"] == 0
+
+    cmd = ["jobs", "prune", "--older-than-days", "0", "--clean-orphans", "--json"]
+    preview = CliRunner().invoke(app, [*cmd, "--dry-run"])
+    assert preview.exit_code == 0 and json.loads(preview.stdout)["removed_transfers"] == 1
+    assert queue.exists()
+    result = CliRunner().invoke(app, cmd)
+    assert result.exit_code == 0 and json.loads(result.stdout)["removed_transfers"] == 1
+    assert lease.exists() and not queue.exists()
+    assert journal_path(failed).exists()
+    assert (tmp_path / "moved" / "0.nc").read_bytes() == DATA
+    assert prune_jobs(older_than_days=0, clean_orphans=True)["removed_transfers"] == 0

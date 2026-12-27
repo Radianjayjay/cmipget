@@ -35,7 +35,8 @@
 - 相对湿度 / relative humidity: `hurs` (`hur` on pressure levels)
 - 海冰密集度 / sea ice concentration: `siconc`
 
-## ESGF-NG STAC Notes
+## ESGF-NG STAC & WCRP CV Notes
 
-- `cmipget` queries `discovery.west.esgf.io` (`cmip7`/`cmip6`) and `discovery.east.esgf.io` (`CMIP7`/`CMIP6`) with automatic failover.
-- Several ESGF data servers support HTTP `206 Partial Content` without advertising `Accept-Ranges`; `cmipget --segmented` probes `Range: bytes=0-0` directly.
+- `cmipget` queries `discovery.west.esgf.io` (`cmip7`/`cmip6`) and `discovery.east.esgf.io` (`CMIP7`/`CMIP6`) with automatic failover, and falls back to Solr for targeted CMIP6 queries when STAC fails or returns zero hits.
+- Sync the latest official WCRP Controlled Vocabularies instead of relying only on static tables: `cmipget catalog sync-cv -p cmip7 --json` and `cmipget catalog cv -p cmip7 --json` (or MCP `manage_catalog(action="sync_cv"|"cv")`).
+- Several ESGF data servers support HTTP `206 Partial Content` without advertising `Accept-Ranges`; `cmipget download --segmented` probes `Range: bytes=0-0` directly and falls back losslessly to single-stream if Range is rejected.

@@ -5,9 +5,21 @@ import json
 import httpx
 import pytest
 
+from cmipget import CMIPClient
 from cmipget.discovery.parsing import build_cql2_filter, parse_multihash_sha256, parse_stac_feature
 from cmipget.discovery.stac import ESGFStacClient
 from cmipget.models import Query
+
+
+def test_client_facets_accepts_positional_fields_and_query(monkeypatch) -> None:
+    query = Query(project="cmip6")
+    fields = ["source_id"]
+
+    async def facets(self, project, *, fields, query):
+        return project, fields, query
+
+    monkeypatch.setattr(ESGFStacClient, "facets", facets)
+    assert CMIPClient().facets_sync("cmip6", fields, query) == ("cmip6", fields, query)
 
 
 def test_multihash_cql2_and_url_sanitization() -> None:

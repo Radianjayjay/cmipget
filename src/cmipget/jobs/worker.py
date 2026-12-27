@@ -4,19 +4,22 @@ import asyncio
 import hashlib
 import os
 import signal
+import sqlite3
+import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from cmipget import models
 from cmipget.core.filesystem import file_lock
 from cmipget.core.space import _DISK_BUFFER_BYTES, _free_disk_bytes
 from cmipget.core.storage import _atomic_write_json
 from cmipget.discovery.stac import ESGFStacClient
-from cmipget.jobs.manager import PRIORITIES, _job_dir, effective_config, get_job
+from cmipget.jobs import manager as jm
+from cmipget.jobs.journal import _open
 from cmipget.jobs.power import awake
-from cmipget.models import DownloadConfig, DownloadPlan, DownloadReport, JobRecord, __version__
 from cmipget.planning.approval import refresh_space
 from cmipget.transfer.errors import MergeSpaceError
 from cmipget.transfer.scheduler import download_plan
@@ -26,316 +29,317 @@ try:
 except ImportError:
     fcntl = None  # type: ignore[assignment]
 
-
-def _save_report(jdir: Path, report: DownloadReport, save) -> int:
-    report_path = jdir / "report.json"
-    _atomic_write_json(report_path, report.model_dump_json(indent=2))
-    completed = report.downloaded + report.skipped
-    status = "completed"
-    if report.failed:
-        status = "completed_with_errors" if completed else "failed"
-    save(
-        dict(
-            status=status,
-            completed_files=completed,
-            skipped_files=report.skipped,
-            failed_files=report.failed,
-            bytes_downloaded=sum(
-                r.size_bytes or 0 for r in report.results if r.status in ("downloaded", "skipped")
-            ),
-            current_file=None,
-            error=f"{report.failed} of {report.total_files} files failed."
-            if report.failed
-            else None,
-            report_path=str(report_path),
-        )
-    )
-    return int(bool(report.failed))
-
-
 class _Worker:
     def __init__(self, jdir: Path):
-        self.jdir = jdir
-        self.job_file = self.jdir / "job.json"
-        self.cancel_flag = self.jdir / "cancel.flag"
-
-        self.job = JobRecord.model_validate_json(self.job_file.read_text(encoding="utf-8"))
-
-        self.cancel_event = asyncio.Event()
-        self.download_task: asyncio.Task[DownloadReport] | None = None
-
-        self.started: float | None = None
-        self.received = 0
-        self.last_progress = 0.0
-
-        self.pause = self.jdir / "pause.flag"
-        self.admission = asyncio.Event()
-
+        self.jdir, self.job_file = jdir, jdir / "job.json"
+        self.cancel_flag, self.pause = jdir / "cancel.flag", jdir / "pause.flag"
+        self.job = jm._load_job(self.job_file)
+        self.cancel_event, self.admission, self.task = asyncio.Event(), asyncio.Event(), None
+        self.started, self.received, self.last_prog, self._last_prio = None, 0, 0.0, 0.0
+        self._last_snap, self._prio_mt, self._prio = None, -1, self.job.priority
+        self._peers, self.done_dests, self.verified_fps = {}, set(), {}
+        self.failed_files, self.skipped_files = 0, 0
+    def _stopped(self) -> bool: return self.cancel_flag.exists() or self.cancel_event.is_set()  # noqa: E701
     def _on_signal(self) -> None:
         self.cancel_event.set()
-        if self.download_task is not None and not self.download_task.done():
-            self.download_task.cancel()
-
-    def save(self, update: dict) -> None:
+        if self.task and not self.task.done():
+            self.task.cancel()
+    def save(self, update: dict[str, Any]) -> None:
         with file_lock(self.jdir / ".job.lock"):
-            self.job.priority = JobRecord.model_validate_json(self.job_file.read_bytes()).priority
+            disk = jm._load_job(self.job_file)
+            if disk.status in jm._TERMINAL_STATUSES:
+                self.job = disk
+                if disk.status == "cancelled":
+                    self._on_signal()
+                return
+            self.job = self.job.model_copy(update={"priority": disk.priority})
+            patch = dict(update, updated_at=jm._now_iso())
             if self.cancel_flag.exists():
-                self.cancel_event.set()
-                if self.download_task is not None and not self.download_task.done():
-                    self.download_task.cancel()
-                if update.get("status") not in ("cancelled", "failed"):
-                    update["status"] = "cancelled"
-                    update.setdefault("error", "Cancelled by user.")
+                self._on_signal()
+                if patch.get("status") != "cancelled":
+                    patch["status"] = "cancelled"
+                    patch.setdefault("error", "Cancelled by user.")
             if self.started is not None:
-                update.update(
-                    session_bytes=self.received,
-                    session_bps=self.received / max(time.monotonic() - self.started, 0.001),
-                )
-            update["updated_at"] = datetime.now(timezone.utc).isoformat()
-            if update.get("status") in (
-                "paused",
-                "cancelled",
-                "failed",
-                "completed",
-                "completed_with_errors",
-            ):
-                update["waiting_for"] = None
-            self.job = self.job.model_copy(update=update)
-            _atomic_write_json(self.job_file, self.job.model_dump_json(indent=2))
-
-    def on_bytes(self, n: int) -> None:
-        self.received += n
-
-    def on_backoff(self, waiting: bool):
-        reason = "retry" if waiting else None
-        if self.job.waiting_for != reason:
-            self.save({"waiting_for": reason, "current_file": None})
-
-    def on_progress(
-        self,
-        completed: int,
-        _total: int,
-        bytes_done: int,
-        _total_bytes: int,
-        current_file: str | None,
-    ) -> None:
+                bps = self.received / max(time.monotonic() - self.started, 0.001)
+                patch.update(session_bytes=self.received, session_bps=bps)
+            nxt = patch.get("status", self.job.status)
+            if nxt in jm._TERMINAL_STATUSES:
+                patch.update(waiting_for=None, current_file=None)
+            elif nxt == "paused":
+                patch["waiting_for"] = None
+            self.job = self.job.model_copy(update=patch)
+            jm._save_job(self.job_file, self.job)
+    def on_progress(self, done: int, total: int, bdone: int, _tb: int, cur: str | None) -> None:
+        snap = (done, self.skipped_files, self.failed_files, bdone, cur)
         now = time.monotonic()
-        if completed < _total and now - self.last_progress < 0.5:
+        if snap != self._last_snap and (
+            done + self.failed_files >= total or now - self.last_prog >= 0.5
+        ):
+            self._last_snap, self.last_prog = snap, now
+            self.save({
+                "completed_files": done,
+                "skipped_files": self.skipped_files,
+                "failed_files": self.failed_files,
+                "bytes_downloaded": bdone,
+                "current_file": cur,
+            })
+    def update_priority(self, *, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._last_prio < 2.0:
             return
-        self.last_progress = now
-        self.save(
-            {
-                "completed_files": completed,
-                "bytes_downloaded": bytes_done,
-                "current_file": current_file,
-            }
-        )
-
-    def update_priority(self):
-        current = JobRecord.model_validate_json(self.job_file.read_bytes())
-        priorities = PRIORITIES[PRIORITIES.index(current.priority) + 1 :]
-        if priorities:
-            for marker in self.jdir.parent.glob(
-                "*/job.json" if current.priority == "low" else "*/priority.flag"
-            ):
-                if marker.parent == self.jdir or not marker.is_file():
+        self._last_prio = now
+        with suppress(OSError):
+            if (mt := self.job_file.stat().st_mtime_ns) != self._prio_mt:
+                self._prio, self._prio_mt = jm._load_job(self.job_file).priority, mt
+        if higher := jm.PRIORITIES[jm.PRIORITIES.index(self._prio) + 1 :]:
+            pat = "*/job.json" if self._prio == "low" else "*/priority.flag"
+            for mk in self.jdir.parent.glob(pat):
+                if mk.parent == self.jdir or not mk.is_file():
                     continue
+                of = mk.parent / "job.json"
                 try:
-                    other = get_job(marker.parent.name, jobs_dir=self.jdir.parent)
-                except (OSError, ValueError):
+                    omt = of.stat().st_mtime_ns
+                except OSError:
+                    self._peers.pop(of, None)
                     continue
-                if (
-                    other.status == "running"
-                    and not other.waiting_for
-                    and other.priority in priorities
-                ):
-                    self.admission.clear()
-                    return
+                if (c := self._peers.get(of)) and c[0] == omt and c[1] != "running":
+                    continue
+                with suppress(OSError, ValueError):
+                    o = jm.get_job(mk.parent.name, jobs_dir=self.jdir.parent)
+                    self._peers[of] = (omt, o.status)
+                    if o.status == "running" and not o.waiting_for and o.priority in higher:
+                        return self.admission.clear()
         self.admission.set()
-
-    async def _monitor(self, plan, effective) -> DownloadReport | None:
-        assert self.download_task is not None
-        paused = False
-        try:
-            while not self.download_task.done():
-                done, _ = await asyncio.wait([self.download_task], timeout=0.5)
-                if done:
-                    break
-                low_disk = (
-                    plan.files_to_download
-                    and _free_disk_bytes(Path(plan.output_dir)) <= _DISK_BUFFER_BYTES
+    def _sync(self, plan: models.DownloadPlan) -> None:
+        with suppress(FileNotFoundError, sqlite3.Error), _open(plan.output_dir) as db:
+            self.done_dests.update(
+                d for (d,) in db.execute(
+                    "SELECT dest FROM current_files WHERE state IN ('VERIFIED','COMPLETE')"
                 )
-                changed = effective_config(self.jdir, self.config) != effective
-                if self.pause.exists() or self.cancel_flag.exists() or low_disk or changed:
-                    paused = not self.cancel_flag.exists()
-                    self.download_task.cancel()
-                    break
-                self.update_priority()
-            return await self.download_task
-
-        except asyncio.CancelledError:
-            if not paused or self.cancel_event.is_set() or self.cancel_flag.exists():
-                raise
-
-            return None
-        finally:
-            if not self.download_task.done():
-                self.download_task.cancel()
-                await asyncio.gather(self.download_task, return_exceptions=True)
-            self.runtime["keep_awake"] = "released"
-
-    async def _transfer(self, plan: DownloadPlan, stac: ESGFStacClient) -> DownloadReport:
-        required_space = _DISK_BUFFER_BYTES
+            )
+        for f in plan.files:
+            if f.status == "download" and f.dest_path in self.done_dests:
+                p = Path(f.dest_path)
+                if p.is_file() and (f.size_bytes is None or p.stat().st_size == f.size_bytes):
+                    if f.sha256:
+                        if (fp := self.verified_fps.get(f.dest_path)) is not None:
+                            f.status = "skip_verified"
+                            f._verified = fp
+                    else:
+                        f.status = "skip_verified"
+        plan.files_to_download = sum(f.status == "download" for f in plan.files)
+        plan.files_skipped = len(plan.files) - plan.files_to_download
+    async def _transfer(
+        self, plan: models.DownloadPlan, stac: ESGFStacClient
+    ) -> models.DownloadReport:
+        req = _DISK_BUFFER_BYTES
+        def on_b(n: int) -> None:
+            self.received += n
+        def on_fc(r: models.FileDownloadResult) -> None:
+            if r.status in ("downloaded", "skipped"):
+                dest = r.planned_dest_path or r.dest_path
+                self.done_dests.add(dest)
+                if r.sha256_verified and r._verified is not None:
+                    self.verified_fps[dest] = r._verified
+                if r.status == "skipped":
+                    self.skipped_files += 1
+            elif r.status == "failed":
+                self.failed_files += 1
+                self.save({"failed_files": self.failed_files})
+        def on_bo(w: bool) -> None:
+            if self.job.waiting_for != (r := "retry" if w else None):
+                self.save({"waiting_for": r, "current_file": None})
         while True:
             if self.pause.exists():
                 self.save({"status": "paused", "current_file": None})
-                while (
-                    self.pause.exists()
-                    and not self.cancel_flag.exists()
-                    and not self.cancel_event.is_set()
-                ):
+                while self.pause.exists() and not self._stopped():
                     await asyncio.sleep(0.25)
-            if self.cancel_flag.exists() or self.cancel_event.is_set():
+            if self._stopped():
                 raise asyncio.CancelledError
-            if plan.files_to_download and _free_disk_bytes(Path(plan.output_dir)) <= required_space:
+            if plan.files_to_download and _free_disk_bytes(Path(plan.output_dir)) <= req:
                 if self.job.waiting_for != "disk" or self.job.status != "running":
                     self.save({"waiting_for": "disk", "status": "running", "current_file": None})
                 await asyncio.sleep(2)
                 continue
-            required_space = _DISK_BUFFER_BYTES
-            self.update_priority()
-            effective = effective_config(self.jdir, self.config)
+            req = _DISK_BUFFER_BYTES
+            self.update_priority(force=True)
+            eff = jm.effective_config(self.jdir, self.config)
             self.runtime.update(
-                concurrency=str(effective.concurrency),
-                rate_limit_kib=str(effective.rate_limit_kib),
+                concurrency=str(eff.concurrency), rate_limit_kib=str(eff.rate_limit_kib)
             )
             with awake(self.config.keep_awake) as power:
                 self.runtime["keep_awake"] = power
+                self.skipped_files, self.failed_files, self._last_snap = 0, 0, None
                 self.save({"status": "running", "runtime": self.runtime, "waiting_for": None})
-                self.download_task = asyncio.create_task(
-                    download_plan(
-                        plan,
-                        effective,
-                        stac_client=stac,
-                        on_progress=self.on_progress,
-                        on_bytes=self.on_bytes,
-                        admission=self.admission,
-                        on_backoff=self.on_backoff,
-                        cancel_event=self.cancel_event,
-                    )
-                )
-
+                task = self.task = asyncio.create_task(download_plan(
+                    plan, eff, stac_client=stac, on_progress=self.on_progress,
+                    on_file_complete=on_fc, on_bytes=on_b, admission=self.admission,
+                    on_backoff=on_bo, cancel_event=self.cancel_event,
+                ))
+                paused = False
                 try:
-                    report = await self._monitor(plan, effective)
-                    if report is not None:
-                        return report
+                    while not task.done():
+                        if (await asyncio.wait([task], timeout=0.5))[0]:
+                            break
+                        low = (plan.files_to_download
+                               and _free_disk_bytes(Path(plan.output_dir)) <= _DISK_BUFFER_BYTES)
+                        if (self.pause.exists() or self.cancel_flag.exists() or low
+                                or jm.effective_config(self.jdir, self.config) != eff):
+                            paused = not self.cancel_flag.exists()
+                            task.cancel()
+                            break
+                        self.update_priority()
+                    return await task
+                except asyncio.CancelledError:
+                    if not paused or self._stopped():
+                        raise
+                    self._sync(plan)
                 except MergeSpaceError as exc:
-                    required_space = exc.required
+                    self._sync(plan)
+                    req = exc.required
                     self.save({"waiting_for": "disk", "current_file": None})
                     await asyncio.sleep(2)
-
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
+                    self.runtime["keep_awake"] = "released"
     async def run(self) -> int:
         if self.cancel_flag.exists():
             self.save({"status": "cancelled", "pid": os.getpid(), "error": "Cancelled by user."})
             return 1
-
         try:
-            raw_plan = (self.jdir / "plan.json").read_bytes()
-            raw_config = (self.jdir / "config.json").read_bytes()
-            self.config = DownloadConfig.model_validate_json(raw_config)
-            env_proxy = os.environ.pop("CMIPGET_WORKER_PROXY", None)
-            if env_proxy and self.config.proxy is None:
-                self.config = self.config.model_copy(update={"proxy": env_proxy})
-
-            expected = self.job.authorization.get("plan_sha256")
-            if expected and hashlib.sha256(raw_plan).hexdigest() != expected:
-                self.save(
-                    {
-                        "status": "failed",
-                        "error": "Plan changed since authorization. Replan before starting.",
-                    }
-                )
+            rp = (self.jdir / "plan.json").read_bytes()
+            rc = (self.jdir / "config.json").read_bytes()
+            self.config = models.DownloadConfig.model_validate_json(rc)
+            if (px := os.environ.pop("CMIPGET_WORKER_PROXY", None)) and self.config.proxy is None:
+                self.config = self.config.model_copy(update={"proxy": px})
+            auth = self.job.authorization
+            exp, cd = auth.get("plan_sha256"), auth.get("config_sha256")
+            if exp and hashlib.sha256(rp).hexdigest() != exp:
+                self.save({"status": "failed",
+                           "error": "Plan changed since authorization. Replan before starting."})
                 return 1
-            cfg_digest = self.job.authorization.get("config_sha256")
-            if cfg_digest and hashlib.sha256(raw_config).hexdigest() != cfg_digest:
+            if cd and hashlib.sha256(rc).hexdigest() != cd:
                 self.save({"status": "failed", "error": "Job settings have changed"})
                 return 1
-            self.started = time.monotonic()
+            self.started, self._last_snap = time.monotonic(), None
             self.runtime = dict(
-                version=__version__,
-                module=str(Path(__file__).resolve()),
-                python=sys.executable,
-                python_version=sys.version.split()[0],
-                platform=sys.platform,
-                started_at=datetime.now(timezone.utc).isoformat(),
+                version=models.__version__, module=str(Path(__file__).resolve()),
+                python=sys.executable, python_version=sys.version.split()[0],
+                platform=sys.platform, started_at=jm._now_iso(),
             )
             print(self.runtime, flush=True)
-            self.save(
-                {
-                    "status": "running",
-                    "pid": os.getpid(),
-                    "runtime": self.runtime,
-                    "error": None,
-                    "session_bytes": 0,
-                    "session_bps": 0,
-                    "completed_files": 0,
-                    "failed_files": 0,
-                }
-            )
-
-            plan = DownloadPlan.model_validate_json(raw_plan)
-            # Only the verified frozen plan may consume its recorded size approval.
-            if expected and self.job.authorization.get("approved_id") == expected:
+            self.save(dict(
+                status="paused" if self.pause.exists() else "running", pid=os.getpid(),
+                runtime=self.runtime, error=None, session_bytes=0, session_bps=0,
+                completed_files=0, skipped_files=0, bytes_downloaded=0, failed_files=0,
+            ))
+            plan = models.DownloadPlan.model_validate_json(rp)
+            if exp and auth.get("approved_id") == exp:
                 plan = refresh_space(plan).model_copy(update={"exceeds_limit": False})
             async with ESGFStacClient(
-                node=self.config.node,
-                proxy=self.config.proxy,
-                timeout=self.config.connect_timeout,
+                node=self.config.node, proxy=self.config.proxy, timeout=self.config.connect_timeout
             ) as stac:
-                report = await self._transfer(plan, stac)
-            return _save_report(self.jdir, report, self.save)
+                rep = await self._transfer(plan, stac)
+            rpath = self.jdir / "report.json"
+            _atomic_write_json(rpath, rep.model_dump_json(indent=2))
+            done = rep.downloaded + rep.skipped
+            st = ("completed_with_errors" if done else "failed") if rep.failed else "completed"
+            bd = sum(
+                result.size_bytes or 0 for result in rep.results
+                if result.status in ("downloaded", "skipped")
+            )
+            self.save(dict(
+                status=st, completed_files=done, skipped_files=rep.skipped, failed_files=rep.failed,
+                runtime={
+                    **self.runtime,
+                    "request_failures": str(sum(rep.request_failures.values())),
+                    "retry_waits": str(rep.retry_waits),
+                    "cooling_deferrals": str(rep.cooling_deferrals),
+                },
+                current_file=None, report_path=str(rpath), bytes_downloaded=bd,
+                error=f"{rep.failed} of {rep.total_files} files failed." if rep.failed else None,
+            ))
+            return int(bool(rep.failed))
         except asyncio.CancelledError:
             self.save({"status": "cancelled", "error": "Cancelled by user.", "current_file": None})
             return 1
         except Exception as exc:
-            status = (
-                "cancelled"
-                if (self.cancel_event.is_set() or self.cancel_flag.exists())
-                else "failed"
-            )
-            self.save({"status": status, "error": str(exc), "current_file": None})
+            st = "cancelled" if self._stopped() else "failed"
+            self.save({"status": st, "error": str(exc), "current_file": None})
             return 1
-
 
 async def _run_worker(job_id: str, jobs_root: Path) -> int:
-    jdir = _job_dir(jobs_root, job_id)
-
-    worker_lock_fh: Any = None
+    jdir, lock_fh = jm._job_dir(jobs_root, job_id), None
     if fcntl is not None:
-        worker_lock_fh = (jdir / "worker.lock").open("a+", encoding="utf-8")
+        lock_fh = (jdir / "worker.lock").open("a+", encoding="utf-8")
         try:
-            fcntl.flock(worker_lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            worker_lock_fh.close()
+            lock_fh.close()
             return 1
-
-    handlers = []
-    loop = asyncio.get_running_loop()
+    handlers, loop = [], asyncio.get_running_loop()
     try:
-        worker = _Worker(jdir)
+        w = _Worker(jdir)
         for sig in (signal.SIGTERM, signal.SIGINT):
-            try:
-                loop.add_signal_handler(sig, worker._on_signal)
+            with suppress(NotImplementedError):
+                loop.add_signal_handler(sig, w._on_signal)
                 handlers.append(sig)
-            except NotImplementedError:
-                pass
-        return await worker.run()
+        return await w.run()
     finally:
         for sig in handlers:
             loop.remove_signal_handler(sig)
-        if worker_lock_fh is not None:
-            try:
-                fcntl.flock(worker_lock_fh.fileno(), fcntl.LOCK_UN)
-            except OSError:
-                pass
-            worker_lock_fh.close()
+        if lock_fh is not None:
+            with suppress(OSError):
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            lock_fh.close()
+
+def main() -> int:
+    if len(sys.argv) < 3:
+        return 2
+    job_id, root = sys.argv[1], Path(sys.argv[2])
+    if sys.argv[3:] == ["--child"]:
+        return asyncio.run(_run_worker(job_id, root))
+    jdir, child, stopping = jm._job_dir(root, job_id), None, False
+    path = jdir / "job.json"
+    def _fwd(_sig: int, _frame: Any) -> None:
+        nonlocal stopping
+        stopping = True
+        if child and child.poll() is None:
+            with suppress(OSError):
+                child.terminate()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        with suppress(ValueError, OSError):
+            signal.signal(sig, _fwd)
+    for att in range(4):
+        if stopping or (jdir / "cancel.flag").exists():
+            return 1
+        child = subprocess.Popen(
+            [sys.executable, "-m", "cmipget._job_worker", job_id, str(root), "--child"]
+        )
+        if stopping or (jdir / "cancel.flag").exists():
+            with suppress(OSError):
+                child.terminate()
+            return child.wait()
+        rc = child.wait()
+        if stopping:
+            return rc
+        with file_lock(jdir / ".job.lock"):
+            job = jm._load_job(path)
+            if job.status in jm._TERMINAL_STATUSES or (jdir / "cancel.flag").exists():
+                return rc
+            print(f"Unexpected worker exit {rc}, attempt {att + 1}", flush=True)
+            job.updated_at, job.pid = jm._now_iso(), None
+            if att == 3:
+                job.status, job.waiting_for, job.current_file = "failed", None, None
+                job.error = f"Worker exited with {rc} after three restarts"
+            else:
+                job.restarts, job.waiting_for = job.restarts + 1, "restart"
+            jm._save_job(path, job)
+        if att < 3:
+            time.sleep(2**att)
+    return 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())

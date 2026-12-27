@@ -15,7 +15,7 @@ Other guides: [Project README](../../README.md) · [Copy-paste prompts](../agent
 
 ## 1. Installation and runtimes
 
-`cmipget` is a pure Python package (`py3-none-any`, `requires-python = ">=3.10"`). It needs no Rust or C compiler.
+`cmipget` is a pure Python package (`py3-none-any`, `requires-python = ">=3.10"`). It needs no Rust or C compiler. Conda/Mamba users can also create an environment from [`environment.yml`](../../environment.yml).
 
 ### 1.1 Standard install
 
@@ -177,7 +177,17 @@ cmipget audit ./cmip_data --json
 
 CMIP6 queries with both a model and a variable fall back to Solr on empty or failed STAC searches. Use `--solr-search` to include Solr even when STAC returns results. If STAC cannot establish a CMIP6 version, audit checks the full series ID in Solr. The same version requires a matching filename and any SHA-256 recorded in the manifest. Missing index entries do not imply retraction.
 
-### 3.8 `cmipget export`: external transfer lists
+### 3.8 `cmipget cite` and `cmipget reproduce`: paper citations and deterministic lockfiles
+
+Export BibTeX, Markdown, or CSV citations and a SHA-256-pinned `cmipget.lock` from a verified download directory, then resolve live ESGF replicas matching the exact locked versions and digests into a safe plan:
+
+```bash
+cmipget cite ./cmip_data --format bibtex --lock ./cmipget.lock
+cmipget cite ./cmip_data --format markdown -o ./citations.md
+cmipget reproduce ./cmipget.lock -o ./repro_data --json
+```
+
+### 3.9 `cmipget export`: external transfer lists
 
 ```bash
 cmipget export --format aria2c --out-file cmip.aria2 -p cmip7 -e historical -v tas -f mon --one-member
@@ -185,7 +195,7 @@ cmipget export --format aria2c --out-file cmip.aria2 -p cmip7 -e historical -v t
 
 Supported formats: `urls`, `aria2c`, `wget` (atomic `.part` transfer and portable SHA-256 verification), `globus`, `opendap`, `kerchunk`.
 
-### 3.9 `cmipget cloud`: third-party Pangeo GCS / AWS CMIP6 Zarr mirrors
+### 3.10 `cmipget cloud`: third-party Pangeo GCS / AWS CMIP6 Zarr mirrors
 
 ```bash
 cmipget cloud search -v tos -e historical -t Omon --one-member --provider all
@@ -194,7 +204,7 @@ cmipget cloud download -v tos -e historical -t Omon -m CanESM5 -yr 2000-2014 --p
 
 Cloud Zarr mirrors cover CMIP6 only, are not bit-identical to ESGF NetCDF binaries, and carry no ESGF SHA-256 (`source="cloud_zarr_gcs"` or `"cloud_zarr_aws"`). `cloud download` caps each call at `--max-stores 5` unless `--yes` or a higher limit is passed. Use `--refresh` to update the cached catalog index.
 
-### 3.10 `cmipget mcp` and `cmipget skill`
+### 3.11 `cmipget mcp` and `cmipget skill`
 
 ```bash
 cmipget mcp                                # start MCP stdio server
@@ -388,6 +398,8 @@ if cloud_res.stores:
 | `${XDG_CONFIG_HOME:-~/.config}/cmipget/mirrors.toml` | `~/.config/cmipget/mirrors.toml` | Default user TOML file (`[[mirrors]]` entries) |
 | `CMIPGET_LOCAL_ROOTS` | Unset | Read-only shared CMIP paths (`:` on POSIX, `;` on Windows) |
 | `CMIPGET_JOBS_DIR` | `~/.cmipget/jobs` | Background job state, locks, logs, and reports |
+| `CMIPGET_ALLOWED_ROOTS` | Unset | Optional directory allowlist (`:` on POSIX, `;` on Windows) restricting paths accessed by MCP tools |
+| `CMIPGET_ALLOW_FAKE_IP` | Unset | Set to `1` to allow RFC 2544 (`198.18.0.0/15`) DNS responses when running behind a TUN fake-IP proxy (or pass `--proxy`) |
 | `CMIPGET_WORKER_PROXY` | Internal | Env var used to pass proxy URLs to detached workers without saving them to disk |
 
 ## 8. Troubleshooting FAQ

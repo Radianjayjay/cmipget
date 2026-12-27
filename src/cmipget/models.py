@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, PrivateAttr, computed_field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, computed_field, field_validator, model_validator
 
-__version__ = "0.1.4"
-USER_AGENT = f"cmipget/{__version__}"
+from cmipget._version import USER_AGENT as USER_AGENT
+from cmipget._version import __version__ as __version__
+from cmipget.core.security import has_control_chars
 
 Project = Literal["cmip7", "cmip6", "all"]
 SingleProject = Literal["cmip7", "cmip6"]
@@ -19,17 +20,33 @@ CloudProvider = Literal["all", "gcs", "aws"]
 SingleCloudProvider = Literal["gcs", "aws"]
 
 _YEAR_RANGE_RE = re.compile(r"^\s*(\d{4})(?:\s*[-–:]\s*(\d{4}))?\s*$")
+_PROXY_SCHEMES = ("http://", "https://", "socks5://", "socks5h://")
+_CLOUD_NOTICE = (
+    "Cloud Zarr mirror (Pangeo/AWS/GCS); not bit-identical to original ESGF NetCDF "
+    "and has no ESGF SHA-256."
+)
+_QUERY_LISTS = (
+    "source_id",
+    "experiment_id",
+    "variable_id",
+    "frequency",
+    "realm",
+    "variant_label",
+    "grid_label",
+    "activity_id",
+    "institution_id",
+    "branding_suffix",
+    "region",
+    "table_id",
+)
 
 
 def parse_year_range(years: str | None) -> tuple[int, int] | None:
-    """Parse 'YYYY' or 'YYYY-YYYY' into an inclusive (start, end) tuple."""
     if years is None or not years.strip():
         return None
-    m = _YEAR_RANGE_RE.match(years)
-    if not m:
+    if not (m := _YEAR_RANGE_RE.match(years)):
         raise ValueError(f"Invalid years '{years}'. Expected 'YYYY' or 'YYYY-YYYY'.")
-    start = int(m.group(1))
-    end = int(m.group(2)) if m.group(2) else start
+    start, end = int(m.group(1)), int(m.group(2) or m.group(1))
     if start > end:
         raise ValueError(f"Invalid year range '{years}': start year {start} > end year {end}.")
     return start, end
@@ -51,60 +68,34 @@ class Query(BaseModel):
     region: list[str] = Field(default_factory=list)
     table_id: list[str] = Field(default_factory=list)
     years: str | None = None
-    one_member: bool = False
     latest: bool = True
+    limit: int = Field(default=50, ge=1, le=5000)
+    one_member: bool = False
     retracted: bool = False
     probe_missing: bool = False
     require_complete: bool = False
     with_cell_measures: bool = False
     solr_search: bool = False
-    limit: int = Field(default=50, ge=1, le=5000)
 
     @field_validator("project", mode="before")
     @classmethod
     def _norm_project(cls, v: object) -> str:
         return str(v).strip().lower()
 
-    @field_validator(
-        "source_id",
-        "experiment_id",
-        "variable_id",
-        "frequency",
-        "realm",
-        "variant_label",
-        "grid_label",
-        "activity_id",
-        "institution_id",
-        "branding_suffix",
-        "region",
-        "table_id",
-        mode="before",
-    )
+    @field_validator(*_QUERY_LISTS, mode="before")
     @classmethod
     def _split_list(cls, v: object) -> list[str]:
         if v is None:
             return []
-        if isinstance(v, str):
-            return [s.strip() for s in v.split(",") if s.strip()]
-        if isinstance(v, (list, tuple, set)):
-            out: list[str] = []
-            for item in v:
-                if item is None:
-                    continue
-                out.extend(s.strip() for s in str(item).split(",") if s.strip())
-            return out
-        return [str(v).strip()]
+        xs = v if isinstance(v, (list, tuple, set)) else [v]
+        return [s.strip() for x in xs if x is not None for s in str(x).split(",") if s.strip()]
 
     @field_validator("years")
     @classmethod
     def _check_years(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if not cleaned:
-            return None
-        parse_year_range(cleaned)
-        return cleaned
+        if cleaned := (v.strip() if v is not None else ""):
+            parse_year_range(cleaned)
+        return cleaned or None
 
 
 class SemanticHint(BaseModel):
@@ -118,8 +109,8 @@ class SemanticHint(BaseModel):
 class ResolvedTerm(BaseModel):
     input_term: str
     field: str
-    matches: list[str] = Field(default_factory=list)
     source: str
+    matches: list[str] = Field(default_factory=list)
 
 
 class FacetBucket(BaseModel):
@@ -130,8 +121,8 @@ class FacetBucket(BaseModel):
 class FacetResult(BaseModel):
     project: SingleProject
     node: str
-    facets: dict[str, list[FacetBucket]]
     source: str
+    facets: dict[str, list[FacetBucket]]
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -140,18 +131,29 @@ class FileAsset(BaseModel):
     href: str
     alternate_urls: list[str] = Field(default_factory=list)
     size_bytes: int | None = None
+    start_year: int | None = None
+    end_year: int | None = None
     sha256: str | None = None
     local_path: str | None = None
     tracking_id: str | None = None
     node: str | None = None
-    start_year: int | None = None
-    end_year: int | None = None
     source: AssetSource = "stac"
+
+    @model_validator(mode="after")
+    def _check_years(self) -> FileAsset:
+        s, e = self.start_year, self.end_year
+        if s is not None and e is not None and s > e:
+            raise ValueError(f"start_year ({s}) > end_year ({e})")
+        return self
 
 
 class DatasetRecord(BaseModel):
     id: str
     project: SingleProject
+    realm: list[str] = Field(default_factory=list)
+    activity_id: list[str] = Field(default_factory=list)
+    total_size_bytes: int | None = None
+    files: list[FileAsset] = Field(default_factory=list)
     source_id: str | None = None
     experiment_id: str | None = None
     variable_id: str | None = None
@@ -159,17 +161,13 @@ class DatasetRecord(BaseModel):
     branded_name: str | None = None
     table_id: str | None = None
     frequency: str | None = None
-    realm: list[str] = Field(default_factory=list)
     region: str | None = None
     variant_label: str | None = None
     grid_label: str | None = None
-    activity_id: list[str] = Field(default_factory=list)
     institution_id: str | None = None
     version: str | None = None
     start_datetime: str | None = None
     end_datetime: str | None = None
-    total_size_bytes: int | None = None
-    files: list[FileAsset] = Field(default_factory=list)
     globus_url: str | None = None
     kerchunk_url: str | None = None
     pid: str | None = None
@@ -178,58 +176,54 @@ class DatasetRecord(BaseModel):
 
 class AmbiguityWarning(BaseModel):
     field: str
+    suggestion: str
     distinct_count: int
     top_values: list[str]
-    suggestion: str
 
 
 class SearchResult(BaseModel):
     query: Query
     total_matched: int
     returned: int
+    notices: list[str] = Field(default_factory=list)
+    discovery_nodes: list[str] = Field(default_factory=list)
     datasets: list[DatasetRecord]
     warnings: list[AmbiguityWarning] = Field(default_factory=list)
     hints: list[SemanticHint] = Field(default_factory=list)
-    notices: list[str] = Field(default_factory=list)
-    discovery_nodes: list[str] = Field(default_factory=list)
 
 
 class PlannedFile(BaseModel):
     dataset_id: str
+    filename: str
+    dest_path: str
+    project: SingleProject
+    urls: list[str]
+    size_bytes: int | None = None
+    source: AssetSource = "stac"
     dataset_version: str | None = None
     member: str | None = None
     grid: str | None = None
     discovery_node: str | None = None
-    project: SingleProject
     source_id: str | None = None
     experiment_id: str | None = None
     variable_id: str | None = None
-    filename: str
-    dest_path: str
-    urls: list[str]
-    size_bytes: int | None = None
     sha256: str | None = None
     tracking_id: str | None = None
     pid: str | None = None
-    source: AssetSource = "stac"
     local_source_path: str | None = None
     processed_path: str | None = None
     pending_check: Literal["external", "netcdf"] | None = None
-    _verified: tuple | None = PrivateAttr(default=None)
     status: Literal["download", "skip_verified", "skip_local"] = "download"
 
-    @computed_field
+    _verified: tuple[Any, ...] | None = PrivateAttr(default=None)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
     def replica_count(self) -> int:
         return len(set(self.urls))
 
 
 class DownloadPlan(BaseModel):
-    coverage: list[dict] = Field(default_factory=list)
-    discovery_health: dict[str, dict[str, int]] = Field(default_factory=dict)
-    download_health: dict[str, str] = Field(default_factory=dict)
-    routes: dict[str, list[dict]] = Field(default_factory=dict)
-    deferred_repair: bool = False
-
     query: Query
     output_dir: str
     layout: Layout
@@ -243,12 +237,18 @@ class DownloadPlan(BaseModel):
     disk_ok: bool
     exceeds_limit: bool
     max_total_gb: float | None = None
+    deferred_repair: bool = False
+    coverage: list[dict[str, Any]] = Field(default_factory=list)
+    discovery_health: dict[str, dict[str, int]] = Field(default_factory=dict)
+    download_health: dict[str, str] = Field(default_factory=dict)
+    routes: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     warnings: list[AmbiguityWarning] = Field(default_factory=list)
     hints: list[SemanticHint] = Field(default_factory=list)
-    notices: list[str] = Field(default_factory=list)
     files: list[PlannedFile] = Field(default_factory=list)
+    notices: list[str] = Field(default_factory=list)
     globus_urls: list[str] = Field(default_factory=list)
     kerchunk_urls: list[str] = Field(default_factory=list)
+    allowed_private_origins: list[str] = Field(default_factory=list)
 
     def check_coverage(self) -> None:
         if self.query.requirements and (
@@ -268,85 +268,85 @@ class DownloadPlan(BaseModel):
 
 class DownloadConfig(BaseModel):
     node: NodeName = "auto"
-    concurrency: int = Field(default=4, ge=1, le=32)
     proxy: str | None = None
+    validate_cmd: str | None = None
+    verify_checksum: bool = True
+    fallback_node_lookup: bool = True
+    solr_fallback: bool = True
+    persist_host_stats: bool = True
+    keep_awake: bool = True
+    segmented: bool = False
+    validate_netcdf: bool = False
+    concurrency: int = Field(default=4, ge=1, le=32)
     connect_timeout: float = Field(default=20.0, gt=0)
     read_timeout: float = Field(default=60.0, gt=0)
     min_speed_bps: int = Field(default=20_000, ge=0)
     stall_seconds: float = Field(default=30.0, gt=0)
     max_retries: int = Field(default=3, ge=0, le=10)
     recovery_rounds: int = Field(default=0, ge=0, le=12)
-    verify_checksum: bool = True
-    segmented: bool = False
     rate_limit_kib: int = Field(default=0, ge=0, le=10**9)
-    segment_min_bytes: int = Field(default=32 * 1024 * 1024, ge=1)
+    segment_min_bytes: int = Field(default=32 * 1024**2, ge=1)
     segment_count: int = Field(default=4, ge=2, le=16)
-    fallback_node_lookup: bool = True
-    solr_fallback: bool = True
-    persist_host_stats: bool = True
-    keep_awake: bool = True
-    validate_netcdf: bool = False
-    validate_cmd: str | None = None
 
     @field_validator("validate_cmd", mode="before")
     @classmethod
     def _validate_cmd_str(cls, v: object) -> str | None:
-        if v is None:
+        if not (s := "" if v is None else str(v).strip()):
             return None
-        s = str(v).strip()
-        if not s:
-            return None
-        if any(ord(c) < 32 or ord(c) == 127 for c in s):
+        if has_control_chars(s):
             raise ValueError(f"Invalid control characters in validate_cmd: {v!r}")
         return s
 
     @field_validator("proxy", mode="before")
     @classmethod
     def _validate_proxy(cls, v: object) -> str | None:
-        if v is None:
+        if not (s := "" if v is None else str(v).strip()):
             return None
-        s = str(v).strip()
-        if not s:
-            return None
-        if any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in s):
+        if has_control_chars(s) or any(c.isspace() for c in s):
             raise ValueError(f"Invalid proxy URL: {v!r}")
-        if not s.startswith(("http://", "https://", "socks5://", "socks5h://")):
+        if not s.startswith(_PROXY_SCHEMES):
             raise ValueError(
-                f"Invalid proxy scheme in {s!r}; expected http://, https://, socks5://, or socks5h://"
+                f"Invalid proxy scheme in {s!r}; expected http://, https://, socks5://, or socks5h://"  # noqa: E501
             )
         return s
 
 
 class FileDownloadResult(BaseModel):
-    reused_bytes: int = 0
-    wasted_bytes: int = 0
-    error_type: str | None = None
-    retry_after: float = 0
     filename: str
     dest_path: str
-    planned_dest_path: str | None = None
     status: Literal["downloaded", "skipped", "failed"]
-    bytes_downloaded: int = 0
     size_bytes: int | None = None
-    sha256: str | None = None
     sha256_verified: bool = False
-    source: AssetSource | Literal["local_reuse"] = "stac"
+    cooled_only: bool = False
+    reused_bytes: int = 0
+    wasted_bytes: int = 0
+    bytes_downloaded: int = 0
+    retry_after: float = 0.0
+    error_type: str | None = None
+    planned_dest_path: str | None = None
+    sha256: str | None = None
     url_used: str | None = None
     error: str | None = None
+    source: AssetSource | Literal["local_reuse"] = "stac"
     readability: ValidationOutcome | None = None
+
+    _verified: tuple[Any, ...] | None = PrivateAttr(default=None)
 
 
 class DownloadReport(BaseModel):
     output_dir: str
-    layout: Layout
     started_at: str
     finished_at: str
+    manifest_path: str
+    layout: Layout
     total_files: int
     downloaded: int
     skipped: int
     failed: int
     total_bytes_downloaded: int
-    manifest_path: str
+    request_failures: dict[str, int] = Field(default_factory=dict)
+    retry_waits: int = 0
+    cooling_deferrals: int = 0
     results: list[FileDownloadResult]
 
 
@@ -359,76 +359,67 @@ class VerifyFileResult(BaseModel):
     expected_sha256: str | None = None
     actual_sha256: str | None = None
     source: str | None = None
-    readability: ValidationOutcome | None = None
     detail: str | None = None
+    readability: ValidationOutcome | None = None
 
 
 class VerifyReport(BaseModel):
-    no_checksum: int = 0
-    size_ok: int = 0
-    checks_pending: int = 0
     manifest_path: str
     total: int
     ok: int
     failed: int
+    no_checksum: int = 0
+    size_ok: int = 0
+    checks_pending: int = 0
     results: list[VerifyFileResult]
 
 
 class JobRecord(BaseModel):
     job_id: str
-    dataset_label: str = ""
-    size_known: bool = True
-    status: Literal[
-        "queued",
-        "paused",
-        "running",
-        "completed",
-        "completed_with_errors",
-        "failed",
-        "cancelled",
-    ]
     created_at: str
     updated_at: str
-    pid: int | None = None
     output_dir: str
+    plan_path: str
     total_files: int
+    status: Literal[
+        "queued", "paused", "running", "completed", "completed_with_errors", "failed", "cancelled"
+    ]
+    pid: int | None = None
+    size_known: bool = True
+    dataset_label: str = ""
+    current_file: str | None = None
+    error: str | None = None
+    report_path: str | None = None
+    waiting_for: str | None = None
     completed_files: int = 0
     skipped_files: int = 0
     failed_files: int = 0
     bytes_downloaded: int = 0
     total_bytes: int = 0
-    current_file: str | None = None
-    error: str | None = None
-    plan_path: str
-    report_path: str | None = None
-    runtime: dict[str, str] = Field(default_factory=dict)
-    authorization: dict = Field(default_factory=dict)
-    handoff: dict[str, str] = Field(default_factory=dict)
-    priority: Literal["low", "normal", "high"] = "normal"
     session_bytes: int = 0
-    session_bps: float = 0
     restarts: int = 0
-    waiting_for: str | None = None
+    session_bps: float = 0.0
+    runtime: dict[str, str] = Field(default_factory=dict)
+    handoff: dict[str, str] = Field(default_factory=dict)
+    authorization: dict[str, Any] = Field(default_factory=dict)
+    priority: Literal["low", "normal", "high"] = "normal"
 
 
 class CloudStoreRecord(BaseModel):
     provider: SingleCloudProvider
     project: Literal["cmip6"] = "cmip6"
-    activity_id: str | None = None
-    institution_id: str | None = None
     source_id: str
     experiment_id: str
     member_id: str
     table_id: str
     variable_id: str
     grid_label: str
-    version: str | None = None
     zstore: str
     https_url: str
-    source_notice: str = (
-        "Cloud Zarr mirror (Pangeo/AWS/GCS); not bit-identical to original ESGF NetCDF "
-        "and has no ESGF SHA-256."
-    )
+    activity_id: str | None = None
+    institution_id: str | None = None
+    version: str | None = None
+    source_notice: str = _CLOUD_NOTICE
 
 
 class CloudSearchResult(BaseModel):
@@ -443,17 +434,11 @@ class CloudSearchResult(BaseModel):
 class AuditFileResult(BaseModel):
     filename: str
     dest_path: str
+    status: Literal[
+        "current", "retracted", "superseded", "not_found", "unindexed", "cloud_mirror", "error"
+    ]
     dataset_id: str | None = None
     source: str | None = None
-    status: Literal[
-        "current",
-        "retracted",
-        "superseded",
-        "not_found",
-        "unindexed",
-        "cloud_mirror",
-        "error",
-    ]
     latest_dataset_id: str | None = None
     latest_version: str | None = None
     message: str | None = None
@@ -466,6 +451,6 @@ class AuditReport(BaseModel):
     retracted: int
     superseded: int
     unindexed: int
-    cloud_mirror: int = 0
     errors: int
+    cloud_mirror: int = 0
     results: list[AuditFileResult]

@@ -11,10 +11,12 @@ from pathlib import Path
 
 import pytest
 
+from cmipget.jobs import manager
 from cmipget.jobs.manager import cancel_job, get_job, list_jobs, read_job_report, start_job
 from cmipget.models import (
     DownloadConfig,
     DownloadPlan,
+    JobRecord,
     PlannedFile,
     Query,
     SearchResult,
@@ -23,6 +25,33 @@ from cmipget.planning.planner import build_plan
 from cmipget.transfer.scheduler import download_plan
 from cmipget.validation.verify import verify_manifest
 from tests.fixtures.http_server import _make_dataset, _RangeFixtureServer
+
+
+def test_prune_skips_live_supervisor_and_reports_delete_failure(tmp_path, monkeypatch):
+    jdir = tmp_path / "job_stopping"
+    jdir.mkdir()
+    now = manager._now_iso()
+    job = JobRecord(
+        job_id=jdir.name, status="cancelled", created_at=now, updated_at=now,
+        output_dir=str(tmp_path / "data"), total_files=1, plan_path=str(jdir / "plan.json"),
+    )
+    (jdir / "job.json").write_text(job.model_dump_json(), encoding="utf-8")
+    (jdir / "worker.pid").write_text("12345", encoding="utf-8")
+
+    monkeypatch.setattr(manager, "_pid_alive", lambda pid, _job_id: pid == 12345)
+    live = manager.prune_jobs(tmp_path, older_than_days=0)
+    assert live["removed_jobs"] == 0
+    assert jdir.exists()
+
+    def deny_delete(path):
+        raise PermissionError(f"cannot remove {path}")
+
+    monkeypatch.setattr(manager, "_pid_alive", lambda *_: False)
+    monkeypatch.setattr(manager.shutil, "rmtree", deny_delete)
+    failed = manager.prune_jobs(tmp_path, older_than_days=0)
+    assert failed["removed_jobs"] == failed["freed_bytes"] == 0
+    assert "cannot remove" in failed["warnings"][0]
+    assert jdir.exists()
 
 
 def test_background_jobs_complete_cancel_permissions_and_validation(tmp_path: Path) -> None:
