@@ -1547,3 +1547,14 @@ async def test_recheck_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         Path(__file__).resolve().parents[2] / "src/cmipget/web/static/js/navigation.js"
     ).read_text(encoding="utf-8")
     assert "Another request is still running" in nav_src
+
+    # 9. Python 3.10 Optional[Annotated[..., Option/Argument]] unwrapping in CLI wrapper
+    from typing import Annotated, Optional
+
+    import typer
+
+    from cmipget.cli.common import _unwrap_opt_annotated
+
+    ann = Annotated[Path | None, typer.Option("--dir")]
+    assert _unwrap_opt_annotated(Optional[ann]) == ann  # noqa: UP045
+    assert _unwrap_opt_annotated(Path | None) == (Path | None)

@@ -215,6 +215,7 @@ def prune_jobs(
         try:
             if jf.is_symlink():
                 continue
+            ts = os.stat(jf).st_mtime
             loaded = job = _load_job(jf)
             if job.status not in _TERMINAL_STATUSES:
                 protected.add(str(Path(job.output_dir).resolve()))
@@ -226,7 +227,6 @@ def prune_jobs(
                 _keep_plan(job)
                 continue
 
-            ts = jf.stat().st_mtime
             with suppress(ValueError):
                 ts = max(datetime.fromisoformat(job.updated_at).timestamp(), ts)
             if ts > cutoff:

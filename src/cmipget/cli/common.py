@@ -4,10 +4,11 @@ import functools
 import inspect
 import json
 import sqlite3
+import types
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated, Any, NoReturn, get_type_hints
+from typing import Annotated, Any, NoReturn, Union, get_args, get_origin, get_type_hints
 
 import httpx
 import typer
@@ -88,13 +89,26 @@ _QMAP = dict(
     institution="institution_id",
 )
 
+def _unwrap_opt_annotated(hint: Any) -> Any:
+    """Undo Python 3.10's implicit Optional[Annotated[...]] wrapping on `= None` defaults."""
+    if get_origin(hint) in (Union, types.UnionType):
+        non_none = [a for a in get_args(hint) if a is not type(None)]
+        if len(non_none) == 1 and get_origin(non_none[0]) is Annotated:
+            return non_none[0]
+    return hint
+
+
 def cmd(
     group: typer.Typer, name: str | None = None, *,
     opts: Sequence[str] = (), overrides: dict[str, tuple[Any, Any]] | None = None,
     always_json: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-        sig, res = inspect.signature(fn), get_type_hints(fn, include_extras=True)
+        sig = inspect.signature(fn)
+        res = {
+            k: _unwrap_opt_annotated(v)
+            for k, v in get_type_hints(fn, include_extras=True).items()
+        }
         merged, kind = {**OPT_SPECS, **(overrides or {})}, inspect.Parameter.POSITIONAL_OR_KEYWORD
         base = [
             p.replace(annotation=res.get(p.name, p.annotation))
@@ -116,7 +130,10 @@ def cmd(
                 emit_json(out)
 
         wrapper.__signature__ = new_sig  # type: ignore[attr-defined]
-        wrapper.__annotations__ = {**res, **{k: merged[k][0] for k in opts}}
+        wrapper.__annotations__ = {
+            **{k: v for k, v in res.items() if k != "kw"},
+            **{k: merged[k][0] for k in opts},
+        }
         return group.command(name)(wrapper)
 
     return decorator
